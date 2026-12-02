@@ -30,6 +30,7 @@ internal fun interface LiveTvGuideRenderer {
         modifier: Modifier,
         corner: @Composable () -> Unit,
         onOpenRecordings: (() -> Unit)?,
+        emptyMessage: String?,
     )
 }
 

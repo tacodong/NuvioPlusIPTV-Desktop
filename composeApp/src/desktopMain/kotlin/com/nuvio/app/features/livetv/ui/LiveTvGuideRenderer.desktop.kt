@@ -27,6 +27,7 @@ private object MacLiveTvGuideRenderer : LiveTvGuideRenderer {
         modifier: Modifier,
         corner: @Composable () -> Unit,
         onOpenRecordings: (() -> Unit)?,
+        emptyMessage: String?,
     ) = DesktopTvGuide(channels, programs, favoriteKeys, gridStart, gridEnd, now, hScroll, listState,
-        onPlay, onProgram, onChannelActions, modifier, corner, onOpenRecordings = onOpenRecordings)
+        onPlay, onProgram, onChannelActions, modifier, corner, onOpenRecordings = onOpenRecordings, emptyMessage = emptyMessage)
 }

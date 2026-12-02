@@ -574,9 +574,9 @@ internal fun LiveTvGuideGrid(
     emptyMessage: String? = null,
     corner: @Composable () -> Unit = {},
 ) {
-    if (wide && emptyMessage == null) platformLiveTvGuideRenderer?.let { renderer ->
+    if (wide) platformLiveTvGuideRenderer?.let { renderer ->
         renderer.Render(channels, programs, favoriteKeys, gridStart, gridEnd, now, hScroll, listState,
-            onPlay, onProgram, onChannelActions, modifier, corner, onOpenRecordings)
+            onPlay, onProgram, onChannelActions, modifier, corner, onOpenRecordings, emptyMessage)
         return
     }
     val tokens = MaterialTheme.nuvio

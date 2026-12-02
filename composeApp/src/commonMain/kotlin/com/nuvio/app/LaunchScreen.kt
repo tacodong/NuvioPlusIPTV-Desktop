@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -31,9 +34,6 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.ProfileBackgroundBackdrop
 import com.nuvio.app.features.settings.AppBrandWordmark
-import nuvio.composeapp.generated.resources.Res
-import nuvio.composeapp.generated.resources.app_brand_name
-import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun LaunchScreen(
@@ -93,8 +93,15 @@ private fun LoadingContent() {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             AppBrandWordmark(
-                contentDescription = stringResource(Res.string.app_brand_name),
-                modifier = Modifier.height(44.dp),
+                contentDescription = "Nuvio + IPTV",
+                iptv = true,
+                modifier = Modifier.fillMaxWidth(0.72f).widthIn(max = 420.dp).aspectRatio(1700f / 344f),
+            )
+            Spacer(modifier = Modifier.height(NuvioTokens.Space.s14))
+            androidx.compose.material3.Text(
+                text = "Live TV  ·  On Demand  ·  Streaming",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.nuvio.colors.textSecondary,
             )
             Spacer(modifier = Modifier.height(MaterialTheme.nuvio.spacing.sectionGap))
             AnimatedVisibility(

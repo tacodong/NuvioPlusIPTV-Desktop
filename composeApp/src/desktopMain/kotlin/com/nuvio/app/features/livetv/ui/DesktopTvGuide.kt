@@ -177,6 +177,7 @@ internal fun DesktopTvGuide(
     corner: @Composable () -> Unit = {},
     loadProgramDetails: suspend (String, Long) -> EpgProgram? = LiveTvRepository::programDetails,
     onOpenRecordings: (() -> Unit)? = null,
+    emptyMessage: String? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
@@ -268,7 +269,7 @@ internal fun DesktopTvGuide(
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(end = ScrollbarWidth),
                     contentPadding = PaddingValues(bottom = 12.dp)) {
                     if (channels.isEmpty()) item {
-                        Text(stringResource(Res.string.livetv_no_results), Modifier.padding(12.dp),
+                        Text(emptyMessage ?: stringResource(Res.string.livetv_no_results), Modifier.padding(12.dp),
                             style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textSecondary)
                     }
                     items(channels, key = { it.key }) { channel ->
