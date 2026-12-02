@@ -54,9 +54,10 @@ actual object AppUpdaterPlatform {
     actual val isSupported: Boolean
         get() = currentOs != DesktopUpdaterOs.UNKNOWN && linuxInstallMethod != LinuxInstallMethod.FLATPAK
 
+    // Desktop builds are released from the desktop fork (his releases carry only Android APKs).
     actual val releaseSource: AppUpdateReleaseSource = AppUpdateReleaseSource(
-        owner = "homelessbrian",
-        repo = "NuvioPlusIPTV-Mobile",
+        owner = "tacodong",
+        repo = "NuvioPlusIPTV-Desktop",
         channelBranch = null,
         includePrereleases = true,
         userAgent = "NuvioDesktop",

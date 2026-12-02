@@ -2,7 +2,7 @@
 
 An unofficial macOS build of [Nuvio + IPTV](https://github.com/homelessbrian/NuvioPlusIPTV-Mobile): homelessbrian's Live TV, guide, Sports, catch-up, recordings and On Demand, running on the [Nuvio Desktop](https://github.com/NuvioMedia/NuvioDesktop) app, with layouts made for a Mac window.
 
-This branch follows both projects. homelessbrian's `dev` and Nuvio Desktop's `Dev` are merged in as they change, so new features from either side arrive here without being redone.
+This `desktop` branch follows both projects. homelessbrian's `dev` and Nuvio Desktop's `Dev` are merged in as they change, so new features from either side arrive here without being redone.
 
 ## What's different on Mac
 
@@ -15,9 +15,13 @@ This branch follows both projects. homelessbrian's `dev` and Nuvio Desktop's `De
 
 Phones and tablets keep their own layouts: the wide ones only switch on in the desktop app (one setting, `LiveTvWideLayoutsOnTablets`, turns them on for tablets). The one change they share is the Pick your teams picker, which replaces a dead end on mobile.
 
+## Versions
+
+Each Mac build is homelessbrian's release plus a Mac build number: **1.1.0-beta.3-iptv.3.mac.2** is his 1.1.0-beta.3-iptv.3 with the second Mac build on top. The app checks this repo's releases and offers the next one in-app.
+
 ## Install
 
-1. Download `Nuvio+IPTV-macOS-arm64.dmg` from the [latest release](https://github.com/tacodong/NuvioPlusIPTV-Desktop/releases) (Apple silicon: Apple menu → About This Mac shows an "Apple M…" chip).
+1. Download the `.dmg` from the [latest release](https://github.com/tacodong/NuvioPlusIPTV-Desktop/releases) (Apple silicon: Apple menu → About This Mac shows an "Apple M…" chip).
 2. Open the .dmg and drag **Nuvio+IPTV** to Applications.
 3. The app isn't signed by Apple yet, so macOS blocks it the first time. Open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**. Or, in Terminal:
 
@@ -38,4 +42,4 @@ Nuvio+IPTV keeps its own data separate from the regular Nuvio app, so you can ha
 
 ## Building it yourself
 
-The same as Nuvio Desktop: JDK 17, then `./gradlew :composeApp:createDistributable` (the app lands in `composeApp/build/compose/binaries/main/app/`) or `./gradlew :composeApp:packageDmg`. Sign-in needs `NUVIO_SUPABASE_URL` and `NUVIO_SUPABASE_ANON_KEY` in `local.properties`.
+The same as Nuvio Desktop: JDK 17, then `./gradlew :composeApp:createDistributable` (the app lands in `composeApp/build/compose/binaries/main/app/`) or `scripts/build-mac-release.sh`, which builds the release `.dmg` with the version set as above. Sign-in needs `NUVIO_SUPABASE_URL` and `NUVIO_SUPABASE_ANON_KEY` in `local.properties`.
