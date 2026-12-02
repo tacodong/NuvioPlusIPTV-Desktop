@@ -104,11 +104,12 @@ internal actual object EpgStore {
         }
     }
 
-    private inline fun <T> read(empty: T, block: (Connection) -> T): T = synchronized(lock) {
-        val conn = db() ?: return empty
+    private inline fun <T> read(empty: T, requireComplete: Boolean = false, block: (Connection) -> T): T = synchronized(lock) {
+        val conn = db() ?: if (requireComplete) throw SQLException("Cannot open the guide database") else return empty
         try {
             block(conn)
         } catch (e: SQLException) {
+            if (requireComplete) throw e
             empty
         }
     }
@@ -229,19 +230,26 @@ internal actual object EpgStore {
     actual fun range(fromMs: Long, toMs: Long, light: Boolean, channels: Collection<String>?): Map<String, List<EpgProgram>> =
         read(emptyMap()) { conn -> rangeOnce(conn, fromMs, toMs, light, channels) }
 
+    actual fun rangeForGuideCoverage(fromMs: Long, toMs: Long, channels: Collection<String>): Map<String, List<EpgProgram>>? =
+        read<Map<String, List<EpgProgram>>?>(null) { conn ->
+            rangeOnce(conn, fromMs, toMs, light = false, channels = channels, includeLongBlocks = true)
+        }
+
     private fun rangeOnce(
         conn: Connection, fromMs: Long, toMs: Long, light: Boolean, channels: Collection<String>?,
+        includeLongBlocks: Boolean = false,
     ): Map<String, List<EpgProgram>> {
         val out = HashMap<String, ArrayList<EpgProgram>>()
         // A guide import normally has just one identity per provider, shared by all its rows.
         val identities = HashMap<String, String>()
         val columns = if (light) LIGHT_COLUMNS else PROGRAM_COLUMNS
+        val earliestStart = if (includeLongBlocks) "" else "start >= ? AND "
         fun query(chFilter: String, chArgs: List<String>) {
-            val sql = "SELECT $columns FROM programs WHERE $chFilter start >= ? AND start < ? AND stop > ?"
+            val sql = "SELECT $columns FROM programs WHERE $chFilter ${earliestStart}start < ? AND stop > ?"
             conn.prepareStatement(sql).use { st ->
                 var i = 1
                 chArgs.forEach { st.setString(i++, it) }
-                st.setLong(i++, fromMs - MAX_SHOW_MS)
+                if (!includeLongBlocks) st.setLong(i++, fromMs - MAX_SHOW_MS)
                 st.setLong(i++, toMs)
                 st.setLong(i, fromMs)
                 st.executeQuery().use { rs ->
@@ -351,7 +359,7 @@ internal actual object EpgStore {
     private class ScanRow(val rowId: Long, val ch: String, val start: Long, val stop: Long, val title: String, val descr: String?, val cat: String?)
 
     actual fun scanListings(
-        fromMs: Long, toMs: Long, minStopMs: Long,
+        fromMs: Long, toMs: Long, minStopMs: Long, requireComplete: Boolean,
         onRow: (ch: String, start: Long, stop: Long, title: String, descr: String?, cat: String?) -> Unit,
     ) {
         // A page at a time following the start-time index; the lock is released before the
@@ -359,7 +367,7 @@ internal actual object EpgStore {
         var lastStart = fromMs - 1
         var lastRow = 0L
         while (true) {
-            val page = read(emptyList<ScanRow>()) { conn ->
+            val page = read(emptyList<ScanRow>(), requireComplete) { conn ->
                 conn.prepareStatement(
                     "SELECT rowid, ch, start, stop, title, descr, cat FROM programs WHERE start >= ? AND start < ? AND stop > ?" +
                         " AND (start > ? OR (start = ? AND rowid > ?)) ORDER BY start, rowid LIMIT $SCAN_PAGE"
