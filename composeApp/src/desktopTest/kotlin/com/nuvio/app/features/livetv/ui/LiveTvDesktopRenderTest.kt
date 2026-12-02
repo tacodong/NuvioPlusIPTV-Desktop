@@ -281,7 +281,7 @@ class LiveTvDesktopRenderTest {
                 Column(Modifier.fillMaxSize()) {
                     NuvioScreenHeader("Sports", includeStatusBarPadding = false, modifier = Modifier.padding(horizontal = 8.dp))
                     SportsSearchBar("", {}, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                    AllEventsTab(games, SportsFollows(), settings, emptyMap(), demoNow, false, false,
+                    AllEventsTab(games, games, SportsFollows(), settings, emptyMap(), demoNow, false, false,
                         SportsActions({ _, _ -> }, { _, _ -> }, {}, {}), {})
                 }
             }.withScene {
