@@ -291,7 +291,8 @@ private fun StreamSearchTargets.onlyFailed(failed: List<StreamLoadCompletion>): 
                 plugins.any { it.addonId == group.addonId && (it.scraperId == null || it.scraperId == scraper.id) }
             }
             group.copy(scrapers = scrapers).takeIf { scrapers.isNotEmpty() }
-        }, debridConfiguration)
+        }, usenetSource = usenetSource?.takeIf { it.loadingGroup().addonId in addons },
+        debridConfiguration = debridConfiguration)
 }
 
 /** Queries every addon, server and plugin scraper of [targets] in parallel and reports each result. */

@@ -12,6 +12,9 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 internal actual object SportsPlatform {
+    actual fun composeUnicode(text: String): String =
+        java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC)
+
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)

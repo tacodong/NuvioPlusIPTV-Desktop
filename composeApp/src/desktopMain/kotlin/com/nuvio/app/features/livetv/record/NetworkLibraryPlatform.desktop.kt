@@ -20,4 +20,6 @@ internal actual object NetworkLibraryPlatform {
     actual suspend fun makeFolder(config: NetworkFolderConfig, name: String): Unit = throw UnsupportedOperationException("Not available on this device")
     actual suspend fun publish(config: NetworkFolderConfig, rec: LiveTvRecording, localPath: String, onProgress: (Float) -> Unit): String =
         throw UnsupportedOperationException("Not available on this device")
+    actual suspend fun rename(config: NetworkFolderConfig, rec: LiveTvRecording, title: String, isCurrent: () -> Boolean): String =
+        throw UnsupportedOperationException("Not available on this device")
 }

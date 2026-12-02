@@ -3,6 +3,9 @@ package com.nuvio.app.features.livetv.record
 /** Recordings aren't built for Desktop yet: nothing is written, nothing is scheduled. */
 // TODO(desktop): Implement desktop background recording, alarms, and reminder notifications.
 internal actual object RecordingPlatform {
+    actual fun composeUnicode(text: String): String =
+        java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC)
+
     actual val available: Boolean get() = false
     actual fun recordingsRoot(): String = ""
     actual fun listRecordingDirs(): List<String> = emptyList()
@@ -29,4 +32,17 @@ internal actual object RecordingPlatform {
     actual fun notifyReminder(id: String, title: String, text: String, openUrl: String?, important: Boolean) {}
     actual fun cancelNotification(id: String) {}
     actual fun online(): Boolean = true
+    actual fun storageChoices(): List<RecordingStorageChoice> = emptyList()
+    actual fun usableSpaceAt(path: String): Long = 0
+    actual fun sameRecordingStorage(a: String, b: String): Boolean = false
+    actual suspend fun moveRecording(recording: LiveTvRecording, destinationId: String, current: () -> Boolean,
+        progress: (Long, Long) -> Unit, publish: (String) -> Boolean): RecordingMoveResult =
+        error("Recording moves are not supported on this platform")
+
+    actual fun ownsRecordingDirectory(path: String, id: String): Boolean = false
+
+    actual fun replaceText(path: String, expected: String, text: String): Unit =
+        throw UnsupportedOperationException("Recording isn't available on this device")
+
+    actual fun scheduleCalendarAlarm(id: String, atMs: Long, current: () -> Boolean): Boolean = false
 }

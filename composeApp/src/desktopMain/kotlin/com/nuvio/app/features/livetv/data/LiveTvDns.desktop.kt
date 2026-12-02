@@ -15,7 +15,7 @@ internal actual object LiveTvDns {
 }
 
 /** The app's API client settings, plus redirects followed by Ktor and the provider lookup. */
-internal actual fun createXtreamHttpClient(): HttpClient = HttpClient(OkHttp) {
+private val xtreamClient by lazy { HttpClient(OkHttp) {
     followRedirects = true
     expectSuccess = false
     install(HttpTimeout) {
@@ -32,4 +32,6 @@ internal actual fun createXtreamHttpClient(): HttpClient = HttpClient(OkHttp) {
             dns(ForkDns.provider)
         }
     }
-}
+} }
+
+internal actual suspend fun <T> withXtreamHttpClient(request: suspend (HttpClient) -> T): T = request(xtreamClient)

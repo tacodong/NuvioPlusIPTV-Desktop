@@ -252,6 +252,9 @@ internal actual object PlayerSettingsStorage {
     actual fun saveVodCacheSizeMode(mode: String) = saveString(vodCacheSizeModeKey, mode)
     actual fun loadVodCacheSizeMb(): Int? = loadInt(vodCacheSizeMbKey)
     actual fun saveVodCacheSizeMb(sizeMb: Int) = saveInt(vodCacheSizeMbKey, sizeMb)
+    actual fun loadAdaptiveVodBufferEnabled(): Boolean = false // Adaptive VOD buffering is Android-only.
+    actual fun saveAdaptiveVodBufferEnabled(enabled: Boolean) = Unit
+
     actual fun loadBufferEngineEnabled(): Boolean? = loadBoolean(bufferEngineEnabledKey)
     actual fun saveBufferEngineEnabled(enabled: Boolean) = saveBoolean(bufferEngineEnabledKey, enabled)
     actual fun loadMinBufferMs(): Int? = loadInt(minBufferMsKey)

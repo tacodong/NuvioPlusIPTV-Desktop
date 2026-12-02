@@ -112,10 +112,10 @@ internal object AutomaticSubtitleSync {
 
     internal suspend fun warmIndexedReferences(indexedTimeline: IndexedEmbeddedTimeline) {
         if (indexedTimeline.tracks.isEmpty()) return
-        prepareIndexedReferences(indexedTimeline)
+        prepareCachedIndexedReferences(indexedTimeline)
     }
 
-    private suspend fun prepareIndexedReferences(
+    private suspend fun prepareCachedIndexedReferences(
         indexedTimeline: IndexedEmbeddedTimeline,
     ): PreparedIndexedReferences {
         val owned = kotlinx.coroutines.CompletableDeferred<PreparedIndexedReferences>()
@@ -146,7 +146,7 @@ internal object AutomaticSubtitleSync {
                 existing.await()
             } catch (cancel: CancellationException) {
                 currentCoroutineContext().ensureActive()
-                prepareIndexedReferences(indexedTimeline)
+                prepareCachedIndexedReferences(indexedTimeline)
             }
         }
 
@@ -538,10 +538,10 @@ internal object AutomaticSubtitleSync {
             var usedIndexedReferences = false
 
             if (indexedTimeline != null && indexedTimeline.tracks.isNotEmpty()) {
-                val preparedIndexed = prepareIndexedReferences(indexedTimeline)
+                val preparedIndexed = withContext(autoSyncCpuDispatcher) { prepareCachedIndexedReferences(indexedTimeline) }
                 referenceTracks = preparedIndexed.referenceTracks
                 forcedFallbackTracks = preparedIndexed.forcedFallbackTracks
-                referenceActivityCache = preparedIndexed.activityCache
+                referenceActivityCache = preparedIndexed.activityCache.toMutableMap()
                 usedIndexedReferences = referenceTracks.isNotEmpty()
             }
 

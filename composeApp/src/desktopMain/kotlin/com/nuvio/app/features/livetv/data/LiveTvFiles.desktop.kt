@@ -80,6 +80,29 @@ internal actual object LiveTvFiles {
         file(dir, name).delete()
     }
 
+    actual fun replace(dir: String, from: String, to: String): Boolean = runCatching {
+        publish(file(dir, from), file(dir, to))
+    }.isSuccess
+
+    actual fun readSmallAtomic(dir: String, name: String, maxBytes: Int): String? = runCatching {
+        file(dir, name).inputStream().use { input ->
+            input.readNBytes(maxBytes + 1).takeIf { it.size <= maxBytes }?.decodeToString()
+        }
+    }.getOrNull()
+
+    actual fun writeSmallAtomic(dir: String, name: String, text: String, canCommit: () -> Boolean): Boolean = runCatching {
+        val target = file(dir, name)
+        val tmp = temporary(target)
+        try {
+            tmp.writeText(text)
+            if (!canCommit()) return false
+            publish(tmp, target)
+            true
+        } finally {
+            tmp.delete()
+        }
+    }.getOrDefault(false)
+
     actual fun list(dir: String): List<String> = dir(dir).listFiles()?.filter { it.isFile && !it.name.startsWith(".livetv-") }?.map { it.name }.orEmpty()
 
     actual suspend fun download(

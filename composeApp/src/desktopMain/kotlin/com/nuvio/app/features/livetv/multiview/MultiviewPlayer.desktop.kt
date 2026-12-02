@@ -12,7 +12,10 @@ import kotlinx.coroutines.flow.asStateFlow
 actual val isMultiviewSupported: Boolean = false
 
 @Composable
-actual fun rememberMultiviewPlayer(mayPlayChannel: ((LiveChannel) -> Boolean)?): MultiviewPlayer = remember { UnsupportedDesktopMultiviewPlayer() }
+actual fun rememberMultiviewPlayer(
+    mayPlayChannel: ((LiveChannel) -> Boolean)?,
+    beforePrepare: (suspend (LiveChannel) -> Boolean)?,
+): MultiviewPlayer = remember { UnsupportedDesktopMultiviewPlayer() }
 
 @Composable
 actual fun PlatformMultiviewSurface(player: MultiviewPlayer, modifier: Modifier) = Unit
