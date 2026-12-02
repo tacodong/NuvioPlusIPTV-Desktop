@@ -3,6 +3,8 @@ package com.nuvio.app.features.downloads
 import com.nuvio.app.features.player.SubtitleRequestExtras
 import com.nuvio.app.features.player.addonSubtitleRequests
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.livetv.ondemand.PlaylistDownloadSource
+import com.nuvio.app.features.livetv.ondemand.playlistDownloadSourceAllowed
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -126,15 +128,19 @@ object DownloadsRepository {
         episodeTitle: String?,
         episodeThumbnail: String?,
         stream: StreamItem,
+        folder: DownloadFolder? = null,
+        playlistSource: PlaylistDownloadSource? = null,
     ): DownloadEnqueueResult {
         ensureLoaded()
 
-        val sourceUrl = stream.playableDirectUrl
+        if (playlistSource != null && (folder == null || !playlistDownloadSourceAllowed(playlistSource)))
+            return DownloadEnqueueResult.UnsupportedFormat
+        val sourceUrl = (playlistSource?.placeholderUrl ?: stream.playableDirectUrl)
             ?.trim()
             ?.takeIf { it.isNotBlank() }
             ?: return DownloadEnqueueResult.MissingUrl
 
-        if (!sourceUrl.isSupportedDownloadUrl()) {
+        if (playlistSource == null && !sourceUrl.isSupportedDownloadUrl()) {
             return DownloadEnqueueResult.UnsupportedFormat
         }
 
@@ -149,6 +155,7 @@ object DownloadsRepository {
         val currentItems = _uiState.value.items.toMutableList()
         val existing = currentItems.firstOrNull { it.logicalContentKey == logicalKey }
         if (existing != null) {
+            if (folder != null || existing.folder != null) return DownloadEnqueueResult.AlreadySaved
             replacedExisting = true
             activeHandles.remove(existing.id)?.cancel()
             DownloadsPlatformDownloader.removeFile(playableLocalFileUri(existing) ?: existing.localFileUri)
@@ -162,7 +169,7 @@ object DownloadsRepository {
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber,
             episodeTitle = episodeTitle,
-            fallbackTitle = stream.streamLabel,
+            fallbackTitle = if (folder == null) stream.streamLabel else "download",
             sourceUrl = sourceUrl,
             downloadId = downloadId,
         )
@@ -186,14 +193,14 @@ object DownloadsRepository {
             providerName = stream.addonName,
             providerAddonId = stream.addonId,
             sourceUrl = sourceUrl,
-            sourceHeaders = sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request),
-            sourceResponseHeaders = sanitizeResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
-            subtitleRequests = addonSubtitleRequests(
+            sourceHeaders = if (playlistSource == null) sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request) else emptyMap(),
+            sourceResponseHeaders = if (playlistSource == null) sanitizeResponseHeaders(stream.behaviorHints.proxyHeaders?.response) else emptyMap(),
+            subtitleRequests = if (folder != null) emptyList() else addonSubtitleRequests(
                 type = contentType,
                 videoId = videoId,
                 extras = SubtitleRequestExtras.from(stream.behaviorHints, sourceUrl),
             ),
-            sourceSubtitles = stream.externalSubtitles,
+            sourceSubtitles = if (playlistSource == null) stream.externalSubtitles else emptyList(),
             localFileUri = null,
             fileName = fileName,
             status = DownloadStatus.Downloading,
@@ -202,6 +209,8 @@ object DownloadsRepository {
             errorMessage = null,
             createdAtEpochMs = now,
             updatedAtEpochMs = now,
+            folder = folder,
+            playlistSource = playlistSource,
         )
 
         currentItems.add(0, item)
@@ -278,16 +287,22 @@ object DownloadsRepository {
         if (restored.status == DownloadStatus.Downloading) startDownload(restored)
     }
 
-    fun cancelDownload(downloadId: String) {
+    fun cancelDownload(downloadId: String): Boolean {
         ensureLoaded()
-        val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return
+        val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return true
 
+        val completedInFolder = item.folder != null && item.status == DownloadStatus.Completed
+        if (completedInFolder) {
+            // Keep the entry and its document URI until the removable drive confirms deletion.
+            if (!DownloadsPlatformDownloader.removeFile(item.localFileUri)) return false
+        }
         activeHandles.remove(downloadId)?.cancel()
-        DownloadsPlatformDownloader.removeFile(playableLocalFileUri(item) ?: item.localFileUri)
+        if (!completedInFolder) DownloadsPlatformDownloader.removeFile(playableLocalFileUri(item) ?: item.localFileUri)
         DownloadsPlatformDownloader.removePartialFile(item.fileName)
 
         publish(_uiState.value.items.filterNot { it.id == downloadId })
         persist()
+        return true
     }
 
     private fun loadFromDisk() {
@@ -322,6 +337,11 @@ object DownloadsRepository {
     }
 
     private fun startDownload(item: DownloadItem, attempt: Int = 1) {
+        if (item.playlistSource?.let { !playlistDownloadSourceAllowed(it) } == true) {
+            mutateItem(item.id) { it.copy(status = DownloadStatus.Failed,
+                errorMessage = runBlocking { getString(Res.string.playlist_download_unavailable) }, updatedAtEpochMs = DownloadsClock.nowEpochMs()) }
+            return
+        }
         val request = DownloadPlatformRequest(item)
 
         val handle = DownloadsPlatformDownloader.start(
@@ -446,7 +466,7 @@ object DownloadsRepository {
     }
 
     private fun normalizeCompletedLocalFileUri(item: DownloadItem): DownloadItem {
-        if (item.status != DownloadStatus.Completed) return item
+        if (item.status != DownloadStatus.Completed || item.folder != null) return item
         val resolvedUri = DownloadsPlatformDownloader.resolveLocalFileUri(
             localFileUri = item.localFileUri,
             destinationFileName = item.fileName,
@@ -584,7 +604,7 @@ private fun String.fileExtensionFromUrl(): String {
     }
 }
 
-private fun String.isSupportedDownloadUrl(): Boolean {
+internal fun String.isSupportedDownloadUrl(): Boolean {
     val normalized = trim().lowercase()
     if (normalized.startsWith("magnet:")) return false
     if (normalized.endsWith(".m3u8") || normalized.contains(".m3u8?")) return false

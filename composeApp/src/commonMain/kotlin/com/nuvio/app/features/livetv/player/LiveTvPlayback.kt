@@ -9,11 +9,19 @@ import com.nuvio.app.features.livetv.data.ServerZones
 import com.nuvio.app.features.livetv.data.XtreamClient
 import com.nuvio.app.features.livetv.model.EpgProgram
 import com.nuvio.app.features.livetv.model.LiveChannel
+import com.nuvio.app.features.livetv.model.LiveStationIndex
+import com.nuvio.app.features.livetv.model.LiveTvSettings
+import com.nuvio.app.features.livetv.model.LiveUserState
+import com.nuvio.app.features.livetv.model.BackupOrder
+import com.nuvio.app.features.livetv.parental.ParentalControls
 import com.nuvio.app.features.livetv.model.LiveTvClock
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.player.PlayerLaunch
 import com.nuvio.app.features.player.PlayerLaunchStore
 import com.nuvio.app.features.livetv.stalker.StalkerGateway
+import com.nuvio.app.features.livetv.sports.probe.SportsChannelChecks
+import com.nuvio.app.features.livetv.sports.probe.sportsProbeSupported
+import com.nuvio.app.features.livetv.ui.sports.stopSportsChannelPreview
 import com.nuvio.stalker.StalkerContentKind
 import com.nuvio.stalker.StalkerStreamRef
 import com.nuvio.stalker.StalkerException
@@ -21,6 +29,9 @@ import com.nuvio.stalker.StalkerError
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -70,20 +81,38 @@ internal object LiveTvPlayback {
     private val portalRetried = HashSet<String>()
 
     /** Channels by their "backup name", so a failed channel's stand-ins are found quickly. */
+    private var displayChannelsByKey: Map<String, LiveChannel> = emptyMap()
+    private var indexedDisplayChannels: List<LiveChannel> = emptyList()
     private var backupIndex: Map<String, List<LiveChannel>> = emptyMap()
     private var backupIndexFor: List<LiveChannel> = emptyList()
 
     /** A catch-up replay the player was handed: the show, and the other links still to try. */
     private class CatchupContext(val channel: LiveChannel, val program: EpgProgram, val remaining: ArrayDeque<String>, val primary: String, val portal: StalkerStreamRef? = null)
 
-    /** Playlist id -> the kind of catch-up link that last worked there (this run only; see [CatchupUrlBuilder.linkForm]). */
+    /** Playlist id -> the kind of catch-up link that last worked there (see [CatchupUrlBuilder.linkForm]); kept across restarts. */
     private val catchupForms = HashMap<String, String>()
+    private var catchupFormsLoaded = false
+
+    /** The kinds of link learned in earlier runs, so the first replay after a restart doesn't go through every kind again. */
+    private fun loadCatchupForms() {
+        val first = synchronized(lock) { (!catchupFormsLoaded).also { catchupFormsLoaded = true } }
+        if (!first) return
+        val forms = runCatching { LiveTvPreferences.catchupLinkForms() }.getOrDefault(emptyMap())
+        synchronized(lock) { forms.forEach { (id, form) -> if (id !in catchupForms) catchupForms[id] = form } }
+        val named = forms.filterValues { it != "hls" && it != "ts" }
+        if (named.isNotEmpty()) com.nuvio.app.features.livetv.model.LiveTvLoadReport.add(
+            "Catch-up: link kinds remembered from earlier runs for ${named.size} playlist" + if (named.size == 1) "" else "s"
+        )
+    }
 
     /** The catch-up replay behind each source URL handed to the player (fallback links included). */
     private val catchups = HashMap<String, CatchupContext>()
 
     /** TS catch-up links being tried because the HLS one failed: URL -> playlist id. */
     private val hlsFailedOn = HashMap<String, String>()
+
+    /** Playlist id -> the shows HLS catch-up failed on (while TS worked) in this app run. */
+    private val hlsFailedShows = HashMap<String, MutableSet<String>>()
 
     /** Playlists already told this run that their server's time zone is unknown (one notice each). */
     private val zoneWarned = HashSet<String>()
@@ -102,15 +131,45 @@ internal object LiveTvPlayback {
     var currentKey: String? = null
         private set
 
+    /** Add-on channels: which of their links to use next (channel key -> tries so far). */
+    private val addonTries = HashMap<String, Int>()
+
     /** The request for a channel, with its HLS→TS memory applied. */
-    suspend fun requestFor(channel: LiveChannel): LivePlayRequest {
+    suspend fun requestFor(channel: LiveChannel, probeMimeType: Boolean = true): LivePlayRequest {
         channel.stalker?.let { ref ->
-            val resolved = StalkerGateway.resolve(channel.sourceId, ref)
+            val resolved = StalkerGateway.resolve(channel.sourceId, ref, probeMimeType)
             return request(channel, resolved.url, resolved.headers, resolved.mediaPolicy, resolved.streamType)
         }
         if (StalkerGateway.isLocator(channel.url)) throw StalkerException(StalkerError.LINK_UNAVAILABLE)
+        // An add-on channel: its link is asked from the add-on (the next one on a retry).
+        if (com.nuvio.app.features.livetv.data.AddonChannels.isRef(channel.url)) {
+            val attempt = synchronized(lock) { addonTries[channel.key] ?: 0 }
+            val link = try {
+                com.nuvio.app.features.livetv.data.AddonChannels.pick(channel, attempt)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                throw com.nuvio.app.features.livetv.data.AddonChannels.AddonLinkException(com.nuvio.app.features.livetv.data.AddonChannels.failureMessage(e, channel))
+            }
+            val headers = LinkedHashMap<String, String>()
+            link.headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) headers[k] = v }
+            if (headers.keys.none { it.equals("User-Agent", ignoreCase = true) }) headers["User-Agent"] = XtreamClient.DEFAULT_UA
+            return LivePlayRequest(url = link.url, headers = headers, streamType = streamTypeOf(link.url, channel))
+        }
         val url = synchronized(lock) { if (channel.key in tsInstead) tsLinkFor(channel.url) ?: channel.url else channel.url }
         return request(channel, url)
+    }
+
+    /**
+     * A catch-up link to play. A stream read in one go (not HLS or DASH pieces) has its connection
+     * closed once done with, never kept for the next request: some providers send more than they
+     * say, and the leftover was read as the next request's answer ("Unexpected status line"), so
+     * the first catch-up link asked right after another stream failed.
+     */
+    private fun catchupRequest(channel: LiveChannel, url: String): LivePlayRequest {
+        val req = request(channel, url)
+        if (req.streamType != null || req.headers.keys.any { it.equals("Connection", ignoreCase = true) }) return req
+        return req.copy(headers = LinkedHashMap(req.headers).apply { put("Connection", "close") })
     }
 
     private fun request(channel: LiveChannel, url: String, portalHeaders: Map<String, String> = emptyMap(), policy: com.nuvio.app.features.livetv.stalker.StalkerMediaPolicy? = null, portalStreamType: String? = null): LivePlayRequest {
@@ -136,10 +195,12 @@ internal object LiveTvPlayback {
      */
     suspend fun launchFor(channel: LiveChannel, profileId: Int, nowTitle: String? = null): PlayerLaunch {
         val req = requestFor(channel)
+        currentCoroutineContext().ensureActive()
         synchronized(lock) {
             // A channel you picked yourself: the backup list starts afresh.
             backupTried.clear()
             portalRetried.clear()
+            addonTries.clear()
             playing.clear(); catchups.clear()
             playing[req.url] = channel
         }
@@ -169,11 +230,24 @@ internal object LiveTvPlayback {
     }
 
     /** Puts the launch in the store and returns its id, for a PlayerRoute. */
-    suspend fun prepare(channel: LiveChannel, profileId: Int, nowTitle: String? = null): Long {
+    suspend fun prepare(channel: LiveChannel, profileId: Int, nowTitle: String? = null): Long = withSportsPlaybackHandoff {
         val launch = launchFor(channel, profileId, nowTitle)
         // Adult channels never go in Recently watched.
         LiveTvPreferences.recordWatched(channel.key, addToRecent = !com.nuvio.app.features.livetv.parental.ParentalControls.isAdultChannel(channel))
-        return PlayerLaunchStore.put(launch)
+        PlayerLaunchStore.put(launch)
+    }
+
+    private suspend inline fun <T> withSportsPlaybackHandoff(prepare: () -> T): T {
+        if (!sportsProbeSupported) return prepare()
+        SportsChannelChecks.beginPlaybackOpen()
+        var prepared = false
+        try {
+            SportsChannelChecks.awaitCheckClosure()
+            stopSportsChannelPreview()
+            return prepare().also { prepared = it != null }
+        } finally {
+            SportsChannelChecks.endPlaybackOpen(prepared)
+        }
     }
 
     /**
@@ -240,13 +314,26 @@ internal object LiveTvPlayback {
         synchronized(lock) { playing[url] }?.sourceId == com.nuvio.app.features.livetv.sports.SportsVideos.SOURCE_ID
 
     /** Only actual continuous channels: replays, saved recordings and highlight clips end normally. */
-    fun isContinuousLive(providerAddonId: String?, url: String): Boolean = owns(providerAddonId) && synchronized(lock) {
-        val channel = playing[url]
-        channel != null && url !in catchups && url !in recordings &&
-            channel.sourceId != com.nuvio.app.features.livetv.sports.SportsVideos.SOURCE_ID &&
-            // Add-on channels also represent completed-game replays without catch-up metadata.
-            channel.sourceId != com.nuvio.app.features.livetv.sports.SportsAddonSource.SOURCE_ID
+    fun isContinuousLive(providerAddonId: String?, url: String): Boolean =
+        owns(providerAddonId) && continuousChannel(url) != null
+
+    /** The channel assigned to this source in the player, including after automatic fallback. */
+    fun watchStatsChannel(providerAddonId: String?, url: String): LiveChannel? =
+        if (owns(providerAddonId)) continuousChannel(url) else null
+
+    fun continuousChannel(url: String): LiveChannel? = synchronized(lock) {
+        playing[url]?.takeIf { url !in catchups && url !in recordings && isLiveChannelSource(it) }
     }
+
+    /** Source identity and DRM admission for a local live/replay buffer, never recordings. */
+    fun bufferChannel(url: String): LiveChannel? = synchronized(lock) {
+        playing[url]?.takeIf { url !in recordings && isLiveChannelSource(it) }
+    }
+
+    // Add-on channels also represent completed-game replays without catch-up metadata.
+    private fun isLiveChannelSource(channel: LiveChannel): Boolean =
+        channel.sourceId != com.nuvio.app.features.livetv.sports.SportsVideos.SOURCE_ID &&
+            channel.sourceId != com.nuvio.app.features.livetv.sports.SportsAddonSource.SOURCE_ID
 
     // ---------------------------------------------------------------- catch-up
 
@@ -258,12 +345,16 @@ internal object LiveTvPlayback {
      * replay starts at the right time. Once found it's saved with the playlist; until then it's
      * asked again on later replays.
      */
-    suspend fun prepareCatchup(channel: LiveChannel, program: EpgProgram, profileId: Int, offsetMs: Long = 0L): Long? {
+    suspend fun prepareCatchup(channel: LiveChannel, program: EpgProgram, profileId: Int, offsetMs: Long = 0L): Long? =
+        withSportsPlaybackHandoff { prepareArchive(channel, program, profileId, offsetMs) }
+
+    private suspend fun prepareArchive(channel: LiveChannel, program: EpgProgram, profileId: Int, offsetMs: Long): Long? {
         channel.stalker?.let { channelRef ->
             if (!LiveTvCatchup.isReplayable(channel, program, LiveTvClock.nowMs())) return null
             val ref = channelRef.copy(kind = StalkerContentKind.ARCHIVE, command = "", programId = program.stalkerProgramId,
                 sourceIdentity = program.stalkerSourceIdentity)
             val stream = StalkerGateway.resolve(channel.sourceId, ref)
+            currentCoroutineContext().ensureActive()
             val req = request(channel, stream.url, stream.headers, stream.mediaPolicy, stream.streamType)
             synchronized(lock) {
                 backupTried.clear(); portalRetried.clear(); playing.clear(); catchups.clear(); playing[req.url] = channel
@@ -290,6 +381,7 @@ internal object LiveTvPlayback {
             val tz = runCatching { withTimeoutOrNull(ZONE_WAIT_MS) { ServerZones.learn(channel) } }.getOrNull()
             if (tz != null) playlist = stored.copy(serverTimezone = tz)
         }
+        currentCoroutineContext().ensureActive()
         val now = LiveTvClock.nowMs()
         val plan = LiveTvCatchup.plan(channel, program, prefs.currentSettings(), playlist, now, offsetMs) ?: return null
         if (playlist?.catchupZone.isNullOrBlank()) warnZoneUnknown(playlist?.id, playlist?.name, plan.url)
@@ -298,8 +390,13 @@ internal object LiveTvPlayback {
             (playlist?.catchupZone?.takeIf { it.isNotBlank() }?.let { ", time zone $it" } ?: ", time zone unknown"))
         // The kind of link that worked last time on this provider goes first, so a skip or a
         // second replay doesn't wait on links the provider never answers.
-        val links = CatchupUrlBuilder.preferForm(plan.url, plan.fallbacks, synchronized(lock) { catchupForms[channel.sourceId] })
-        val req = request(channel, links.first())
+        loadCatchupForms()
+        // A remembered plain TS link never goes ahead of HLS when HLS is wanted: that kept
+        // providers on (often much slower) TS for good after one failed HLS replay.
+        val remembered = synchronized(lock) { catchupForms[channel.sourceId] }
+            ?.takeUnless { it.startsWith("ts") && LiveTvCatchup.isHlsTimeshift(plan.url) }
+        val links = CatchupUrlBuilder.preferForm(plan.url, plan.fallbacks, remembered)
+        val req = catchupRequest(channel, links.first())
         synchronized(lock) {
             backupTried.clear()
             portalRetried.clear(); playing.clear(); catchups.clear()
@@ -357,15 +454,34 @@ internal object LiveTvPlayback {
         // earlier show even when it's wrong, so it is never put first).
         if (CatchupUrlBuilder.wholeMinutes(ctx.primary)) {
             val form = CatchupUrlBuilder.linkForm(url, ctx.primary)
-            if ("+clock" !in form) synchronized(lock) { catchupForms[sourceId] = form }
+            if ("+clock" !in form) {
+                val before = synchronized(lock) { catchupForms.put(sourceId, form) }
+                if (before != form) runCatching { LiveTvPreferences.setCatchupLinkForm(sourceId, form) }
+            }
         }
         if (LiveTvCatchup.isTsTimeshift(url)) {
             val failedHls = synchronized(lock) { hlsFailedOn.remove(url) } != null
-            if (failedHls) {
-                val now = LiveTvClock.nowMs()
-                LiveTvPreferences.updatePlaylists { l -> l.map { if (it.id == sourceId) it.copy(catchupNoHlsSince = now) else it } }
+            // Only after HLS failed on two different shows: one failure (a hiccup, the provider
+            // turning away a second connection while a catch-up recording downloads) used to switch
+            // the provider to TS, which some providers send far slower. Never when the playlist's
+            // catch-up format is picked.
+            val auto = LiveTvPreferences.currentPlaylists().firstOrNull { it.id == sourceId }?.catchupFormat.isNullOrBlank()
+            if (failedHls && auto) {
+                val second = synchronized(lock) {
+                    val shows = hlsFailedShows.getOrPut(sourceId) { HashSet() }
+                    shows += ctx.program.title
+                    (shows.size >= 2).also { if (it) shows.clear() }
+                }
+                if (second) {
+                    com.nuvio.app.features.livetv.model.LiveTvLoadReport.add("Catch-up: this provider doesn't do HLS replays; using TS for the next day")
+                    val now = LiveTvClock.nowMs()
+                    LiveTvPreferences.updatePlaylists { l -> l.map { if (it.id == sourceId) it.copy(catchupNoHlsSince = now) else it } }
+                } else {
+                    com.nuvio.app.features.livetv.model.LiveTvLoadReport.add("Catch-up: HLS didn't work for this replay; played as TS (HLS still tried first next time)")
+                }
             }
         } else if (LiveTvCatchup.isHlsTimeshift(url)) {
+            synchronized(lock) { hlsFailedShows.remove(sourceId) }
             if (LiveTvPreferences.currentPlaylists().any { it.id == sourceId && it.catchupNoHlsSince > 0L }) {
                 LiveTvPreferences.updatePlaylists { l -> l.map { if (it.id == sourceId) it.copy(catchupNoHlsSince = 0L) else it } }
             }
@@ -380,7 +496,7 @@ internal object LiveTvPlayback {
             return null
         }
         com.nuvio.app.features.livetv.model.LiveTvLoadReport.add("Catch-up failed on ${ctx.channel.name} (${linkKind(failedUrl)} link); trying a ${linkKind(next)} link")
-        val req = request(ctx.channel, next)
+        val req = catchupRequest(ctx.channel, next)
         synchronized(lock) {
             playing[req.url] = ctx.channel
             catchups[req.url] = ctx
@@ -414,6 +530,20 @@ internal object LiveTvPlayback {
             synchronized(lock) { playing[req.url] = channel }
             return LiveFallback(channel, req)
         }
+        // An add-on channel: the add-on's next link for it, until each was tried once.
+        if (com.nuvio.app.features.livetv.data.AddonChannels.isRef(channel.url)) {
+            val known = com.nuvio.app.features.livetv.data.AddonChannels.knownLinks(channel)
+            val next = synchronized(lock) { (addonTries[channel.key] ?: 0) + 1 }
+            if (next < known) {
+                synchronized(lock) { addonTries[channel.key] = next }
+                com.nuvio.app.features.livetv.model.LiveTvLoadReport.add("Channel ${channel.name} failed; trying the add-on's link ${next + 1} of $known")
+                val req = runCatching { requestFor(channel) }.getOrNull()
+                if (req != null) {
+                    synchronized(lock) { playing[req.url] = channel }
+                    return LiveFallback(channel, req)
+                }
+            }
+        }
         // 1. Xtream HLS that won't play: the same channel as TS, once.
         val ts = synchronized(lock) {
             if (channel.stalker != null || channel.key in tsInstead) null
@@ -444,6 +574,55 @@ internal object LiveTvPlayback {
     private fun prefsRecordWatched(channel: LiveChannel) = LiveTvPreferences.recordWatched(channel.key,
         addToRecent = !com.nuvio.app.features.livetv.parental.ParentalControls.isAdultChannel(channel))
 
+    /** The current feed still works. Resolve a distinct same-channel backup before handing it over. */
+    suspend fun backupForStalledChannel(
+        sourceUrl: String, sourceKey: String, stillCurrent: () -> Boolean,
+        // The freeze watcher (a channel that froze twice) needs only the backup channel switch.
+        needsAdaptiveBuffer: Boolean = true,
+    ): LiveFallback? {
+        val settings = LiveTvPreferences.currentSettings()
+        fun eligible(): Boolean = stillCurrent() && LiveTvPreferences.currentSettings().let {
+            it.autoBackupChannel && (!needsAdaptiveBuffer || it.adaptiveLiveBufferEnabled)
+        } && currentKey == sourceKey && isContinuousLive(PROVIDER_ID, sourceUrl)
+        if (!eligible()) return null
+        val from = synchronized(lock) { playing[sourceUrl]?.takeIf { it.key == sourceKey } } ?: return null
+        val tried = synchronized(lock) { backupTried.toSet() }
+        val copies = copiesAmong(from, tried).filter(::isLiveChannelSource).toList()
+        val playlists = LiveTvPreferences.currentPlaylists().associate { it.id to it.name }
+        val ordered = BackupOrder.organize(copies, settings, playlists) { it }.flatMap { it.channels }
+        val attempted = HashSet<String>()
+        for (candidate in ordered) {
+            if (!eligible()) return null
+            // Include failed resolutions and aliases when continuing through the existing backup list.
+            if (!attempted.add(candidate.key) || synchronized(lock) { candidate.key in backupTried }) continue
+            val req = try { requestFor(candidate) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { continue }
+            if (!eligible()) return null
+            // A portal can take time to resolve. Respect visibility or PIN changes made meanwhile.
+            if (!backupVisible(candidate)) continue
+            val accepted = synchronized(lock) {
+                if (currentKey != sourceKey || playing[sourceUrl]?.key != sourceKey || req.url in playing) false
+                else {
+                    backupTried += from.key
+                    backupTried += attempted
+                    // Some playlists give several channel IDs the exact same underlying stream.
+                    // Subsequent hard-error retries should not circle back through those aliases.
+                    backupTried += copies.filter { it.stalker == null && (it.url in playing || it.url == req.url) }.map { it.key }
+                    playing[req.url] = candidate
+                    currentKey = candidate.key
+                    true
+                }
+            }
+            if (accepted) {
+                LiveTvPreferences.recordWatched(candidate.key, addToRecent = false)
+                return LiveFallback(candidate, req, switchedFrom = from)
+            }
+        }
+        if (eligible()) synchronized(lock) { backupTried += attempted }
+        return null
+    }
+
     private fun backupFor(failed: LiveChannel): LiveChannel? {
         if (!LiveTvPreferences.currentSettings().autoBackupChannel) return null
         synchronized(lock) { backupTried += failed.key }
@@ -464,24 +643,48 @@ internal object LiveTvPlayback {
     private fun backupAmong(failed: LiveChannel, tried: Set<String>): LiveChannel? = copiesAmong(failed, tried).firstOrNull()
 
     /**
-     * Every other stream of [channel] (same channel name, other playlists first), for the
+     * Every other stream of [channel] (same station, other playlists first), for the
      * player's Backups list. Not tied to the "Backup channel" setting: picked by hand.
      */
-    fun copiesOf(channel: LiveChannel): List<LiveChannel> = copiesAmong(channel, emptySet()).take(30).toList()
+    fun copiesOf(channel: LiveChannel): List<LiveChannel> {
+        val settings = LiveTvPreferences.currentSettings()
+        val copies = copiesAmong(channel, emptySet(), settings)
+        return (if (settings.groupDuplicateChannels) copies else copies.take(30)).toList()
+    }
 
-    private fun copiesAmong(failed: LiveChannel, tried: Set<String>): Sequence<LiveChannel> {
-        val index = indexNow()
-        val name = backupName(failed.name)
-        if (name.length < 2) return emptySequence()
+    private fun copiesAmong(
+        failed: LiveChannel,
+        tried: Set<String>,
+        settings: LiveTvSettings = LiveTvPreferences.currentSettings(),
+    ): Sequence<LiveChannel> {
+        val candidates = if (settings.groupDuplicateChannels) {
+            val copies = LiveStationIndex.forChannels(LiveTvRepository.channels.value).copiesFor(failed.key)
+            if (copies.isEmpty()) return emptySequence()
+            val index = displayIndex()
+            copies.asSequence().mapNotNull(index::get)
+        } else {
+            val name = backupName(failed.name)
+            if (name.length < 2) return emptySequence()
+            val note = stationNote(failed.name)
+            backupIndex().get(name).orEmpty().asSequence().filter { candidate ->
+                val other = stationNote(candidate.name)
+                note == null || other == null || note == other
+            }
+        }
         val hidden = LiveTvPreferences.currentUserState()
-        return index[name].orEmpty().asSequence()
+        return candidates
             .filter { it.key !in tried && it.key != failed.key }
-            .filter { it.key !in hidden.hiddenChannels && it.groupId !in hidden.hiddenGroups && !hidden.hidesPlaylistOf(it) }
-            // Local stations: "FOX (WNYW)" isn't a backup for "FOX (KTTV)".
-            .filter { c -> val a = stationNote(failed.name); val b = stationNote(c.name); a == null || b == null || a == b }
+            .filter { backupVisible(it, hidden, settings) }
             // Other playlists first.
             .sortedBy { if (it.sourceId != failed.sourceId) 0 else 1 }
     }
+
+    private fun backupVisible(
+        channel: LiveChannel,
+        user: LiveUserState = LiveTvPreferences.currentUserState(),
+        settings: LiveTvSettings = LiveTvPreferences.currentSettings(),
+    ) = channel.key !in user.hiddenChannels && channel.groupId !in user.hiddenGroups && !user.hidesPlaylistOf(channel) &&
+        !ParentalControls.isLocked(channel.groupId, "${channel.group} ${channel.name}", settings, user.lockedGroups)
 
     private fun gameFailoverFor(failed: LiveChannel): LiveChannel? {
         if (!LiveTvPreferences.currentSettings().autoBackupChannel) return null
@@ -489,14 +692,25 @@ internal object LiveTvPlayback {
         return runCatching { gameFailover?.invoke(failed.key, tried) }.getOrNull()?.takeIf { it.key != failed.key && it.key !in tried }
     }
 
-    private fun indexNow(): Map<String, List<LiveChannel>> {
+    private fun displayIndex(): Map<String, LiveChannel> {
         val list = LiveTvRepository.displayChannels.value
-        synchronized(lock) {
+        return synchronized(lock) {
+            if (indexedDisplayChannels !== list) {
+                displayChannelsByKey = list.associateBy(LiveChannel::key)
+                indexedDisplayChannels = list
+            }
+            displayChannelsByKey
+        }
+    }
+
+    private fun backupIndex(): Map<String, List<LiveChannel>> {
+        val list = LiveTvRepository.displayChannels.value
+        return synchronized(lock) {
             if (backupIndexFor !== list) {
                 backupIndex = list.groupBy { backupName(it.name) }
                 backupIndexFor = list
             }
-            return backupIndex
+            backupIndex
         }
     }
 

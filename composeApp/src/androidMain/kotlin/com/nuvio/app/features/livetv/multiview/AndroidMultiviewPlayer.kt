@@ -38,16 +38,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 
 /** One independently owned player; no global single-channel launch, caption, or fallback state. */
 @OptIn(UnstableApi::class)
 internal class AndroidMultiviewPlayer(
     context: Context,
     private val mayPlayChannel: (LiveChannel) -> Boolean = multiviewChannelPermissionGuard(),
+    private val beforePrepare: (suspend (LiveChannel) -> Boolean)? = null,
 ) : MultiviewPlayer {
     private val context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
@@ -66,6 +69,7 @@ internal class AndroidMultiviewPlayer(
     private var focusSuspended = false
     private var released = false
     private var prepareJob: Job? = null
+    private val prepareMutex = beforePrepare?.let { Mutex() }
     private var generation = 0L
     private var engine: ExoPlayer? = null
     private var reconnectJob: Job? = null
@@ -84,6 +88,22 @@ internal class AndroidMultiviewPlayer(
                 startIfVisible()
             }
         }
+    }
+    private val vpnRecovery = VpnPlaybackProtection.observeConnectionRecovered {
+        main.post { recoverAfterVpn() }
+    }
+
+    /** A recovered tunnel retries only this tile's current, permitted foreground channel. */
+    private fun recoverAfterVpn() {
+        val selected = channel ?: return
+        if (!canPlay()) return
+        val state = mutableState.value
+        if (!state.failed && !state.isReconnecting && state.error == null &&
+            (state.isPlaying || prepareJob?.isActive == true)
+        ) return
+        LiveTvLoadReport.add("Multiview: the VPN works again; restarting a stopped pane")
+        // Start a fresh provider request rather than retaining an expired fallback/portal URL.
+        play(selected)
     }
 
     init { focus.register(this) }
@@ -219,8 +239,14 @@ internal class AndroidMultiviewPlayer(
         channel = null
         requestOverride = null
         vpnSubscription.close()
+        vpnRecovery.close()
         focus.unregister(this)
         scope.cancel()
+    }
+
+    override suspend fun releaseAndJoin() {
+        release()
+        scope.coroutineContext[Job]?.join()
     }
 
     internal fun silence() {
@@ -259,7 +285,13 @@ internal class AndroidMultiviewPlayer(
         val override = requestOverride
         mutableState.value = MultiviewTileState(isLoading = !reconnecting, isReconnecting = reconnecting)
         prepareJob = scope.launch {
+            // Preview replacements wait for any cancelled provider preparation to finish.
+            prepareMutex?.lock()
             try {
+                beforePrepare?.let {
+                    ensureActive()
+                    if (!it(selected) || token != generation || !canPlay()) return@launch
+                }
                 // Some providers (Stalker portals) look the link up first, so this waits for it here.
                 val request = override ?: LiveTvPlayback.requestFor(selected)
                 val source = multiviewMediaSource(context, selected, request)
@@ -287,6 +319,12 @@ internal class AndroidMultiviewPlayer(
                 player.addAnalyticsListener(decoderReport)
                 MultiviewDecoderReport.openPlayers += player
                 player.addListener(object : Player.Listener {
+                    override fun onRenderedFirstFrame() {
+                        if (engine === player) {
+                            mutableState.value = mutableState.value.copy(hasRenderedVideoFrame = true)
+                        }
+                    }
+
                     override fun onEvents(player: Player, events: Player.Events) {
                         if (engine !== player) return
                         diagnosticReader?.stateChanged(player.playbackState, player.playWhenReady, player.isPlaying)
@@ -305,6 +343,10 @@ internal class AndroidMultiviewPlayer(
                             isLoading = !reconnecting && !player.isPlaying && player.playbackState == Player.STATE_BUFFERING,
                             isPlaying = player.isPlaying,
                             isReconnecting = reconnecting,
+                            hasRenderedVideoFrame = mutableState.value.hasRenderedVideoFrame,
+                            videoWidth = player.videoSize.width,
+                            videoHeight = player.videoSize.height,
+                            videoFrameRate = engine?.videoFormat?.frameRate?.takeIf { it in 1f..240f } ?: 0f,
                         )
                     }
 
@@ -363,6 +405,8 @@ internal class AndroidMultiviewPlayer(
                         ?: "Playback could not start. Check the channel and VPN settings.",
                     failed = true,
                 )
+            } finally {
+                prepareMutex?.unlock()
             }
         }
     }
@@ -432,7 +476,14 @@ internal class AndroidMultiviewPlayer(
             clearVideoSurface()
             release()
         }
-        mutableState.value = mutableState.value.copy(isLoading = false, isPlaying = false)
+        mutableState.value = mutableState.value.copy(
+            isLoading = false,
+            isPlaying = false,
+            hasRenderedVideoFrame = false,
+            videoWidth = 0,
+            videoHeight = 0,
+            videoFrameRate = 0f,
+        )
     }
 
     private fun diagnosticSnapshot(player: ExoPlayer, source: String): MultiviewPlaybackDiagnostics.Snapshot {
@@ -454,8 +505,9 @@ internal class AndroidMultiviewPlayer(
         val renderers = object : DefaultRenderersFactory(context) {
             @Suppress("DEPRECATION")
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DefaultAudioSink.Builder(context)
-                    // Passthrough can ignore volume. Decode to PCM so mute ordering is reliable.
+                // A context lets Media3 replace the PCM capabilities with HDMI passthrough support.
+                DefaultAudioSink.Builder()
+                    // Passthrough can ignore volume. Decode to PCM so muting is reliable.
                     .setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)

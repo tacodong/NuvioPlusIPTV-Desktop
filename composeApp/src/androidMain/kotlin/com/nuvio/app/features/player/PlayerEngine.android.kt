@@ -33,6 +33,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
+import com.nuvio.app.features.livetv.data.LiveTvPreferences
+import com.nuvio.app.features.livetv.record.documents.RecordingDocumentPlayback
+import com.nuvio.app.features.livetv.record.documents.RecordingDocumentPlaybackHandle
+import com.nuvio.app.features.livetv.record.documents.RecordingDocumentDataSourceFactory
 import com.nuvio.app.features.streams.redactedForLogs
 import kotlinx.coroutines.runBlocking
 import nuvio.composeapp.generated.resources.*
@@ -47,11 +51,14 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
-import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
-import androidx.media3.exoplayer.hls.HlsMediaSource
+import com.nuvio.app.features.livetv.player.createLiveTvHlsMediaSource
 import com.nuvio.app.features.livetv.player.LiveCaptions
 import com.nuvio.app.features.livetv.player.LiveTvCaptions
 import com.nuvio.app.features.livetv.player.LiveTvPlayback
+import com.nuvio.app.features.livetv.player.IptvPictureAspectBinding
+import com.nuvio.app.features.livetv.player.iptvDisplayAspect
+import com.nuvio.app.features.livetv.player.AndroidLiveTimeshift
+import com.nuvio.app.features.livetv.player.LiveBufferNativeReads
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
@@ -85,6 +92,7 @@ import com.nuvio.app.features.autosync.rememberAutoSyncCoordinator
 import com.nuvio.app.features.autosync.rememberLibmpvAutoSyncCoordinator
 import com.nuvio.app.R
 import com.nuvio.app.features.streams.normalizeStreamType
+import com.nuvio.vpn.android.VpnPlaybackProtection
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.MPVNode
 import `is`.xyz.mpv.Utils
@@ -122,6 +130,8 @@ actual fun PlatformPlayerSurface(
     externalSubtitles: List<com.nuvio.app.features.streams.StreamSubtitle>,
     streamType: String?,
     continuousLive: Boolean,
+    movieOrEpisode: Boolean,
+    correctIptvPixelAspect: Boolean,
     useYoutubeChunkedPlayback: Boolean,
     modifier: Modifier,
     playWhenReady: Boolean,
@@ -154,7 +164,13 @@ actual fun PlatformPlayerSurface(
         useYoutubeChunkedPlayback,
         initialPositionRequestKey.orEmpty(),
     )
-    val requestedEngine = playbackEngine ?: playerSettings.androidPlaybackEngine
+    // Capture once: an expired document capability must never fall back to generic HTTP.
+    val recordingDocument = remember(sourceUrl) { RecordingDocumentPlayback.handle(sourceUrl) }
+    DisposableEffect(sourceUrl, recordingDocument) {
+        onDispose { if (recordingDocument != null) RecordingDocumentPlayback.releasePlayer(sourceUrl) }
+    }
+    val requestedEngine = if (recordingDocument != null) AndroidPlaybackEngine.ExoPlayer
+        else playbackEngine ?: playerSettings.androidPlaybackEngine
     val activeEngine by remember(playerSourceKey, requestedEngine) {
         mutableStateOf(requestedEngine.initialAndroidEngine())
     }
@@ -166,39 +182,58 @@ actual fun PlatformPlayerSurface(
     }
 
     val vpnContext = LocalContext.current
-    var vpnRevision by remember { mutableStateOf(com.nuvio.vpn.android.VpnPlaybackProtection.settingsRevision()) }
+    var vpnRevision by remember { mutableStateOf(VpnPlaybackProtection.settingsRevision()) }
     DisposableEffect(Unit) {
-        val subscription = com.nuvio.vpn.android.VpnPlaybackProtection.observeSettings {
-            vpnRevision = com.nuvio.vpn.android.VpnPlaybackProtection.settingsRevision()
+        val subscription = VpnPlaybackProtection.observeSettings {
+            vpnRevision = VpnPlaybackProtection.settingsRevision()
         }
+        vpnRevision = VpnPlaybackProtection.settingsRevision()
         onDispose { subscription.close() }
     }
-    var vpnReady by remember(sourceUrl, sourceAudioUrl, activeEngine, vpnRevision) { mutableStateOf(false) }
-    var nativeVpnProxy by remember(sourceUrl, sourceAudioUrl, activeEngine, vpnRevision) {
-        mutableStateOf<com.nuvio.vpn.android.VpnPlaybackProtection.NativeProxy?>(null)
+    val documentOnly = recordingDocument != null && sourceAudioUrl.isNullOrBlank() && externalSubtitles.isEmpty()
+    val surfaceRevision = if (documentOnly) 0L else vpnRevision
+    val vpnPlaybackPosition = remember(playerSourceKey, activeEngine, stalkerMediaPolicy, continuousLive) {
+        VpnPlaybackPosition()
     }
-    LaunchedEffect(sourceUrl, sourceAudioUrl, activeEngine, vpnRevision) {
-        var held: com.nuvio.vpn.android.VpnPlaybackProtection.NativeProxy? = null
+    val vpnResumeMs = remember(vpnPlaybackPosition, surfaceRevision) {
+        vpnPlaybackPosition.forReload(surfaceRevision)
+    }
+    fun isCurrentVpnSurface() = (recordingDocument == null || recordingDocument.isCurrent()) &&
+        (documentOnly || surfaceRevision == VpnPlaybackProtection.settingsRevision() && !VpnPlaybackProtection.isRestoringProfiles())
+    fun publishSnapshot(snapshot: PlayerPlaybackSnapshot) {
+        if (!isCurrentVpnSurface()) return
+        if (!continuousLive) vpnPlaybackPosition.record(surfaceRevision, snapshot)
+        onSnapshot(snapshot)
+    }
+    fun publishError(message: String?) {
+        if (isCurrentVpnSurface()) onError(message)
+    }
+    var vpnReady by remember(sourceUrl, sourceAudioUrl, activeEngine, surfaceRevision) { mutableStateOf(false) }
+    var nativeVpnProxy by remember(sourceUrl, sourceAudioUrl, activeEngine, surfaceRevision) {
+        mutableStateOf<VpnPlaybackProtection.NativeProxy?>(null)
+    }
+    LaunchedEffect(sourceUrl, sourceAudioUrl, activeEngine, surfaceRevision) {
+        var held: VpnPlaybackProtection.NativeProxy? = null
+        com.nuvio.app.features.livetv.record.RecordingCommercialDetection.beginMediaOpen()
         try {
-            while (true) {
-                val revision = com.nuvio.vpn.android.VpnPlaybackProtection.settingsRevision()
-                com.nuvio.app.core.vpn.awaitVpnForPlayback(vpnContext, sourceUrl)
-                sourceAudioUrl?.let { com.nuvio.app.core.vpn.awaitVpnForPlayback(vpnContext, it) }
-                if (activeEngine == ResolvedAndroidPlaybackEngine.Libmpv)
-                    held = com.nuvio.app.core.vpn.awaitNativeVpnProxy(vpnContext)
-                if (revision == com.nuvio.vpn.android.VpnPlaybackProtection.settingsRevision()) break
-                held?.close()
-                held = null
-            }
+            com.nuvio.app.features.livetv.record.RecordingCommercialDetection.awaitClosure()
+            if (recordingDocument == null) com.nuvio.app.core.vpn.awaitVpnForPlayback(vpnContext, sourceUrl)
+            else check(recordingDocument.isCurrent()) { "The saved recording is no longer available" }
+            sourceAudioUrl?.let { com.nuvio.app.core.vpn.awaitVpnForPlayback(vpnContext, it) }
+            if (activeEngine == ResolvedAndroidPlaybackEngine.Libmpv)
+                held = com.nuvio.app.core.vpn.awaitNativeVpnProxy(vpnContext)
+            if (!isCurrentVpnSurface()) return@LaunchedEffect
             nativeVpnProxy = held
             vpnReady = true
             kotlinx.coroutines.awaitCancellation()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            onError(failure.message ?: "VPN connection could not be verified. Playback was not started.")
+            // Profile restore deliberately rejects requests. Its final revision will reopen playback.
+            publishError(failure.message ?: "VPN connection could not be verified. Playback was not started.")
         } finally {
             held?.close()
+            com.nuvio.app.features.livetv.record.RecordingCommercialDetection.endMediaOpen()
         }
     }
     if (!vpnReady) {
@@ -208,6 +243,7 @@ actual fun PlatformPlayerSurface(
 
     when (activeEngine) {
         ResolvedAndroidPlaybackEngine.ExoPlayer -> ExoPlayerSurface(
+            recordingDocument = recordingDocument,
             sourceUrl = sourceUrl,
             sourceAudioUrl = sourceAudioUrl,
             sourceHeaders = sourceHeaders,
@@ -216,22 +252,26 @@ actual fun PlatformPlayerSurface(
             externalSubtitles = externalSubtitles,
             streamType = streamType,
             continuousLive = continuousLive,
+            movieOrEpisode = movieOrEpisode,
+            correctIptvPixelAspect = correctIptvPixelAspect,
             useYoutubeChunkedPlayback = useYoutubeChunkedPlayback,
             modifier = modifier,
             playWhenReady = playWhenReady,
-            initialPositionMs = initialPositionMs,
+            initialPositionMs = vpnResumeMs ?: initialPositionMs,
             initialPositionRequestKey = initialPositionRequestKey,
             resizeMode = resizeMode,
             useNativeController = useNativeController,
-            onInitialPositionHandled = onInitialPositionHandled,
-            onControllerReady = onControllerReady,
-            onSnapshot = onSnapshot,
-            onError = onError,
+            onInitialPositionHandled = { key, handled ->
+                if (isCurrentVpnSurface()) onInitialPositionHandled(key, handled || vpnResumeMs != null)
+            },
+            onControllerReady = { if (isCurrentVpnSurface()) onControllerReady(it) },
+            onSnapshot = ::publishSnapshot,
+            onError = ::publishError,
         )
         ResolvedAndroidPlaybackEngine.Libmpv -> {
             LaunchedEffect(initialPositionRequestKey) {
                 initialPositionRequestKey?.let { key ->
-                    onInitialPositionHandled(key, false)
+                    if (isCurrentVpnSurface()) onInitialPositionHandled(key, vpnResumeMs != null)
                 }
             }
             LibmpvPlayerSurface(
@@ -242,14 +282,15 @@ actual fun PlatformPlayerSurface(
                 externalSubtitles = externalSubtitles,
                 modifier = modifier,
                 playWhenReady = playWhenReady,
+                vpnResumeMs = vpnResumeMs,
                 resizeMode = resizeMode,
                 videoOutput = playerSettings.androidLibmpvVideoOutput,
                 hardwareDecodingEnabled = playerSettings.androidLibmpvHardwareDecodingEnabled,
                 yuv420pEnabled = playerSettings.androidLibmpvYuv420pEnabled,
                 preferredSubtitleLanguage = playerSettings.preferredSubtitleLanguage,
-                onControllerReady = onControllerReady,
-                onSnapshot = onSnapshot,
-                onError = onError,
+                onControllerReady = { if (isCurrentVpnSurface()) onControllerReady(it) },
+                onSnapshot = ::publishSnapshot,
+                onError = ::publishError,
             )
         }
     }
@@ -270,6 +311,7 @@ private fun AndroidPlaybackEngine.initialAndroidEngine(): ResolvedAndroidPlaybac
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun ExoPlayerSurface(
+    recordingDocument: RecordingDocumentPlaybackHandle?,
     sourceUrl: String,
     sourceAudioUrl: String?,
     sourceHeaders: Map<String, String>,
@@ -278,6 +320,8 @@ private fun ExoPlayerSurface(
     externalSubtitles: List<com.nuvio.app.features.streams.StreamSubtitle>,
     streamType: String?,
     continuousLive: Boolean,
+    movieOrEpisode: Boolean,
+    correctIptvPixelAspect: Boolean,
     useYoutubeChunkedPlayback: Boolean,
     modifier: Modifier,
     playWhenReady: Boolean,
@@ -345,6 +389,14 @@ private fun ExoPlayerSurface(
     val ffmpegAudioRenderer = remember { AtomicReference<FfmpegAudioRenderer?>(null) }
     val latestExternalSubtitleMimeType = rememberUpdatedState(selectedExternalSubtitleMimeType)
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    val pictureAspectBinding = remember { IptvPictureAspectBinding() }
+    val latestCorrectIptvPixelAspect = rememberUpdatedState(correctIptvPixelAspect)
+    fun reshapeIptv(view: PlayerView) = view.post {
+        if (playerViewRef === view) {
+            pictureAspectBinding.apply(view, latestCorrectIptvPixelAspect.value)
+            view.syncLibassOverlayGeometry()
+        }
+    }
     var videoAspectRatio by remember(playerSourceKey) { mutableStateOf(0f) }
     val latestVideoAspectRatio = rememberUpdatedState(videoAspectRatio)
     var currentSubtitleStyle by remember { mutableStateOf(SubtitleStyleState.DEFAULT) }
@@ -392,6 +444,20 @@ private fun ExoPlayerSurface(
                 } else factory
             }
     }
+    val protectedDataSourceFactory = remember(context, sourceUrl, sanitizedSourceHeaders, stalkerMediaPolicy,
+        sanitizedSourceResponseHeaders, useYoutubeChunkedPlayback, externalSubtitles) {
+        PlatformPlaybackDataSourceFactory.create(
+            context = context,
+            defaultRequestHeaders = sanitizedSourceHeaders,
+            stalkerMediaPolicy = stalkerMediaPolicy,
+            defaultResponseHeaders = sanitizedSourceResponseHeaders,
+            useYoutubeChunkedPlayback = useYoutubeChunkedPlayback,
+            useLongReadTimeout = isLoopbackPlaybackSource(sourceUrl),
+            externalSubtitles = externalSubtitles,
+        )
+    }
+    val nativeLiveReads = remember(protectedDataSourceFactory) { LiveBufferNativeReads(protectedDataSourceFactory) }
+    val liveTsFeed = remember(playerSourceKey) { AtomicReference<com.nuvio.app.features.livetv.player.LiveBufferTsFeed?>(null) }
     val dataSourceFactory = remember(
         context,
         sourceUrl,
@@ -405,17 +471,19 @@ private fun ExoPlayerSurface(
         playerSettings.vodCacheEnabled,
         playerSettings.vodCacheSizeMode,
         playerSettings.vodCacheSizeMb,
+        protectedDataSourceFactory,
+        liveTsFeed,
     ) {
         val loopbackSource = isLoopbackPlaybackSource(sourceUrl)
-        val upstream = PlatformPlaybackDataSourceFactory.create(
-            context = context,
-            defaultRequestHeaders = sanitizedSourceHeaders,
-            stalkerMediaPolicy = stalkerMediaPolicy,
-            defaultResponseHeaders = sanitizedSourceResponseHeaders,
-            useYoutubeChunkedPlayback = useYoutubeChunkedPlayback,
-            useLongReadTimeout = loopbackSource,
-            externalSubtitles = externalSubtitles,
-        )
+        val originalUpstream = when {
+            continuousLive || LiveTvPlayback.isCatchup(sourceUrl) -> nativeLiveReads
+            else -> protectedDataSourceFactory
+        }
+        val liveUpstream = if (continuousLive) com.nuvio.app.features.livetv.player.LiveBufferTsRoute(sourceUrl, liveTsFeed::get, originalUpstream)
+            else originalUpstream
+        val upstream = if (recordingDocument != null)
+            RecordingDocumentDataSourceFactory(sourceUrl, recordingDocument::isCurrent, liveUpstream)
+        else liveUpstream
         val mimeType = playbackMediaItemFromUrl(
             url = sourceUrl,
             responseHeaders = sanitizedSourceResponseHeaders,
@@ -440,6 +508,7 @@ private fun ExoPlayerSurface(
         )
     }
 
+    val localBufferPlaylist = remember(playerSourceKey) { AtomicReference<Pair<String, Boolean>?>(null) }
     fun ExoPlayer.setPlaybackMediaItem(videoMediaItem: MediaItem, startPositionMs: Long? = null) {
         if (!sourceAudioUrl.isNullOrBlank()) {
             // Keep libass parsing for addon ASS subtitles, like sources the player builds itself.
@@ -455,10 +524,13 @@ private fun ExoPlayerSurface(
             }
         } else if (liveCaptions && videoMediaItem.localConfiguration?.mimeType == MimeTypes.APPLICATION_M3U8) {
             // HLS: captions looked for even when the playlist doesn't list them (or says NONE).
+            val local = localBufferPlaylist.get()?.takeIf { it.first == videoMediaItem.localConfiguration?.uri?.toString() }
+            val mediaData = if (local == null) dataSourceFactory else SubtitleRoutingDataSourceFactory(
+                media = DefaultDataSource.Factory(context),
+                subtitles = subtitleDataSourceFactory(context, externalSubtitles),
+            )
             val hlsSource = AudioDelayMediaSource(
-                HlsMediaSource.Factory(dataSourceFactory)
-                    .setExtractorFactory(LiveCaptions.Hls(DefaultHlsExtractorFactory()))
-                    .createMediaSource(videoMediaItem),
+                createLiveTvHlsMediaSource(mediaData, videoMediaItem, generatedTs = local?.second == true),
                 audioDelayUs::get,
             )
             if (startPositionMs != null) {
@@ -473,7 +545,15 @@ private fun ExoPlayerSurface(
         }
     }
 
-    val exoPlayer = remember(
+    val liveBufferSession = remember(playerSourceKey) {
+        if (continuousLive && (sourceUrl.startsWith("https://", true) || sourceUrl.startsWith("http://", true))) {
+            AdaptiveLiveBufferSession()
+        } else null
+    }
+    val enforceVodBudget = movieOrEpisode && !continuousLive
+    val adaptVodBudget = enforceVodBudget && playerSettings.adaptiveVodBufferEnabled &&
+        !isLocalFileSource && !isLoopbackPlaybackSource(sourceUrl)
+    val (exoPlayer, liveBuffer) = remember(
         sourceUrl,
         stalkerMediaPolicy,
         sourceAudioUrl,
@@ -492,6 +572,8 @@ private fun ExoPlayerSurface(
         playerSettings.bufferForPlaybackAfterRebufferMs,
         playerSettings.backBufferDurationMs,
         playerSettings.targetBufferSizeMb,
+        enforceVodBudget,
+        adaptVodBudget,
         videoEffectsNeeded,
     ) {
         applyExoPlayerNativeMemory(playerSettings.exoNativeMemoryEnabled)
@@ -510,8 +592,10 @@ private fun ExoPlayerSurface(
             else -> null
         }
         Log.i(TAG, "Audio downmix: ${audioDownmix?.channels?.settingValue ?: "off"} (bluetooth=$bluetoothOutput)")
+        val adaptiveBuffer = liveBufferSession?.let(::MobileAdaptiveLiveBuffer)
         val renderersFactory = SubtitleOffsetRenderersFactory(
             context = context,
+            liveBuffer = adaptiveBuffer,
             subtitleDelayUsProvider = { latestSubtitleDelayMs.value.toLong() * 1_000L },
             audioDelayUsProvider = audioDelayUs::get,
             audioAmplificationDbProvider = audioAmplificationDb::get,
@@ -578,6 +662,13 @@ private fun ExoPlayerSurface(
                 targetBufferSizeMb = playerSettings.targetBufferSizeMb,
             ),
             localFileSource = isLocalFileSource,
+            enforceVodBudget = enforceVodBudget,
+            adaptiveBufferLimit = if (adaptVodBudget) {
+                AdaptiveVodBufferLimit(context, coroutineScope, NuvioExoPlayerPerformanceHelper.enabled)
+            } else {
+                null
+            },
+            onExplicitByteBudget = adaptiveBuffer?.let { it::observeByteBudget },
         )
 
         // Audio focus is handled by PlayerAudioFocus, so a denied request (e.g. during a call)
@@ -642,7 +733,39 @@ private fun ExoPlayerSurface(
             hasActiveSubtitle = false,
             useCustomSubtitles = false,
         )
-        player
+        player to adaptiveBuffer
+    }
+
+    val latestDirectSource = rememberUpdatedState<(MediaItem, Long?) -> Unit> { item, position ->
+        liveTsFeed.set(null)
+        localBufferPlaylist.set(null)
+        exoPlayer.setPlaybackMediaItem(item, position)
+    }
+    val latestFastSource = rememberUpdatedState<(com.nuvio.app.features.livetv.player.LiveBufferTsFeed) -> Unit> { feed ->
+        liveTsFeed.set(feed)
+        localBufferPlaylist.set(null)
+        exoPlayer.setPlaybackMediaItem(resolvedMediaItem)
+    }
+    val latestNativeLiveReads = rememberUpdatedState(nativeLiveReads)
+    val timeshift = remember(exoPlayer) {
+        AndroidLiveTimeshift(context, exoPlayer, protectedDataSourceFactory, { latestNativeLiveReads.value }, sourceUrl,
+            sanitizedSourceHeaders, continuousLive, !sourceAudioUrl.isNullOrBlank(),
+            setDirect = { item, position -> latestDirectSource.value(item, position) },
+            setLocal = { file, generatedTs, position ->
+                liveTsFeed.set(null)
+                val localItem = MediaItem.Builder().setUri(Uri.fromFile(file)).setMediaId(sourceUrl)
+                    .setMimeType(MimeTypes.APPLICATION_M3U8)
+                    .setSubtitleConfigurations(attachedAddonSubtitleConfig?.let { listOf(it) }
+                        ?: resolvedMediaItem.localConfiguration?.subtitleConfigurations.orEmpty()).build()
+                localBufferPlaylist.set(Uri.fromFile(file).toString() to generatedTs)
+                exoPlayer.setPlaybackMediaItem(localItem, position)
+            },
+            preferredAudioLanguage = {
+                playerSettings.preferredAudioLanguage.takeUnless { it == AudioLanguageOption.DEVICE }
+                    ?: context.resources.configuration.locales[0]?.language
+            },
+            setLive = { latestFastSource.value(it) },
+        )
     }
 
     val nowPlayingController = remember(context, exoPlayer) {
@@ -650,20 +773,20 @@ private fun ExoPlayerSurface(
             context = context,
             controls = AndroidPlayerNowPlayingController.PlaybackControls(
                 play = {
-                    exoPlayer.playWhenReady = true
-                    exoPlayer.play()
+                    timeshift.play()
                 },
-                pause = exoPlayer::pause,
-                seekTo = { positionMs -> exoPlayer.seekTo(positionMs.coerceAtLeast(0L)) },
+                pause = timeshift::pause,
+                seekTo = { positionMs -> if (!timeshift.seekTo(positionMs)) exoPlayer.seekTo(positionMs.coerceAtLeast(0L)) },
                 seekBy = { offsetMs ->
-                    exoPlayer.seekTo((exoPlayer.currentPosition + offsetMs).coerceAtLeast(0L))
+                    val position = (exoPlayer.currentPosition + offsetMs).coerceAtLeast(0L)
+                    if (!timeshift.seekTo(position)) exoPlayer.seekTo(position)
                 },
             ),
         )
     }
 
     fun dispatchExoPlayerSnapshot() {
-        val snapshot = exoPlayer.snapshot()
+        val snapshot = timeshift.snapshot(exoPlayer.snapshot())
         latestOnSnapshot.value(snapshot)
         nowPlayingController.syncPlayback(snapshot)
     }
@@ -699,7 +822,7 @@ private fun ExoPlayerSurface(
                 "mime=${mediaItem.localConfiguration?.mimeType ?: "auto"} " +
                 "startPositionMs=${requestedStartPositionMs ?: 0L}",
         )
-        exoPlayer.setPlaybackMediaItem(mediaItem, requestedStartPositionMs)
+        timeshift.prepare(mediaItem, requestedStartPositionMs, latestPlayWhenReady.value)
         if (!stallSession.isReopening(fallbackStartPositionMs)) {
             initialPositionRequestKey?.let { key ->
                 latestOnInitialPositionHandled.value(
@@ -708,7 +831,6 @@ private fun ExoPlayerSurface(
                 )
             }
         }
-        exoPlayer.prepare()
     }
 
     val pendingSubtitleTrackIndex = remember { mutableListOf<Int>() }
@@ -718,7 +840,7 @@ private fun ExoPlayerSurface(
     // Player size outside PiP, so PiP subtitles keep the full-screen size relative to the video.
     var playerSizeOutsidePip by remember { mutableStateOf(IntSize.Zero) }
     val pipVideoHeightPx by rememberUpdatedState(
-        if (isInPip) displayedVideoHeightPx(playerSizeOutsidePip, exoPlayer.videoSize) ?: 0f else null,
+        if (isInPip) displayedVideoHeightPx(playerSizeOutsidePip, exoPlayer.videoSize, correctIptvPixelAspect) ?: 0f else null,
     )
 
     val sidecarController = remember(exoPlayer, coroutineScope) {
@@ -757,17 +879,18 @@ private fun ExoPlayerSurface(
     }
 
     DisposableEffect(exoPlayer) {
+        var mimeProbeJob: Job? = null
         PlayerPictureInPictureManager.registerPausePlaybackCallback {
-            exoPlayer.pause()
+            timeshift.pause()
         }
         PlayerPictureInPictureManager.registerTogglePlaybackCallback {
             if (exoPlayer.isPlaying) {
-                exoPlayer.pause()
+                timeshift.pause()
             } else {
                 if (exoPlayer.playbackState == androidx.media3.common.Player.STATE_ENDED) {
                     exoPlayer.seekTo(0L)
                 }
-                exoPlayer.play()
+                timeshift.play()
             }
         }
 
@@ -806,6 +929,10 @@ private fun ExoPlayerSurface(
                     if (stalkerMediaPolicy == null) error else null,
                 )
 
+                // Retire the buffer reader before the ordinary MIME/reconnect paths can open
+                // the provider again. A failed local format gets one native fallback per tune.
+                if (timeshift.recoverLocalFailure()) { latestOnError.value(null); return }
+
                 val positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                 val durationMs = exoPlayer.duration.coerceAtLeast(0L)
                 if (
@@ -833,11 +960,18 @@ private fun ExoPlayerSurface(
 
                 if (isSourceError && !stallSession.probeAttempted) {
                     stallSession.markMimeProbe()
-                    coroutineScope.launch {
+                    val retryPositionMs = exoPlayer.contentPosition
+                    val retryDurationMs = exoPlayer.contentDuration
+                    val seekableOnDemand = !continuousLive && !exoPlayer.isCurrentMediaItemLive &&
+                        exoPlayer.isCurrentMediaItemSeekable
+                    mimeProbeJob = coroutineScope.launch {
                         val probedMime = withContext(Dispatchers.IO) {
                             probeMimeType(sourceUrl, sanitizedSourceHeaders, stalkerMediaPolicy)
                         }
-                        if (probedMime != null) {
+                        if (exoPlayer.playerError !== error) return@launch
+                        if (probedMime != null && probedMime != resolvedMediaItem.localConfiguration?.mimeType) {
+                            stallSession.onMimeProbeSucceeded(retryPositionMs, retryDurationMs, seekableOnDemand)
+                            if (stallSession.isReopening()) preserveAudioSelectionForReload("MIME retry")
                             Log.d(TAG, "Playback failed with source error. Probed MIME type: $probedMime. Retrying...")
                             resolvedMediaItem = resolvedMediaItem.buildUpon()
                                 .setMimeType(probedMime)
@@ -887,6 +1021,7 @@ private fun ExoPlayerSurface(
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!isPlaying) liveBuffer?.suspend(exoPlayer)
                 Log.i(
                     PLAYER_DIAGNOSTIC_TAG,
                     "isPlaying=$isPlaying attempt=${playbackDiagnostics.attempt} " +
@@ -898,6 +1033,7 @@ private fun ExoPlayerSurface(
             }
 
             override fun onRenderedFirstFrame() {
+                playerViewRef?.let(::reshapeIptv)
                 Log.i(
                     PLAYER_DIAGNOSTIC_TAG,
                     "firstFrame attempt=${playbackDiagnostics.attempt} " +
@@ -907,17 +1043,17 @@ private fun ExoPlayerSurface(
             }
 
             override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+                liveBuffer?.onParametersChanged(playbackParameters)
                 dispatchExoPlayerSnapshot()
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
-                latestOnSnapshot.value(exoPlayer.snapshot())
+                dispatchExoPlayerSnapshot()
                 if (videoSize.width > 0 && videoSize.height > 0) {
-                    videoAspectRatio = videoSize.width.toFloat() / videoSize.height.toFloat()
+                    videoAspectRatio = if (latestCorrectIptvPixelAspect.value) iptvDisplayAspect(videoSize, true) ?: 0f
+                        else videoSize.width.toFloat() / videoSize.height
                 }
-                playerViewRef?.post {
-                    playerViewRef?.syncLibassOverlayGeometry()
-                }
+                playerViewRef?.let(::reshapeIptv)
             }
 
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
@@ -985,6 +1121,7 @@ private fun ExoPlayerSurface(
         }
         exoPlayer.addListener(listener)
         onDispose {
+            mimeProbeJob?.cancel()
             PlayerPictureInPictureManager.registerPausePlaybackCallback(null)
             PlayerPictureInPictureManager.registerTogglePlaybackCallback(null)
             exoPlayer.removeListener(listener)
@@ -998,12 +1135,17 @@ private fun ExoPlayerSurface(
         val activity = context.findActivity()
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> exoPlayer.playWhenReady = latestPlayWhenReady.value
+                Lifecycle.Event.ON_START -> {
+                    timeshift.setForeground(true, latestPlayWhenReady.value)
+                    exoPlayer.playWhenReady = latestPlayWhenReady.value
+                }
                 Lifecycle.Event.ON_STOP -> {
+                    liveBuffer?.suspend(exoPlayer)
                     val isInPictureInPicture =
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity?.isInPictureInPictureMode == true
                     val isFinishing = activity?.isFinishing == true
                     val hasActiveNowPlayingSession = nowPlayingController.isActive
+                    timeshift.setForeground(false, ((!isFinishing && (isInPictureInPicture || hasActiveNowPlayingSession)) && exoPlayer.playWhenReady))
                     if ((!isInPictureInPicture && !hasActiveNowPlayingSession) || isFinishing) {
                         exoPlayer.pause()
                     }
@@ -1015,10 +1157,9 @@ private fun ExoPlayerSurface(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             playerViewRef?.releaseLibassOverlay()
+            timeshift.release()
+            liveBuffer?.suspend(exoPlayer)
             exoPlayer.releaseWithAssSupportCompat()
-            if (VodCache.playheadBytesProvider != null) {
-                VodCache.playheadBytesProvider = null
-            }
             VodCache.evictCachedSession()
         }
     }
@@ -1061,8 +1202,7 @@ private fun ExoPlayerSurface(
                 private val audioTrackCache = AudioTrackCache()
 
                 override fun play() {
-                    exoPlayer.playWhenReady = true
-                    exoPlayer.play()
+                    timeshift.play()
                 }
 
                 // Media3's Matroska extractor skips chapters, so they are read from the file, as in
@@ -1081,25 +1221,44 @@ private fun ExoPlayerSurface(
                 }
 
                 override fun pause() {
-                    exoPlayer.pause()
+                    timeshift.pause()
                 }
 
                 override fun seekTo(positionMs: Long) {
-                    exoPlayer.seekTo(positionMs.coerceAtLeast(0L))
+                    if (!timeshift.seekTo(positionMs)) exoPlayer.seekTo(positionMs.coerceAtLeast(0L))
                 }
 
+                override fun currentSeekPositionMs(requirePlaying: Boolean): Long? = runCatching {
+                    if (android.os.Looper.myLooper() == exoPlayer.applicationLooper &&
+                        exoPlayer.playbackState == Player.STATE_READY && exoPlayer.isCurrentMediaItemSeekable &&
+                        !exoPlayer.isPlayingAd && (!requirePlaying || exoPlayer.isPlaying)) exoPlayer.currentPosition.takeIf { it >= 0 } else null
+                }.getOrNull()
+
                 override fun seekBy(offsetMs: Long) {
-                    exoPlayer.seekTo((exoPlayer.currentPosition + offsetMs).coerceAtLeast(0L))
+                    val position = (exoPlayer.currentPosition + offsetMs).coerceAtLeast(0L)
+                    if (!timeshift.seekTo(position)) exoPlayer.seekTo(position)
                 }
 
                 override fun retry() {
+                    if (timeshift.retry()) return
                     exoPlayer.prepare()
                     exoPlayer.playWhenReady = true
                 }
 
                 override fun setPlaybackSpeed(speed: Float) {
+                    liveBuffer?.selectUserSpeed()
                     exoPlayer.setPlaybackSpeed(speed)
                 }
+
+                override fun userPlaybackSpeed(currentSpeed: Float): Float =
+                    liveBuffer?.userSpeed(exoPlayer) ?: currentSpeed
+
+                override fun takeAdaptiveLiveBackupRequest(): (() -> Boolean)? =
+                    if (timeshift.state() == null) liveBuffer?.takeBackupRequest(exoPlayer) else null
+
+                override fun liveTimeshiftState(): LiveTimeshiftState? = timeshift.state()
+                override fun goToLive(): Boolean = timeshift.goLive()
+                override fun discardLiveTimeshift() = timeshift.discard()
 
                 override fun updateNowPlayingMetadata(info: PlayerNowPlayingInfo) {
                     nowPlayingController.updateMetadata(info)
@@ -1340,11 +1499,27 @@ private fun ExoPlayerSurface(
         )
     }
 
-    LaunchedEffect(exoPlayer) {
+    LaunchedEffect(exoPlayer, lifecycleOwner) {
         while (isActive) {
+            liveBuffer?.update(
+                exoPlayer,
+                enabled = timeshift.state() == null && LiveTvPreferences.settings.value.adaptiveLiveBufferEnabled &&
+                    (!playerSettings.bufferEngineEnabled ||
+                        playerSettings.maxBufferMs >= AdaptiveLiveBufferPolicy.TARGET_BUFFER_MS),
+                foreground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
+                nowMs = SystemClock.elapsedRealtime(),
+                backupsEnabled = LiveTvPreferences.settings.value.autoBackupChannel,
+            )
             dispatchExoPlayerSnapshot()
             delay(250L)
         }
+    }
+
+    LaunchedEffect(correctIptvPixelAspect, exoPlayer) {
+        val size = exoPlayer.videoSize
+        videoAspectRatio = if (correctIptvPixelAspect) iptvDisplayAspect(size, true) ?: 0f
+            else if (size.width > 0 && size.height > 0) size.width.toFloat() / size.height else 0f
+        playerViewRef?.let(::reshapeIptv)
     }
 
     Box(modifier = modifier) {
@@ -1359,13 +1534,17 @@ private fun ExoPlayerSurface(
                     this.resizeMode = resizeMode.toExoResizeMode()
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
                     playerViewRef = this
+                    reshapeIptv(this)
                     sidecarController.bindSubtitleView(this.subtitleView)
-                    subtitleView?.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                    subtitleView?.addOnLayoutChangeListener { view, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                        if (bottom - top != oldBottom - oldTop && currentSubtitleStyle.liveVerticalOffsetPercent != 0) {
+                            (view as SubtitleView).applySubtitlePlacement(currentSubtitleStyle)
+                        }
                         val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
                             context.findActivity()?.isInPictureInPictureMode == true
                         val size = IntSize(
                             view.width - view.paddingLeft - view.paddingRight,
-                            view.height - view.paddingTop - view.paddingBottom,
+                            view.height,
                         )
                         if (!inPip && size.width > 0 && size.height > 0) playerSizeOutsidePip = size
                     }
@@ -1385,6 +1564,7 @@ private fun ExoPlayerSurface(
                 playerView.useController = useNativeController
                 playerView.resizeMode = resizeMode.toExoResizeMode()
                 playerViewRef = playerView
+                reshapeIptv(playerView)
                 sidecarController.bindSubtitleView(playerView.subtitleView)
                 syncPlayerViewKeepScreenOn()
                 playerView.syncLibassOverlay(
@@ -1411,6 +1591,7 @@ private fun LibmpvPlayerSurface(
     externalSubtitles: List<com.nuvio.app.features.streams.StreamSubtitle>,
     modifier: Modifier,
     playWhenReady: Boolean,
+    vpnResumeMs: Long?,
     resizeMode: PlayerResizeMode,
     videoOutput: AndroidLibmpvVideoOutput,
     hardwareDecodingEnabled: Boolean,
@@ -1686,7 +1867,8 @@ private fun LibmpvPlayerSurface(
         Log.i(
             PLAYER_DIAGNOSTIC_TAG,
             "mpv_prepare_begin attempt=${playbackDiagnostics.attempt} " +
-                "source=${diagnosticPlaybackSource(sourceUrl)} audioSource=${!sourceAudioUrl.isNullOrBlank()}",
+                "source=${diagnosticPlaybackSource(sourceUrl)} audioSource=${!sourceAudioUrl.isNullOrBlank()} " +
+                "startPositionMs=${vpnResumeMs ?: 0L}",
         )
         val snapshot = PlayerPlaybackSnapshot()
         latestOnSnapshot.value(snapshot)
@@ -1698,6 +1880,7 @@ private fun LibmpvPlayerSurface(
             requestHeaders = sanitizedSourceHeaders,
             externalSubtitles = externalSubtitles,
             playWhenReady = latestPlayWhenReady.value,
+            startPositionMs = vpnResumeMs,
         )
     }
 
@@ -1825,7 +2008,8 @@ private class NuvioLibmpvView(
                 mpv.setPropertyDouble("sub-scale", scale)
                 appliedAssScale = scale
             }
-            val subPos = if (assOverride == "scale") 100 else (100 - style.bottomOffset / 10).coerceIn(0, 100)
+            val subPos = if (assOverride == "scale" && style.liveVerticalOffsetPercent == 0) 100
+                else (100 - style.bottomOffset / 10 - style.liveVerticalOffsetPercent).coerceIn(0, 150)
             if (appliedSubPos != subPos) {
                 mpv.setPropertyInt("sub-pos", subPos)
                 appliedSubPos = subPos
@@ -1907,6 +2091,7 @@ private class NuvioLibmpvView(
         requestHeaders: Map<String, String>,
         externalSubtitles: List<com.nuvio.app.features.streams.StreamSubtitle>,
         playWhenReady: Boolean,
+        startPositionMs: Long?,
     ) {
         surfaceReady.await()
         withContext(mpvDispatcher) {
@@ -1935,7 +2120,7 @@ private class NuvioLibmpvView(
                 currentRequestHeaders = requestHeaders
                 currentExternalSubtitles = externalSubtitles
                 if (!sameSource) {
-                    loadCurrentSourceNow(playWhenReady = playWhenReady)
+                    loadCurrentSourceNow(playWhenReady = playWhenReady, startPositionMs = startPositionMs)
                 } else {
                     applyRequestHeadersNow(requestHeaders)
                     setPausedNow(!playWhenReady)
@@ -1944,13 +2129,17 @@ private class NuvioLibmpvView(
         }
     }
 
-    private fun loadCurrentSourceNow(playWhenReady: Boolean) {
+    private fun loadCurrentSourceNow(playWhenReady: Boolean, startPositionMs: Long? = null) {
         val sourceUrl = currentSourceUrl ?: return
         applyRequestHeadersNow(currentRequestHeaders)
         setPausedNow(!playWhenReady)
         mpv.setPropertyString("aid", "auto")
         fileLoaded = false
-        mpv.command("loadfile", sourceUrl.toMpvSource(), "replace")
+        if (startPositionMs == null) {
+            mpv.command("loadfile", sourceUrl.toMpvSource(), "replace")
+        } else {
+            mpv.command("loadfile", sourceUrl.toMpvSource(), "replace", "-1", "start=${startPositionMs / 1000.0}")
+        }
         currentSourceAudioUrl?.takeIf { it.isNotBlank() }?.let { sourceAudioUrl ->
             mpv.command("audio-add", sourceAudioUrl.toMpvSource(), "auto")
         }
@@ -2070,6 +2259,7 @@ private class NuvioLibmpvView(
             positionMs = positionMs,
             bufferedPositionMs = maxOf(positionMs, cachePositionMs),
             playbackSpeed = (mpv.getPropertyDouble("speed") ?: 1.0).toFloat(),
+            isSeekable = mpv.getPropertyBoolean("seekable") == true,
             videoWidth = videoWidth,
             videoHeight = videoHeight,
         )
@@ -2458,6 +2648,7 @@ private fun ExoPlayer.snapshot(): PlayerPlaybackSnapshot {
         positionMs = currentPosition.coerceAtLeast(0L),
         bufferedPositionMs = bufferedPosition.coerceAtLeast(0L),
         playbackSpeed = playbackParameters.speed,
+        isSeekable = isCurrentMediaItemSeekable && !isCurrentMediaItemLive,
         videoWidth = videoWidth,
         videoHeight = videoHeight,
     )
@@ -2650,9 +2841,10 @@ private fun PlayerView.releaseLibassOverlay() {
 private const val PIP_FALLBACK_SUBTITLE_SCALE = 0.4f
 
 /** Height of a fitted video inside [viewSize], or null if either size is unknown. */
-private fun displayedVideoHeightPx(viewSize: IntSize, videoSize: VideoSize): Float? {
+private fun displayedVideoHeightPx(viewSize: IntSize, videoSize: VideoSize, correctIptvPixelAspect: Boolean = false): Float? {
     if (viewSize.width <= 0 || viewSize.height <= 0 || videoSize.width <= 0 || videoSize.height <= 0) return null
-    val videoAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+    val videoAspect = if (correctIptvPixelAspect) iptvDisplayAspect(videoSize, true) ?: return null
+        else videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
     return minOf(viewSize.height.toFloat(), viewSize.width / videoAspect)
 }
 
@@ -2755,19 +2947,31 @@ private fun android.widget.FrameLayout.findAssOverlayChild(): AssSubtitleSurface
  * [pipVideoHeightPx] is null outside PiP. In PiP it is the video height outside PiP (0 if unknown),
  * so subtitles shrink and grow with the video exactly as it is shown full screen.
  */
+private fun SubtitleView.applySubtitlePlacement(style: SubtitleStyleState) {
+    val defaultInset = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION * 2f / 3f +
+        (style.bottomOffset / 1000f).coerceIn(0f, 0.2f)
+    val lift = (height * style.liveVerticalOffsetPercent / 100f).roundToInt()
+    val top = (-lift).coerceAtLeast(0)
+    val bottom = lift.coerceAtLeast(0)
+    // Broadcast captions can specify their own line anchors. Move the caption area as well as
+    // the default text inset so those captions also respond to Live TV's position control.
+    if (top != paddingTop || bottom != paddingBottom) setPadding(paddingLeft, top, paddingRight, bottom)
+    val inset = if (height == 0) defaultInset else {
+        (height * defaultInset + lift - bottom) / (height - top - bottom).coerceAtLeast(1)
+    }
+    setBottomPaddingFraction(inset.coerceIn(0f, 0.4f))
+}
+
 private fun PlayerView.applySubtitleStyle(style: SubtitleStyleState, pipVideoHeightPx: Float? = null) {
     (player as? ExoPlayer)?.getAssHandlerCompat()?.applyAssFontScaleCompat(style.assScale.toFloat())
     findViewById<android.widget.FrameLayout>(R.id.libass_overlay_container_gl)
         ?.findAssOverlayChild()
         ?.invalidateSubtitles()
     subtitleView?.apply {
-        val baseBottomPaddingFraction = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION * 2f / 3f
-        val offsetFraction = (style.bottomOffset / 1000f).coerceIn(0f, 0.2f)
-        val bottomPaddingFraction = (baseBottomPaddingFraction + offsetFraction).coerceIn(0f, 0.4f)
 
         setApplyEmbeddedStyles(false)
         setApplyEmbeddedFontSizes(false)
-        setBottomPaddingFraction(bottomPaddingFraction)
+        applySubtitlePlacement(style)
         setStyle(
             CaptionStyleCompat(
                 style.textColor.toArgb(),
@@ -3079,6 +3283,7 @@ private data class FfmpegAudioDownmix(
 @androidx.annotation.OptIn(UnstableApi::class)
 private class SubtitleOffsetRenderersFactory(
     context: Context,
+    private val liveBuffer: MobileAdaptiveLiveBuffer?,
     private val subtitleDelayUsProvider: () -> Long,
     private val audioDelayUsProvider: () -> Long,
     private val audioAmplificationDbProvider: () -> Int,
@@ -3096,11 +3301,12 @@ private class SubtitleOffsetRenderersFactory(
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean,
     ): AudioSink {
-        return DefaultAudioSink.Builder(context)
+        val sink = DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .setAudioProcessors(arrayOf(GainAudioProcessor(audioAmplificationDbProvider)))
             .build()
+        return liveBuffer?.trackAudio(sink, enableAudioTrackPlaybackParams) ?: sink
     }
 
     override fun buildAudioRenderers(

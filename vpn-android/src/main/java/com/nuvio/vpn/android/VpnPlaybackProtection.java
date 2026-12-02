@@ -112,6 +112,20 @@ public final class VpnPlaybackProtection {
         if (application == null) throw new IOException("VPN storage is unavailable.");
         return application;
     }
+    static boolean isLanDestination(URI destination) {
+        Context app = application;
+        return app != null && VpnLanAccess.isLocalDestination(app, destination);
+    }
+
+    /** Classify a single HTTP request with the device's current LAN exception. */
+    public static StreamRoutePolicy.Route playbackRoute(URI uri, ProtectionMode mode) {
+        StreamRoutePolicy.Route route = StreamRoutePolicy.decide(uri, mode, true);
+        if (route == StreamRoutePolicy.Route.TUNNEL && mode.isPlaybackScoped() && isLanDestination(uri))
+            return StreamRoutePolicy.Route.DIRECT;
+        if (route == StreamRoutePolicy.Route.TUNNEL && mode == ProtectionMode.APP_WIDE && application != null)
+            return VpnHomeBypass.fullAppRoute(application, uri);
+        return route;
+    }
     static void beginProfileRestore(Context app) {
         profilesRestoring = true;
         VpnConnectionService.disconnect(app);
@@ -200,6 +214,7 @@ public final class VpnPlaybackProtection {
     // Observability must never make a main-thread settings-file read or start a VPN request.
     static VpnPreferences cachedSettingsForDiagnostics() { return cachedSettings; }
     public static long settingsRevision() { return settingsRevision.get(); }
+    public static boolean isRestoringProfiles() { return profilesRestoring; }
     /**
      * Whether VPN protection is switched on (any mode), for callers that must leave address
      * lookups to the VPN. Not proof a tunnel is connected. Reads from disk: call it off the main
@@ -245,6 +260,25 @@ public final class VpnPlaybackProtection {
             }
         });
     }
+    private static final java.util.concurrent.CopyOnWriteArrayList<Runnable> recoveryListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /**
+     * Runs on the main thread when the VPN works again after it stopped carrying traffic (or
+     * dropped), so streams that gave up meanwhile can start again.
+     */
+    public static AutoCloseable observeConnectionRecovered(Runnable listener) {
+        recoveryListeners.add(listener);
+        return () -> recoveryListeners.remove(listener);
+    }
+    static void connectionRecovered() {
+        for (Runnable listener : recoveryListeners) main.post(() -> { if (recoveryListeners.contains(listener)) listener.run(); });
+    }
+    private static volatile boolean playbackActive;
+    /**
+     * The host says whether video is playing (player, full-screen Live TV, Multiview). The VPN only
+     * checks a quiet connection for a stall while something plays; quiet menus are normal.
+     */
+    public static void setPlaybackActive(boolean active) { playbackActive = active; }
+    static boolean playbackActive() { return playbackActive; }
     public static AutoCloseable observeBackupChanges(Runnable listener) {
         backupListeners.add(listener);
         return () -> backupListeners.remove(listener);
@@ -267,10 +301,14 @@ public final class VpnPlaybackProtection {
     }
 
     public static void beforeRequest(String source, java.util.function.BooleanSupplier cancelled) throws IOException {
+        beforeRequest(source, cancelled, true);
+    }
+
+    static void beforeRequest(String source, java.util.function.BooleanSupplier cancelled, boolean mayRequestConsent) throws IOException {
         Context app = application;
         if (app == null) throw new IOException("VPN settings are unavailable. Playback was not started.");
         if (Looper.myLooper() == Looper.getMainLooper()) throw new IOException("Playback network requests require a worker thread.");
-        CompletableFuture<Void> request = prepare(app, source);
+        CompletableFuture<Void> request = prepare(app, source, mayRequestConsent);
         long deadline = SystemClock.elapsedRealtime() + 65000;
         try {
             while (true) {
@@ -386,6 +424,10 @@ public final class VpnPlaybackProtection {
     }
 
     public static CompletableFuture<Void> prepare(Context context, String source) {
+        return prepare(context, source, true);
+    }
+
+    private static CompletableFuture<Void> prepare(Context context, String source, boolean mayRequestConsent) {
         CompletableFuture<Void> result = new CompletableFuture<>();
         Context app = context.getApplicationContext();
         worker.execute(() -> {
@@ -403,11 +445,11 @@ public final class VpnPlaybackProtection {
                     return;
                 }
                 if (settings.getMode().isPlaybackScoped()) {
-                    StreamRoutePolicy.Route route = StreamRoutePolicy.decide(uri, settings.getMode(), true);
+                    StreamRoutePolicy.Route route = playbackRoute(uri, settings.getMode());
                     if (route == StreamRoutePolicy.Route.DIRECT) { result.complete(null); return; }
                     if (route == StreamRoutePolicy.Route.BLOCK) throw new IOException("Unsupported protected stream address.");
                 }
-                requestTunnel(app, settings, result, true, false);
+                requestTunnel(app, settings, result, mayRequestConsent, false);
             } catch (Exception | LinkageError failure) {
                 result.completeExceptionally(prepareFailure(failure, "VPN protection could not be prepared. Check your selected profile and scope."));
             }

@@ -14,6 +14,13 @@ import com.nuvio.app.features.livetv.model.LiveTvClock
 import com.nuvio.app.features.livetv.player.LiveTvCatchup
 import com.nuvio.app.features.livetv.stalker.StalkerGateway
 import com.nuvio.stalker.StalkerContentKind
+import com.nuvio.app.features.livetv.calendar.CalendarGuideSessions
+import com.nuvio.app.features.livetv.calendar.CalendarPlanCommitResult
+import com.nuvio.app.features.livetv.calendar.CalendarPlanRejection
+import com.nuvio.app.features.livetv.data.optString
+import com.nuvio.app.features.profiles.ProfileRepository
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -28,11 +35,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+internal enum class KeywordRecordingResult { ADDED, ALREADY_EXISTS, INVALID }
 
 /**
  * Scheduled recordings: shows set to record from the guide, recordings set by hand, and series
@@ -43,7 +55,7 @@ import kotlinx.serialization.json.put
  *  - Other channels: recorded live, from a little before the show until a little after.
  * Series rules add each new airing they find in the guide.
  */
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, ExperimentalUuidApi::class)
 internal object LiveTvRecordingScheduler {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
@@ -57,9 +69,13 @@ internal object LiveTvRecordingScheduler {
     val repeats: StateFlow<List<RepeatRule>> = _repeats.asStateFlow()
     /** One pass over the series rules at a time (two at once could each set the same episode). */
     private val expandLock = Mutex()
+    private val immediateStartLock = Mutex()
 
     private var started = false
     private var loadedOnce = false
+    private data class CalendarReceipt(val tag: String, val scheduleId: String)
+    private var calendarReceipts = emptyList<CalendarReceipt>()
+    private var calendarStateReadable = true
 
     /** Loads the schedules and sets their alarms (called when the app starts, or by an alarm). */
     fun start() {
@@ -71,6 +87,7 @@ internal object LiveTvRecordingScheduler {
             armAll()
             expandRepeats()
             scope.launch { forgetDeletedPlaylists() }
+            if (_series.value.any(SeriesRule::matchKeyword)) scope.launch { expandSeries() }
             // New guide listings: look for new airings of series.
             LiveTvRepository.guideGeneration.drop(1).debounce(10_000).collect { if (_series.value.isNotEmpty()) expandSeries() }
         }
@@ -101,12 +118,12 @@ internal object LiveTvRecordingScheduler {
 
     fun seriesFor(channelKey: String, title: String): SeriesRule? {
         val n = RecordingRules.normalizeTitle(title)
-        return _series.value.firstOrNull { it.channel.key == channelKey && it.norm == n }
+        return _series.value.firstOrNull { !it.matchKeyword && it.channel.key == channelKey && it.norm == n }
     }
 
     /** A recording set by hand: [title] from [startMs] to [stopMs] on [channel]. Recorded like a show from the guide. */
     fun addManual(channel: LiveChannel, title: String, startMs: Long, stopMs: Long, days: Set<Int> = emptySet()): String {
-        if (days.isEmpty()) return add(channel, EpgProgram(startMs = startMs, stopMs = stopMs, title = title.ifBlank { channel.name }))
+        if (days.isEmpty()) return add(channel, EpgProgram(startMs = startMs, stopMs = stopMs, title = title.ifBlank { channel.name }), guideStartMs = null)
         val at = com.nuvio.app.features.livetv.data.CivilTime.at(startMs, com.nuvio.app.features.livetv.data.LiveTvTimeZones.SYSTEM)
         val rule = RepeatRule(
             id = "m${LiveTvClock.nowMs()}",
@@ -170,45 +187,153 @@ internal object LiveTvRecordingScheduler {
      * Sets [program] on [channel] to record. A show on now on a channel without catch-up starts
      * recording straight away. Returns a message to show.
      */
-    fun add(channel: LiveChannel, program: EpgProgram, seriesId: String? = null): String {
-        val (s, message) = prepare(channel, program, seriesId)
+    fun add(channel: LiveChannel, program: EpgProgram, seriesId: String? = null, guideStartMs: Long? = program.startMs): String {
+        val (s, message) = prepare(channel, program, seriesId, guideStartMs)
         if (s != null) scope.launch { insert(s) }
         return message
     }
 
-    /** Puts a show in the list (unless that airing is already in it) and sets its alarm. */
-    private suspend fun insert(s: RecordingSchedule) {
+    /** No immediate capture or provider resolution: only an admitted future airing can commit. */
+    internal suspend fun ensureCalendarPlan(expectedProfile: Int, owner: String, tag: String,
+        channel: LiveChannel, program: EpgProgram, guideStartMs: Long,
+        current: () -> Boolean): CalendarPlanCommitResult = withContext(Dispatchers.Default) {
+        val context = currentCoroutineContext()
+        fun admitted(): Boolean = context.isActive && current() && expectedProfile > 0 &&
+            expectedProfile == LiveTvPreferences.activeProfile.value && expectedProfile == ProfileRepository.activeProfileId &&
+            RecordingPlatform.available && RecordingPlatform.canScheduleExact() &&
+            program.startMs > LiveTvClock.nowMs() && program.stopMs > program.startMs && guideStartMs > 0 &&
+            CalendarGuideSessions.currentChannel(channel.key) == channel
+        if (owner.isBlank() || owner.length > 256 || tag.isBlank() || tag.length > 512)
+            return@withContext CalendarPlanCommitResult.Rejected(CalendarPlanRejection.LIMIT)
+        if (!RecordingPlatform.available) return@withContext CalendarPlanCommitResult.Rejected(CalendarPlanRejection.UNAVAILABLE)
+        if (!RecordingPlatform.canScheduleExact()) return@withContext CalendarPlanCommitResult.Rejected(CalendarPlanRejection.PERMISSION)
         mutex.withLock {
-            if (_schedules.value.none { it.channel.key == s.channel.key && it.startMs == s.startMs }) {
-                _schedules.value = (_schedules.value + s).sortedBy { it.startMs }
-                save()
+            loadLocked()
+            if (!calendarStateReadable) return@withLock CalendarPlanCommitResult.Rejected(CalendarPlanRejection.WRITE_FAILED)
+            if (program.startMs <= LiveTvClock.nowMs()) return@withLock CalendarPlanCommitResult.Rejected(CalendarPlanRejection.PAST)
+            if (!admitted()) return@withLock CalendarPlanCommitResult.Rejected(CalendarPlanRejection.STALE)
+            calendarReceipts.firstOrNull { it.tag == tag }?.let { receipt ->
+                val queued = _schedules.value.firstOrNull { it.id == receipt.scheduleId }
+                if (queued != null) {
+                    if (queued.calendarPlanOwner != owner || queued.calendarPlanTag != tag)
+                        return@withLock CalendarPlanCommitResult.Rejected(CalendarPlanRejection.STALE)
+                    calendarArmFailure(queued, ::admitted)?.let { return@withLock it }
+                }
+                return@withLock CalendarPlanCommitResult.AlreadyPresent(receipt.scheduleId)
             }
+            _schedules.value.firstOrNull { it.calendarPlanTag == tag ||
+                it.channel.key == channel.key && (it.startMs == program.startMs || it.guideStartMs == guideStartMs) }?.let {
+                if (it.calendarPlanTag == tag && it.calendarPlanOwner != owner)
+                    return@withLock CalendarPlanCommitResult.Rejected(CalendarPlanRejection.STALE)
+                if (it.calendarPlanOwner == owner && it.calendarPlanTag == tag)
+                    calendarArmFailure(it, ::admitted)?.let { failure -> return@withLock failure }
+                return@withLock CalendarPlanCommitResult.AlreadyPresent(it.id)
+            }
+            if (_schedules.value.size >= 4096) return@withLock CalendarPlanCommitResult.Rejected(CalendarPlanRejection.LIMIT)
+            val prepared = prepare(channel, program, null, guideStartMs, startImmediately = false).first
+                ?: return@withLock CalendarPlanCommitResult.Rejected(CalendarPlanRejection.PAST)
+            val futurePre = (program.startMs - LiveTvClock.nowMs() - 1_000L).coerceAtLeast(0L)
+            val queued = prepared.copy(preMs = minOf(prepared.preMs, futurePre), calendarPlanOwner = owner, calendarPlanTag = tag)
+            val schedules = (_schedules.value + queued).sortedBy { it.startMs }
+            val receipts = (calendarReceipts + CalendarReceipt(tag, queued.id)).takeLast(100)
+            if (!LiveTvFiles.writeSmallAtomic(LiveTvDirs.STATE, FILE, encodedState(schedules, receipts), ::admitted)) {
+                val reason = when {
+                    program.startMs <= LiveTvClock.nowMs() -> CalendarPlanRejection.PAST
+                    !RecordingPlatform.canScheduleExact() -> CalendarPlanRejection.PERMISSION
+                    !current() -> CalendarPlanRejection.STALE
+                    else -> CalendarPlanRejection.WRITE_FAILED
+                }
+                return@withLock CalendarPlanCommitResult.Rejected(reason)
+            }
+            calendarReceipts = receipts
+            _schedules.value = schedules
+            // Unlike arm(), this path can never open the provider inline if the clock passes
+            // the clamped lead point during persistence. The normal alarm owns that work.
+            calendarArmFailure(queued, ::admitted)?.let { return@withLock it }
+            CalendarPlanCommitResult.Created(queued.id)
         }
-        arm(s)
+    }
+
+    private fun calendarArmFailure(schedule: RecordingSchedule, current: () -> Boolean): CalendarPlanCommitResult.Rejected? {
+        if (!RecordingPlatform.canScheduleExact()) return CalendarPlanCommitResult.Rejected(CalendarPlanRejection.PERMISSION)
+        if (!current()) return CalendarPlanCommitResult.Rejected(CalendarPlanRejection.STALE)
+        val at = maxOf(RecordingRules.fireTime(schedule), LiveTvClock.nowMs() + 1_000L)
+        val armed = runCatching { RecordingPlatform.scheduleCalendarAlarm(schedule.id, at, current) }.getOrDefault(false)
+        return if (armed) null else CalendarPlanCommitResult.Rejected(
+            if (RecordingPlatform.canScheduleExact()) CalendarPlanRejection.UNAVAILABLE else CalendarPlanRejection.PERMISSION)
+    }
+
+    /** Removing a Calendar series plan cannot cancel a user's unrelated or already-started job. */
+    internal suspend fun cancelCalendarPlan(owner: String, current: () -> Boolean): Boolean = withContext(Dispatchers.Default) {
+        val context = currentCoroutineContext()
+        mutex.withLock {
+            loadLocked()
+            if (!calendarStateReadable) return@withLock false
+            if (!context.isActive || !current()) return@withLock false
+            val now = LiveTvClock.nowMs()
+            val gone = _schedules.value.filter { it.calendarPlanOwner == owner && it.startMs > now &&
+                RecordingRules.fireTime(it) > now && LiveTvRecorder.activeFor(it.channel.key) == null }
+            if (gone.isEmpty()) return@withLock true
+            val remaining = _schedules.value - gone.toSet()
+            if (!LiveTvFiles.writeSmallAtomic(LiveTvDirs.STATE, FILE, encodedState(remaining),
+                    { context.isActive && current() && gone.all {
+                        it in _schedules.value && it.startMs > LiveTvClock.nowMs() &&
+                            RecordingRules.fireTime(it) > LiveTvClock.nowMs() && LiveTvRecorder.activeFor(it.channel.key) == null
+                    } })) return@withLock false
+            _schedules.value = remaining
+            gone.forEach { RecordingPlatform.cancelAlarm(it.id) }
+            true
+        }
+    }
+
+    private suspend fun resolveGuide(s: RecordingSchedule): RecordingSchedule =
+        optionalGuideDetails {
+            val offset = if (s.guideStartMs == null) LiveTvPreferences.currentSettings().epgOffsetMinutes * 60_000L else 0L
+            s.withGuideDetails(offset, LiveTvRepository::programDetails)
+        } ?: s
+
+    /** Puts a show in the list (unless that airing is already in it) and sets its alarm. */
+    private suspend fun insert(schedule: RecordingSchedule, matchKeyword: Boolean = false) {
+        val s = resolveGuide(schedule)
+        mutex.withLock {
+            if (_schedules.value.any {
+                    it.channel.key == s.channel.key && (it.startMs == s.startMs ||
+                        matchKeyword && s.guideStartMs != null && it.guideStartMs == s.guideStartMs)
+                }) return
+            val queued = if (matchKeyword) {
+                val rule = _series.value.firstOrNull { it.id == s.seriesId && it.matchKeyword } ?: return
+                if (s.startMs <= LiveTvClock.nowMs() || s.guideStartMs in rule.skippedStarts ||
+                    LiveTvRecorder.recordings.value.any { it.channelKey == s.channel.key && it.programStartMs == s.startMs }
+                ) return
+                val (pre, post) = paddingFor(rule.id)
+                s.copy(preMs = pre, postMs = post)
+            } else s
+            _schedules.value = (_schedules.value + queued).sortedBy { it.startMs }
+            save()
+            arm(queued)
+        }
     }
 
     /**
      * The recording for [program] and the message to show; null when it records straight away
      * (on now, no catch-up) or can't record.
      */
-    private fun prepare(channel: LiveChannel, program: EpgProgram, seriesId: String?): Pair<RecordingSchedule?, String> {
+    private fun prepare(
+        channel: LiveChannel,
+        program: EpgProgram,
+        seriesId: String?,
+        guideStartMs: Long? = program.startMs,
+        startImmediately: Boolean = true,
+    ): Pair<RecordingSchedule?, String> {
         val now = LiveTvClock.nowMs()
         val (preMs, postMs) = paddingFor(seriesId)
         val useCatchup = channel.catchup != null && channel.catchup.days > 0 &&
             (channel.stalker == null || (!program.stalkerProgramId.isNullOrBlank() && program.stalkerSourceIdentity != null &&
                 program.stalkerSourceIdentity == channel.stalker.sourceIdentity))
         val title = RecordingRules.cleanTitle(program.title)
-        if (!useCatchup && now >= program.startMs && now < program.stopMs) {
-            if (LiveTvRecorder.activeFor(channel.key) == null) {
-                LiveTvRecorder.start(channel, channel.url, title, program.episode, program.description,
-                    program.startMs, program.stopMs, RecordingRules.recordNowStop(program.stopMs, postMs),
-                    onFinished = { seriesId?.let { keepOnlyNewest(it) } }, seriesId = seriesId)
-            }
-            return null to "Recording \"$title\" now"
-        }
         if (program.stopMs <= now && !useCatchup) return null to "That show has already been on"
         val s = RecordingSchedule(
-            id = "s${now}_${program.startMs.hashCode()}",
+            id = if (startImmediately) "s${now}_${program.startMs.hashCode()}" else "s${Uuid.random()}",
             channel = ChannelSnapshot.of(channel),
             title = title,
             episode = program.episode,
@@ -222,7 +347,20 @@ internal object LiveTvRecordingScheduler {
             stalkerProgramId = program.stalkerProgramId,
             stalkerSourceIdentity = program.stalkerSourceIdentity,
             isNew = RecordingRules.isNewTitle(program.title),
+            guideStartMs = guideStartMs ?: 0L,
         )
+        if (startImmediately && !useCatchup && now >= program.startMs) {
+            scope.launch {
+                immediateStartLock.withLock {
+                    if (LiveTvRecorder.activeFor(channel.key) != null) return@withLock
+                    val full = resolveGuide(s)
+                    LiveTvRecorder.start(channel, channel.url, title, full.episode, full.description,
+                        program.startMs, program.stopMs, RecordingRules.recordNowStop(program.stopMs, postMs),
+                        onFinished = { seriesId?.let { keepOnlyNewest(it) } }, seriesId = seriesId)
+                }
+            }
+            return null to "Recording \"$title\" now"
+        }
         val clash = RecordingRules.clashWith(s, _schedules.value)
         val whenText = com.nuvio.app.core.format.formatLocalDateTime(program.startMs)
         return s to when {
@@ -289,10 +427,27 @@ internal object LiveTvRecordingScheduler {
         else "Recording every \"$title\" on ${channel.name}"
     }
 
+    /** Schedules future guide titles containing [keyword] on this channel. */
+    suspend fun addKeyword(channel: LiveChannel, keyword: String): KeywordRecordingResult = withContext(Dispatchers.Default) {
+        val rule = SeriesRule("r${Uuid.random()}", ChannelSnapshot.of(channel), RecordingRules.keywordPhrase(keyword), matchKeyword = true)
+        if (rule.keyword.isEmpty()) return@withContext KeywordRecordingResult.INVALID
+        mutex.withLock {
+            loadLocked()
+            if (_series.value.any { it.matchKeyword && it.channel.key == channel.key && it.keyword == rule.keyword }) {
+                return@withContext KeywordRecordingResult.ALREADY_EXISTS
+            }
+            _series.value = _series.value + rule
+            save()
+        }
+        scope.launch { expandSeries() }
+        KeywordRecordingResult.ADDED
+    }
+
     /** New episodes only, or every episode, for a series. */
     fun setNewOnly(seriesId: String, newOnly: Boolean) {
         scope.launch {
             mutex.withLock {
+                if (_series.value.any { it.id == seriesId && it.matchKeyword }) return@launch
                 _series.value = _series.value.map { if (it.id == seriesId) it.copy(newOnly = newOnly) else it }
                 if (newOnly) {
                     // Repeats it already set that haven't started go.
@@ -368,11 +523,16 @@ internal object LiveTvRecordingScheduler {
         val rules = _series.value
         if (rules.isEmpty()) return@withLock
         val now = LiveTvClock.nowMs()
+        val guideOffset = LiveTvPreferences.currentSettings().epgOffsetMinutes * 60_000L
         for (rule in rules) {
+            val channel = freshChannel(rule.channel)
+            if (rule.matchKeyword) {
+                expandKeyword(rule, channel, now, guideOffset)
+                continue
+            }
             // Episodes set in this pass (each one is in the list before the next airing is looked at).
             val setNow = mutableSetOf<String>()
             val listings = runCatching { LiveTvRepository.channelSchedule(rule.channel.key, now, now + 7L * 24 * 3_600_000L) }.getOrDefault(emptyList())
-            val channel = freshChannel(rule.channel)
             listings.filter { RecordingRules.normalizeTitle(it.title) == rule.norm && it.stopMs > now }.forEach { p ->
                 // New episodes only: repeats (airings without the guide's NEW mark) are left out.
                 if (rule.newOnly && !RecordingRules.isNewTitle(p.title)) return@forEach
@@ -393,6 +553,22 @@ internal object LiveTvRecordingScheduler {
                 ep?.let { setNow.add(it) }
                 prepare(channel, p, rule.id).first?.let { insert(it) }
             }
+        }
+    }
+
+    private suspend fun expandKeyword(rule: SeriesRule, channel: LiveChannel, now: Long, guideOffset: Long) {
+        val from = now - guideOffset
+        val listings = runCatching {
+            LiveTvRepository.programsIn(listOf(channel.key), from, from + RecordingRules.KEYWORD_LOOKAHEAD_MS)[channel.key].orEmpty()
+        }.getOrDefault(emptyList())
+        for (listing in listings) {
+            val program = RecordingRules.keywordAiring(rule, listing, now, guideOffset) ?: continue
+            if (isScheduled(channel.key, program) || LiveTvRecorder.recordings.value.any {
+                    it.channelKey == channel.key && it.programStartMs == program.startMs
+                }) continue
+            // Keep the stored guide time for details and cancellation, even when the display is shifted.
+            val schedule = prepare(channel, program, rule.id, guideStartMs = listing.startMs, startImmediately = false).first ?: continue
+            insert(schedule, matchKeyword = true)
         }
     }
 
@@ -417,7 +593,7 @@ internal object LiveTvRecordingScheduler {
                 if (_schedules.value.any { it.channel.key == rule.channel.key && it.startMs == start }) continue
                 if (LiveTvRecorder.recordings.value.any { it.channelKey == rule.channel.key && it.programStartMs == start }) continue
                 val program = EpgProgram(startMs = start, stopMs = start + rule.lengthMin * 60_000L, title = rule.title)
-                prepare(channel, program, rule.id).first?.let { insert(it) }
+                prepare(channel, program, rule.id, guideStartMs = null).first?.let { insert(it) }
             }
         }
     }
@@ -456,22 +632,47 @@ internal object LiveTvRecordingScheduler {
     fun fire(id: String) {
         scope.launch {
             if (!loadedOnce) load()
-            val s = _schedules.value.firstOrNull { it.id == id } ?: run { LiveTvRecorder.stopServiceIfIdle(); return@launch }
+            val pending = _schedules.value.firstOrNull { it.id == id } ?: run { LiveTvRecorder.stopServiceIfIdle(); return@launch }
+            val s = resolveGuide(pending)
+            if (_schedules.value.none { it == pending }) return@launch
+            val matchKeyword = _series.value.any { it.id == s.seriesId && it.matchKeyword }
             val now = LiveTvClock.nowMs()
             com.nuvio.app.features.livetv.model.LiveTvLoadReport.add("Scheduled recording \"${s.title}\" on ${s.channel.name} is due" + (if (s.useCatchup) " (saved from catch-up)" else "") +
                 (if (now > s.startMs - s.pre + 2 * 60_000L && now < s.stopMs) ", ${(now - (s.startMs - s.pre)) / 60_000} min late" else ""))
             if (!s.useCatchup) {
                 if (now >= s.stopMs) { drop(s, "\"${s.title}\" was missed"); return@launch }
                 // Too early (the alarm came early): set it again.
-                if (now < s.startMs - s.pre - 60_000L) { arm(s); LiveTvRecorder.stopServiceIfIdle(); return@launch }
+                if (now < s.startMs - s.pre - 60_000L || (matchKeyword && now < s.nextTryMs)) {
+                    arm(s); LiveTvRecorder.stopServiceIfIdle(); return@launch
+                }
                 val channel = freshChannel(s.channel)
-                markSeen(s)
-                LiveTvRecorder.start(channel, channel.url, s.title, s.episode, s.description, s.startMs, s.stopMs, s.stopMs + s.post,
-                    onFinished = { rec ->
-                        s.seriesId?.let { keepOnlyNewest(it) }
-                        RecordingNotices.show(if (rec.status == RecordingStatus.FAILED) "\"${s.title}\" couldn't be recorded: ${rec.problem ?: "unknown problem"}" else "\"${s.title}\" was recorded")
-                    }, seriesId = s.seriesId)
-                remove(s)
+                val startRecording = {
+                    LiveTvRecorder.start(channel, channel.url, s.title, s.episode, s.description, s.startMs, s.stopMs, s.stopMs + s.post,
+                        onFinished = { rec ->
+                            s.seriesId?.let { keepOnlyNewest(it) }
+                            RecordingNotices.show(if (rec.status == RecordingStatus.FAILED) "\"${s.title}\" couldn't be recorded: ${rec.problem ?: "unknown problem"}" else "\"${s.title}\" was recorded")
+                        }, seriesId = s.seriesId)
+                }
+                if (matchKeyword) {
+                    val started = mutex.withLock {
+                        if (pending !in _schedules.value) return@launch
+                        val recording = startRecording()
+                        val retry = if (recording.isRecording && recording.programStartMs != s.startMs) {
+                            // Another airing's post-roll can still be using the same channel.
+                            val retryAt = minOf(s.stopMs, maxOf(recording.stopAtMs, LiveTvClock.nowMs() + QUEUE_WAIT_MS))
+                            s.copy(nextTryMs = retryAt)
+                        } else null
+                        _schedules.value = _schedules.value.mapNotNull { if (it == pending) retry else it }
+                        save()
+                        retry?.let(::arm)
+                        retry == null
+                    }
+                    if (!started) { LiveTvRecorder.stopServiceIfIdle(); return@launch }
+                } else {
+                    markSeen(s)
+                    startRecording()
+                    remove(s)
+                }
                 RecordingNotices.show("Recording \"${s.title}\" on ${channel.name}")
                 if (_repeats.value.any { it.id == s.seriesId }) expandRepeats()
                 return@launch
@@ -485,7 +686,10 @@ internal object LiveTvRecordingScheduler {
             val zone = playlist?.catchupZone?.takeIf { it.isNotBlank() }
                 ?: (if (ServerZones.canLookUp(channel, playlist)) kotlinx.coroutines.withTimeoutOrNull(10_000L) { ServerZones.learn(channel) } else null)
             // As when watching catch-up: the guide's shift off, the playlist's catch-up shift on.
-            val shift = LiveTvCatchup.shiftMs(settings, channel, playlist)
+            val guideSettings = if (matchKeyword && s.guideStartMs != null) {
+                settings.copy(epgOffsetMinutes = ((s.startMs - s.guideStartMs) / 60_000L).toInt())
+            } else settings
+            val shift = LiveTvCatchup.shiftMs(guideSettings, channel, playlist)
             val archiveRef = channel.stalker?.takeIf { !s.stalkerProgramId.isNullOrBlank() && s.stalkerSourceIdentity != null &&
                 s.stalkerSourceIdentity == it.sourceIdentity &&
                 CatchupUrlBuilder.isAvailable(catchup, s.startMs, now) }
@@ -514,8 +718,8 @@ internal object LiveTvRecordingScheduler {
                         RecordingRules.fireTime(o) <= now2 + QUEUE_WAIT_MS
                 }
                 if (LiveTvRecorder.catchupBusy(channel.sourceId) || earlierWaiting) return@withLock null
-                remove(s)
-                markSeen(s)
+                if (!remove(s, required = pending.takeIf { matchKeyword })) return@withLock null
+                if (!matchKeyword) markSeen(s)
                 if (_repeats.value.any { it.id == s.seriesId }) scope.launch { expandRepeats() }
             LiveTvRecorder.start(
                 channel, url, s.title, s.episode, s.description, s.startMs, s.stopMs,
@@ -544,13 +748,20 @@ internal object LiveTvRecordingScheduler {
                     // tried again while the provider still keeps the show.
                     val offline = !RecordingPlatform.online() || looksOffline(rec.problem)
                     val keptUntil = s.stopMs + (catchup?.days ?: 1).coerceAtLeast(1) * 24 * 60 * 60_000L - 60 * 60_000L
-                    val retryable = offline || s.attempts < RecordingRules.MAX_TRIES
+                    // A full drive is still full in half an hour: say why it failed now instead of
+                    // quietly going round again.
+                    val hopeless = !offline && storageProblem(rec.problem)
+                    val retryable = !hopeless && (offline || s.attempts < RecordingRules.MAX_TRIES)
                     if (retryable && LiveTvClock.nowMs() < keptUntil) {
                         LiveTvRecorder.delete(rec.id)
                         val retry = s.copy(attempts = if (offline) s.attempts else s.attempts + 1, nextTryMs = LiveTvClock.nowMs() + RecordingRules.RETRY_MS)
                         scope.launch {
-                            mutex.withLock { _schedules.value = (_schedules.value + retry).sortedBy { it.startMs }; save() }
-                            arm(retry)
+                            mutex.withLock {
+                                if (matchKeyword && _series.value.none { it.id == s.seriesId }) return@withLock
+                                _schedules.value = (_schedules.value + retry).sortedBy { it.startMs }
+                                save()
+                                arm(retry)
+                            }
                         }
                     } else {
                         RecordingNotices.show("\"${s.title}\" couldn't be saved from catch-up: ${rec.problem ?: "unknown problem"}")
@@ -562,10 +773,11 @@ internal object LiveTvRecordingScheduler {
                 // Another download from this provider first: check again in a minute (not a try used up).
                 val wait = s.copy(nextTryMs = LiveTvClock.nowMs() + QUEUE_WAIT_MS)
                 mutex.withLock {
+                    if (matchKeyword && pending !in _schedules.value) return@withLock
                     _schedules.value = _schedules.value.map { if (it.id == s.id) wait else it }
                     save()
+                    arm(wait)
                 }
-                arm(wait)
                 LiveTvRecorder.stopServiceIfIdle()
             }
         }
@@ -578,6 +790,12 @@ internal object LiveTvRecordingScheduler {
     private const val QUEUE_WAIT_MS = 60_000L
 
     /** Failures that mean "no connection at all", not "the provider said no". */
+    /** Failures a later try can't fix by itself: no room left to save to. */
+    private fun storageProblem(problem: String?): Boolean {
+        val p = problem?.lowercase() ?: return false
+        return listOf("not enough storage space", "no space left", "enospc").any { it in p }
+    }
+
     private fun looksOffline(problem: String?): Boolean {
         val p = problem?.lowercase() ?: return false
         return listOf("unable to resolve host", "unknownhost", "failed to connect", "network is unreachable",
@@ -605,6 +823,17 @@ internal object LiveTvRecordingScheduler {
             }
             return
         }
+        if (_series.value.any { it.id == id && it.matchKeyword }) {
+            val guideStart = s.guideStartMs ?: s.startMs
+            val keepSince = LiveTvClock.nowMs() - RecordingRules.KEYWORD_LOOKAHEAD_MS
+            // An overlapping keyword rule must also respect cancellation of this airing.
+            _series.value = _series.value.map { rule ->
+                if (rule.matchKeyword && rule.channel.key == s.channel.key && guideStart !in rule.skippedStarts) {
+                    rule.copy(skippedStarts = rule.skippedStarts.filter { it >= keepSince } + guideStart)
+                } else rule
+            }
+            return
+        }
         val ep = RecordingRules.episodeKey(s.episode) ?: return
         _series.value = _series.value.map { r -> if (r.id == id && ep !in r.seen) r.copy(seen = (r.seen + ep).takeLast(500)) else r }
     }
@@ -619,12 +848,13 @@ internal object LiveTvRecordingScheduler {
         }
     }
 
-    private suspend fun remove(s: RecordingSchedule) {
+    private suspend fun remove(s: RecordingSchedule, required: RecordingSchedule? = null): Boolean =
         mutex.withLock {
+            if (required != null && required !in _schedules.value) return@withLock false
             _schedules.value = _schedules.value.filterNot { it.id == s.id }
             save()
+            true
         }
-    }
 
     private suspend fun drop(s: RecordingSchedule, message: String) {
         com.nuvio.app.features.livetv.model.LiveTvLoadReport.add("Scheduled recording: $message")
@@ -637,22 +867,41 @@ internal object LiveTvRecordingScheduler {
 
     private fun save() {
         runCatching {
-            val o = buildJsonObject {
-                put("schedules", buildJsonArray { _schedules.value.forEach { add(it.toJson()) } })
-                put("series", buildJsonArray { _series.value.forEach { add(it.toJson()) } })
-                put("repeats", buildJsonArray { _repeats.value.forEach { add(it.toJson()) } })
-            }
-            LiveTvFiles.writeSmall(LiveTvDirs.STATE, FILE, o.toString())
+            LiveTvFiles.writeSmall(LiveTvDirs.STATE, FILE, encodedState())
         }
     }
 
-    private suspend fun load() = mutex.withLock {
+    private fun encodedState(schedules: List<RecordingSchedule> = _schedules.value,
+        receipts: List<CalendarReceipt> = calendarReceipts): String = buildJsonObject {
+        put("schedules", buildJsonArray { schedules.forEach { add(it.toJson()) } })
+        put("series", buildJsonArray { _series.value.forEach { add(it.toJson()) } })
+        put("repeats", buildJsonArray { _repeats.value.forEach { add(it.toJson()) } })
+        if (receipts.isNotEmpty()) put("phoneCalendarReceipts", buildJsonArray { receipts.takeLast(100).forEach {
+            add(buildJsonObject { put("tag", it.tag); put("id", it.scheduleId) })
+        } })
+    }.toString()
+
+    private suspend fun load() = mutex.withLock { loadLocked() }
+
+    private fun loadLocked() {
+        if (loadedOnce) return
         loadedOnce = true
-        val text = LiveTvFiles.readSmall(LiveTvDirs.STATE, FILE) ?: return@withLock
-        val o = runCatching { parseObject(text) }.getOrNull() ?: return@withLock
+        val atomic = LiveTvFiles.readSmallAtomic(LiveTvDirs.STATE, FILE)
+        calendarStateReadable = atomic != null || listOf(FILE, "$FILE.bak", "$FILE.new").none { LiveTvFiles.exists(LiveTvDirs.STATE, it) }
+        // Preserve the legacy scheduler's ordinary read behavior for larger state. The new
+        // acknowledged plan path refuses to rewrite state it could not verify atomically.
+        val text = atomic ?: LiveTvFiles.readSmall(LiveTvDirs.STATE, FILE) ?: return
+        val o = runCatching { parseObject(text) }.getOrNull() ?: run { calendarStateReadable = false; return }
+        calendarStateReadable = calendarStateReadable && CalendarScheduleState.readable(o)
         _schedules.value = o.optJSONArray("schedules")?.mapNotNull { e -> (e as? JsonObject)?.let { runCatching { RecordingSchedule.fromJson(it) }.getOrNull() } }
             .orEmpty().sortedBy { it.startMs }
         _series.value = o.optJSONArray("series")?.mapNotNull { e -> (e as? JsonObject)?.let { runCatching { SeriesRule.fromJson(it) }.getOrNull() } }.orEmpty()
         _repeats.value = o.optJSONArray("repeats")?.mapNotNull { e -> (e as? JsonObject)?.let { runCatching { RepeatRule.fromJson(it) }.getOrNull() } }.orEmpty()
+        calendarReceipts = o.optJSONArray("phoneCalendarReceipts")?.takeLast(100)?.mapNotNull { element ->
+            val receipt = element as? JsonObject ?: return@mapNotNull null
+            val tag = receipt.optString("tag").takeIf { it.isNotBlank() && it.length <= 512 } ?: return@mapNotNull null
+            val id = receipt.optString("id").takeIf { it.isNotBlank() && it.length <= 160 } ?: return@mapNotNull null
+            CalendarReceipt(tag, id)
+        }.orEmpty()
     }
 }

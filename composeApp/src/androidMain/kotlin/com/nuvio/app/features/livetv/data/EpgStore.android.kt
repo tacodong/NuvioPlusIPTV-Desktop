@@ -15,6 +15,8 @@ internal actual object EpgStore {
     private const val MAX_SHOW_MS = 8L * 60 * 60 * 1000
 
     private var helper: Helper? = null
+    private val autoMatchCommitLock = Any()
+    private var autoMatchRevision = 0L
 
     fun initialize(context: Context) {
         if (helper == null) helper = Helper(context.applicationContext)
@@ -89,12 +91,20 @@ internal actual object EpgStore {
     /** Guide rows read per page when going through the whole guide. */
     private const val SCAN_PAGE = 500
 
-    private inline fun <T> tx(db: SQLiteDatabase, block: () -> T): T {
+    private inline fun <T> tx(db: SQLiteDatabase, changesAutoMatches: Boolean = false, block: () -> T): T {
         db.beginTransaction()
         try {
             return block().also { db.setTransactionSuccessful() }
         } finally {
-            db.endTransaction()
+            if (changesAutoMatches) {
+                synchronized(autoMatchCommitLock) {
+                    try {
+                        db.endTransaction()
+                    } finally {
+                        autoMatchRevision++
+                    }
+                }
+            } else db.endTransaction()
         }
     }
 
@@ -137,7 +147,7 @@ internal actual object EpgStore {
 
     actual fun replaceAll(fingerprint: String, programs: Map<String, List<EpgProgram>>, auto: Map<String, EpgAssignment>) {
         val db = writable
-        tx(db) {
+        tx(db, changesAutoMatches = true) {
             db.execSQL("DROP INDEX IF EXISTS programs_ch_start")
             db.execSQL("DROP INDEX IF EXISTS programs_stop")
             db.execSQL("DROP INDEX IF EXISTS programs_start")
@@ -152,7 +162,7 @@ internal actual object EpgStore {
 
     actual fun replaceChannels(fingerprint: String, channels: Set<String>, programs: Map<String, List<EpgProgram>>, auto: Map<String, EpgAssignment>) {
         val db = writable
-        tx(db) {
+        tx(db, changesAutoMatches = true) {
             channels.forEach { ch ->
                 db.delete("programs", "ch = ?", arrayOf(ch))
                 db.delete("auto", "ch = ?", arrayOf(ch))
@@ -173,15 +183,32 @@ internal actual object EpgStore {
     actual fun range(fromMs: Long, toMs: Long, light: Boolean, channels: Collection<String>?): Map<String, List<EpgProgram>> =
         reread(emptyMap()) { rangeOnce(fromMs, toMs, light, channels) }
 
-    private fun rangeOnce(fromMs: Long, toMs: Long, light: Boolean, channels: Collection<String>?): Map<String, List<EpgProgram>> {
+    actual fun rangeForGuideCoverage(fromMs: Long, toMs: Long, channels: Collection<String>): Map<String, List<EpgProgram>>? {
+        if (helper == null) return null
+        return reread<Map<String, List<EpgProgram>>?>(null) {
+            rangeOnce(fromMs, toMs, light = false, channels = channels, includeLongBlocks = true)
+        }
+    }
+
+    private fun rangeOnce(
+        fromMs: Long,
+        toMs: Long,
+        light: Boolean,
+        channels: Collection<String>?,
+        includeLongBlocks: Boolean = false,
+    ): Map<String, List<EpgProgram>> {
         val db = readable ?: return emptyMap()
         val out = HashMap<String, ArrayList<EpgProgram>>()
         // A guide import normally has just one identity per provider, shared by all its rows.
         val sourceIdentities = HashMap<String, String>()
         val columns = if (light) "ch, start, stop, title, ep, icon, stalker_program, stalker_archive, stalker_source" else "ch, start, stop, title, descr, cat, ep, icon, year, people, stalker_program, stalker_archive, stalker_source"
-        val timeArgs = listOf((fromMs - MAX_SHOW_MS).toString(), toMs.toString(), fromMs.toString())
+        // Coverage must also see all-day provider blocks that started before the grid's usual
+        // lookback. It only takes this path on a bounded list of guide channel keys.
+        val timeArgs = if (includeLongBlocks) listOf(toMs.toString(), fromMs.toString())
+            else listOf((fromMs - MAX_SHOW_MS).toString(), toMs.toString(), fromMs.toString())
+        val earliestStart = if (includeLongBlocks) "" else "start >= ? AND "
         fun read(chFilter: String, chArgs: List<String>) {
-            val sql = "SELECT $columns FROM programs WHERE $chFilter start >= ? AND start < ? AND stop > ?"
+            val sql = "SELECT $columns FROM programs WHERE $chFilter ${earliestStart}start < ? AND stop > ?"
             db.rawQuery(sql, (chArgs + timeArgs).toTypedArray()).use { c ->
                 while (c.moveToNext()) {
                     val p = if (light) EpgProgram(
@@ -268,7 +295,7 @@ internal actual object EpgStore {
         return out
     }
 
-    actual fun scanListings(fromMs: Long, toMs: Long, minStopMs: Long, onRow: (ch: String, start: Long, stop: Long, title: String, descr: String?, cat: String?) -> Unit) {
+    actual fun scanListings(fromMs: Long, toMs: Long, minStopMs: Long, requireComplete: Boolean, onRow: (ch: String, start: Long, stop: Long, title: String, descr: String?, cat: String?) -> Unit) {
         val db = readable ?: return
         // A page at a time, each small enough to come back in one go, so a guide update landing
         // part way through can't make the rest of the read fail (and close the app).
@@ -295,8 +322,10 @@ internal actual object EpgStore {
                     }
                 }
             } catch (e: IllegalStateException) {
+                if (requireComplete) throw e
                 return
             } catch (e: android.database.sqlite.SQLiteException) {
+                if (requireComplete) throw e
                 return
             }
             if (read < SCAN_PAGE) return
@@ -305,13 +334,38 @@ internal actual object EpgStore {
 
     actual fun nowNext(channels: Collection<String>, nowMs: Long): Map<String, NowNext> {
         if (channels.isEmpty()) return emptyMap()
-        // Shows on now, plus the next few hours, read light.
-        val window = range(nowMs, nowMs + 6 * 60 * 60 * 1000L, light = true, channels = channels)
-        val out = HashMap<String, NowNext>(window.size)
-        window.forEach { (ch, list) ->
-            val now = list.firstOrNull { nowMs >= it.startMs && nowMs < it.stopMs }
-            val next = list.firstOrNull { it.startMs >= (now?.stopMs ?: nowMs) }
-            out[ch] = NowNext(now, next)
+        return reread(emptyMap()) { nowNextOnce(channels, nowMs) }
+    }
+
+    /**
+     * Two rows a channel straight from the (ch, start) index: the last show starting by [nowMs]
+     * (kept only while it's still on) and the first one after it, however far ahead. Reading a
+     * window of hours for every channel was the slow part of the Sports page's guide lines.
+     */
+    private fun nowNextOnce(channels: Collection<String>, nowMs: Long): Map<String, NowNext> {
+        val db = readable ?: return emptyMap()
+        val columns = "start, stop, title, ep, icon, stalker_program, stalker_archive, stalker_source"
+        fun row(c: android.database.Cursor) = EpgProgram(
+            startMs = c.getLong(0),
+            stopMs = c.getLong(1),
+            title = c.getString(2),
+            episode = if (c.isNull(3)) null else c.getString(3),
+            icon = if (c.isNull(4)) null else c.getString(4),
+            stalkerProgramId = if (c.isNull(5)) null else c.getString(5),
+            stalkerArchiveAvailable = c.getInt(6) != 0,
+            stalkerSourceIdentity = if (c.isNull(7)) null else c.getString(7),
+        )
+        val out = HashMap<String, NowNext>(channels.size)
+        val now = nowMs.toString()
+        for (ch in channels.distinct()) {
+            val current = db.rawQuery("SELECT $columns FROM programs WHERE ch = ? AND start <= ? ORDER BY start DESC LIMIT 1", arrayOf(ch, now)).use { c ->
+                if (c.moveToFirst()) row(c).takeIf { it.stopMs > nowMs } else null
+            }
+            val after = (current?.stopMs ?: nowMs).let { if (current == null) it else it - 1 }.toString()
+            val next = db.rawQuery("SELECT $columns FROM programs WHERE ch = ? AND start > ? ORDER BY start LIMIT 1", arrayOf(ch, after)).use { c ->
+                if (c.moveToFirst()) row(c) else null
+            }
+            if (current != null || next != null) out[ch] = NowNext(current, next)
         }
         return out
     }
@@ -320,17 +374,37 @@ internal actual object EpgStore {
 
     private fun autoMatchesOnce(): Map<String, EpgAssignment> {
         val db = readable ?: return emptyMap()
+        // WAL readers can keep using the committed assignments during a guide import. If a
+        // commit lands between pages, retry the complete read on the newly committed version.
+        val revision = synchronized(autoMatchCommitLock) { autoMatchRevision }
         val out = HashMap<String, EpgAssignment>()
-        db.rawQuery("SELECT ch, source, xmltv FROM auto", null).use { c ->
-            while (c.moveToNext()) out[c.getString(0)] = EpgAssignment(c.getString(1), c.getString(2))
-        }
+        var after: String? = null
+        do {
+            val last = after
+            val where = if (last == null) "" else " WHERE ch > ?"
+            var rows = 0
+            db.rawQuery(
+                "SELECT ch, source, xmltv FROM auto$where ORDER BY ch LIMIT $SCAN_PAGE",
+                last?.let { arrayOf(it) }
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val channel = cursor.getString(0)
+                    out[channel] = EpgAssignment(cursor.getString(1), cursor.getString(2))
+                    after = channel
+                    rows++
+                }
+            }
+            check(synchronized(autoMatchCommitLock) { autoMatchRevision == revision }) {
+                "Guide assignments changed during read"
+            }
+        } while (rows == SCAN_PAGE)
         return out
     }
 
     actual fun deleteChannels(channels: Collection<String>) {
         if (channels.isEmpty()) return
         val db = writable
-        tx(db) {
+        tx(db, changesAutoMatches = true) {
             channels.forEach { ch ->
                 db.delete("programs", "ch = ?", arrayOf(ch))
                 db.delete("auto", "ch = ?", arrayOf(ch))
@@ -359,7 +433,7 @@ internal actual object EpgStore {
 
     actual fun clear() {
         val db = writable
-        tx(db) {
+        tx(db, changesAutoMatches = true) {
             db.delete("programs", null, null)
             db.delete("auto", null, null)
             db.delete("meta", null, null)

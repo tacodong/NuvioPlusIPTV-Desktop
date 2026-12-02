@@ -24,7 +24,7 @@ data class LiveGroupSection(
 )
 
 /** The channel list as the Live TV tab shows it: groups in order, favorites first. */
-data class LiveTvListState(
+internal data class LiveTvListState(
     val sections: List<LiveGroupSection> = emptyList(),
     /** Every channel that isn't hidden, sorted, for search and the guide. */
     val visible: List<LiveChannel> = emptyList(),
@@ -33,7 +33,21 @@ data class LiveTvListState(
     val hasSources: Boolean = false,
     /** Groups that need the parental PIN right now (their channels are left out of every list). */
     val lockedGroupIds: Set<String> = emptySet(),
-)
+    private val guideStations: GuideStations? = null,
+    private val backupEligible: Set<String> = emptySet(),
+    private val stationDisplay: List<LiveChannel>? = null,
+    private val stationRaw: List<LiveChannel>? = null,
+) {
+    fun guideRows(channels: List<LiveChannel>): List<LiveChannel> =
+        guideStations?.rows(channels, backupEligible) ?: channels
+
+    /** Real grouped station membership, not name matching or a Sports-event surrogate. */
+    fun stationAlternatives(key: String): List<LiveChannel> =
+        guideStations?.alternatives(key, visible, backupEligible).orEmpty()
+
+    fun hasStationSources(display: List<LiveChannel>, raw: List<LiveChannel>): Boolean =
+        stationDisplay === display && stationRaw === raw
+}
 
 /**
  * Builds the grouped channel list from the repository's channels and your preferences, the TV
@@ -45,14 +59,59 @@ internal object LiveTvViewState {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val list: StateFlow<LiveTvListState> = combine(
-        LiveTvRepository.displayChannels,
+        combine(LiveTvRepository.displayChannels, LiveTvRepository.channels) { display, raw -> display to raw },
         LiveTvPreferences.userState,
         LiveTvPreferences.settings,
         LiveTvPreferences.playlists,
         ParentalControls.unlocked,
-    ) { channels, user, s, playlists, unlocked ->
-        build(channels, user, s, playlists.any { it.liveEnabled }, unlocked)
+    ) { (display, raw), user, s, playlists, unlocked ->
+        val built = build(display, user, s, playlists.any { it.liveEnabled }, unlocked)
+        if (!s.groupDuplicateChannels) built else groupedStations(built, display, raw, s, playlists.associate { it.id to it.name }, unlocked)
     }.stateIn(scope, SharingStarted.Eagerly, LiveTvListState())
+
+    private data class StationInputs(
+        val display: List<LiveChannel>,
+        val raw: List<LiveChannel>,
+        val settings: LiveTvSettings,
+        val names: Map<String, String>,
+    )
+
+    private var stationsFor: StationInputs? = null
+    private var stations: GuideStations? = null
+
+    private fun groupedStations(
+        state: LiveTvListState,
+        display: List<LiveChannel>,
+        raw: List<LiveChannel>,
+        s: LiveTvSettings,
+        names: Map<String, String>,
+        unlocked: Set<String>,
+    ): LiveTvListState {
+        val known = stations?.takeIf {
+            stationsFor?.let { it.display === display && it.raw === raw && it.settings == s && it.names == names } == true
+        }
+        val st = known ?: GuideStations.build(display, raw, s, names).also {
+            stations = it
+            stationsFor = StationInputs(display, raw, s, names)
+        }
+        if (st.isEmpty) return state
+        // Copies from a hidden original group may exist in a custom group but not in Backups.
+        // Leave those rows (and any channel blocked by the adult-name rule) available as they are.
+        val backupEligible = state.visible.asSequence()
+            .filterNot { s.lockAdultContent && ParentalControls.enabled(s) &&
+                it.groupId !in unlocked && ParentalControls.isAdultChannel(it) }
+            .mapTo(HashSet(), LiveChannel::key)
+        return state.copy(
+            sections = state.sections.map { sec ->
+                val rows = st.rows(sec.channels, backupEligible)
+                if (rows === sec.channels) sec else sec.copy(channels = rows, group = sec.group.copy(count = rows.size))
+            },
+            guideStations = st,
+            stationDisplay = display,
+            stationRaw = raw,
+            backupEligible = backupEligible,
+        )
+    }
 
     fun build(channels: List<LiveChannel>, user: LiveUserState, s: LiveTvSettings, hasSources: Boolean, unlocked: Set<String> = emptySet()): LiveTvListState {
         // A playlist this profile doesn't show ("Show on Profiles") supplies nothing, your own groups included.

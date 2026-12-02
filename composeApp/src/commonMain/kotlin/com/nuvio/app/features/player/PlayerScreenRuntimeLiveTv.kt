@@ -3,17 +3,24 @@ package com.nuvio.app.features.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.features.livetv.model.LiveChannel
+import com.nuvio.app.features.livetv.sports.probe.SportsChannelChecks
 import com.nuvio.app.features.livetv.player.LiveTvCaptions
 import com.nuvio.app.features.livetv.multiview.LocalOpenMultiview
 import com.nuvio.app.features.livetv.multiview.isMultiviewSupported
 import com.nuvio.app.features.livetv.player.LiveTvPlayback
+import com.nuvio.app.features.livetv.sports.measuredSportsQuality
+import com.nuvio.app.features.livetv.sports.sportsFeedFailures
 import com.nuvio.app.features.livetv.ui.LiveTvPlayerOverlay
 import com.nuvio.app.features.livetv.ui.LiveTvViewState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
@@ -22,8 +29,61 @@ import org.jetbrains.compose.resources.getString
 internal val PlayerScreenRuntime.isLiveTv: Boolean
     get() = LiveTvPlayback.owns(activeProviderAddonId)
 
+internal val PlayerScreenRuntime.usesLiveSubtitleAppearance: Boolean
+    get() = isLiveTv && !LiveTvPlayback.isSportsClip(activeSourceUrl) && !LiveTvPlayback.isRecording(activeSourceUrl)
+
 internal val PlayerScreenRuntime.isContinuousLivePlayback: Boolean
     get() = LiveTvPlayback.isContinuousLive(activeProviderAddonId, activeSourceUrl)
+
+/** Sample the current decoder after tune-in and on video-size changes without opening another stream. */
+@Composable
+internal fun PlayerScreenRuntime.RememberPlayingChannelQuality() {
+    if (!isContinuousLivePlayback) return
+    val channelKey = activeVideoId ?: return
+    val controller = playerController ?: return
+    val url = activeSourceUrl
+    if (playerControllerSourceUrl != url) return
+    val key = activePlaybackKey
+    val generation = livePlaybackGeneration
+    LaunchedEffect(controller, url, key, generation, profileId) {
+        val failure = sportsFeedFailures.recentFailure(profileId, channelKey) ?: return@LaunchedEffect
+        fun showingVideo() = playbackSnapshotKey == key && errorMessage == null && playbackSnapshot.isPlaying &&
+            !playbackSnapshot.isLoading && playbackSnapshot.videoHeight > 0
+        snapshotFlow { showingVideo() }.collectLatest { playing ->
+            if (!playing) return@collectLatest
+            delay(5_000)
+            if (key == activePlaybackKey && generation == livePlaybackGeneration &&
+                controller === playerController && playerControllerSourceUrl == url && showingVideo()) {
+                sportsFeedFailures.recovered(profileId, channelKey, failure)
+            }
+        }
+    }
+    LaunchedEffect(controller, url, key, generation) {
+        snapshotFlow {
+            playbackSnapshot.takeIf { playbackSnapshotKey == key && it.isPlaying }?.videoHeight
+        }.filterNotNull().distinctUntilChanged().collectLatest {
+            suspend fun saveCurrentFormat(): Boolean {
+                val info = try { controller.getMediaInfo() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { return false }
+                if (key != activePlaybackKey || generation != livePlaybackGeneration ||
+                    controller !== playerController || playerControllerSourceUrl != url) return false
+                val width = info.videoWidth ?: return false
+                val quality = measuredSportsQuality(width, info.videoHeight, info.videoFrameRate) ?: return false
+                LiveTvPreferences.setChannelQuality(channelKey, quality.label)
+                LiveTvPlayback.continuousChannel(url)?.takeIf { it.key == channelKey }?.let { channel ->
+                    SportsChannelChecks.rememberPlayback(profileId, channel, width, quality.height, quality.frameRate)
+                }
+                return quality.frameRate > 0f
+            }
+            if (!saveCurrentFormat()) {
+                // Some engines expose the selected track just after the first playing callback.
+                delay(1_000)
+                saveCurrentFormat()
+            }
+        }
+    }
+}
 
 /**
  * Where the caption and audio choices are kept: per title, and for Live TV per channel — the one
@@ -49,6 +109,7 @@ internal fun PlayerScreenRuntime.liveLogoOr(fallback: String?): String? {
 internal fun PlayerScreenRuntime.switchLiveChannel(channel: LiveChannel, nowTitle: String?) {
     if (channel.key == activeVideoId && LiveTvPlayback.owns(activeProviderAddonId) && errorMessage == null) return
     cancelLiveEndReconnect(resetAttempts = true)
+    adaptiveBackupJob?.cancel()
     credentialRefreshJob?.cancel()
     credentialRefreshJob = scope.launch {
         try {
@@ -140,12 +201,57 @@ internal fun PlayerScreenRuntime.RenderLiveTvChannels() {
         refreshTracks()
         switchToCaptionsWithText()
     }
+    // Freeze watcher (as on the TV): a channel stuck for 15 s is reloaded; a second freeze within
+    // 3 minutes tries a backup feed of the same station. Only with "Reconnect automatically" on.
+    val freezeWatch = androidx.compose.runtime.remember(activeVideoId) { LiveTvFreezeWatch() }
+    LaunchedEffect(freezeWatch, isContinuousLivePlayback) {
+        if (!isContinuousLivePlayback) return@LaunchedEffect
+        val clock = kotlin.time.TimeSource.Monotonic.markNow()
+        while (true) {
+            delay(1_000)
+            val snapshot = playbackSnapshot
+            val busy = errorMessage != null || snapshot.isEnded || credentialRefreshJob?.isActive == true ||
+                adaptiveBackupJob?.isActive == true || liveEndReconnectJob?.isActive == true ||
+                playbackSnapshotKey != activePlaybackKey || playerController?.liveTimeshiftState()?.starting == true
+            // Paused (by the user, the system or the app going to the background) isn't a freeze:
+            // a frozen channel is still loading, or says it's playing without moving.
+            val watching = LiveTvPreferences.settings.value.autoReconnect && shouldPlay && isContinuousLivePlayback && !busy &&
+                (snapshot.isPlaying || snapshot.isLoading)
+            val generation = livePlaybackGeneration
+            when (freezeWatch.observe(generation, snapshot, watching, clock.elapsedNow().inWholeMilliseconds)) {
+                LiveTvFreezeWatch.Action.RELOAD -> {
+                    com.nuvio.app.features.livetv.model.LiveTvLoadReport.add(
+                        "Live TV: $activeStreamTitle " + (if (freezeWatch.wasStarted) "froze" else "never started (nothing came in for 15 s)") + "; reloading")
+                    reopenLiveSource()
+                }
+                LiveTvFreezeWatch.Action.BACKUP -> {
+                    val reload = {
+                        if (generation == livePlaybackGeneration) {
+                            com.nuvio.app.features.livetv.model.LiveTvLoadReport.add("Live TV: $activeStreamTitle kept freezing; no backup feed left, reloading")
+                            reopenLiveSource()
+                        }
+                    }
+                    if (LiveTvPreferences.settings.value.autoBackupChannel) { freezeWatch.switched(); tryFreezeBackup(reload) }
+                    else reload()
+                }
+                null -> Unit
+            }
+        }
+    }
     val isInPip = rememberIsInPictureInPicture()
     val openMultiview = LocalOpenMultiview.current
+    val localBuffer = if (playbackSnapshot.isOpening && playerControllerSourceUrl != activeSourceUrl) null
+        else playerController?.liveTimeshiftState()
     LiveTvPlayerOverlay(
         currentKey = activeVideoId,
         controlsVisible = controlsVisible,
         enabled = !isInPip && !playerControlsLocked,
+        bufferStarting = localBuffer?.starting == true,
+        onGoLive = if (localBuffer?.canGoLive == true) ({
+            if (playerController?.goToLive() == true) shouldPlay = true
+        }) else null,
+        matchCenterEnabled = !LiveTvPlayback.isCatchup(activeSourceUrl) && !LiveTvPlayback.isRecording(activeSourceUrl) &&
+            !LiveTvPlayback.isSportsClip(activeSourceUrl),
         onPanelOpened = { controlsVisible = false },
         onSwitch = { channel, nowTitle -> switchLiveChannel(channel, nowTitle) },
         // Works for any live channel: Multiview opens with this channel in the first pane.
@@ -155,6 +261,7 @@ internal fun PlayerScreenRuntime.RenderLiveTvChannels() {
                 cancelLiveEndReconnect()
                 shouldPlay = false
                 playerController?.setMuted(true)
+                playerController?.discardLiveTimeshift()
                 playerController?.pause()
                 openMultiview(activeVideoId)
             }

@@ -21,6 +21,9 @@ internal expect object LiveTvFiles {
     /** Names of the files in [dir]. */
     fun list(dir: String): List<String>
 
+    /** Puts [from] in [to]'s place in [dir] (the old [to] goes). False when it couldn't. */
+    fun replace(dir: String, from: String, to: String): Boolean
+
     /**
      * Downloads [url] into [dir]/[name] (compressed on disk), returning true when the content
      * differs from what was stored before (or there was nothing before). Throws on failure, with
@@ -56,6 +59,11 @@ internal expect object LiveTvFiles {
     /** Small plain-text files (sync state); null when missing. */
     fun readSmall(dir: String, name: String): String?
     fun writeSmall(dir: String, name: String, text: String)
+
+    /** Acknowledged private scheduling state; unsupported platforms return null/false. */
+    fun readSmallAtomic(dir: String, name: String, maxBytes: Int = 4 * 1024 * 1024): String?
+    /** Flush staged bytes, recheck admission before publication, then verify the committed file. */
+    fun writeSmallAtomic(dir: String, name: String, text: String, canCommit: () -> Boolean = { true }): Boolean
 
     /** A name for this device shown in backups ("Pixel 8"). */
     val deviceName: String

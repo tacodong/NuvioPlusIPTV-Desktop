@@ -92,6 +92,7 @@ internal fun TabletStreamsLayout(
     onStreamSecondaryClick: (StreamItem, Offset) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    downloadMode: Boolean = false,
 ) {
     if (!isDesktop) {
         LegacyTabletStreamsLayout(
@@ -114,6 +115,7 @@ internal fun TabletStreamsLayout(
             onStreamSecondaryClick = onStreamSecondaryClick,
             onRefresh = onRefresh,
             modifier = modifier,
+            downloadMode = downloadMode,
         )
         return
     }
@@ -279,6 +281,8 @@ internal fun TabletStreamsLayout(
                         onRefresh = onRefresh,
                     )
 
+                    if (downloadMode) DownloadSourceHeading()
+
                     ActiveScrapersStatusBlock(
                         groups = uiState.groups,
                         modifier = Modifier.padding(bottom = 4.dp),
@@ -294,6 +298,7 @@ internal fun TabletStreamsLayout(
                         resumePositionMs = resumePositionMs,
                         resumeProgressFraction = resumeProgressFraction,
                         modifier = Modifier.weight(1f),
+                        downloadMode = downloadMode,
                     )
                 }
             }
@@ -322,6 +327,7 @@ private fun LegacyTabletStreamsLayout(
     onStreamSecondaryClick: (StreamItem, Offset) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    downloadMode: Boolean = false,
 ) {
     val hazeState = rememberHazeState()
     val tabletBackdrop = remember(background, poster) {
@@ -451,6 +457,7 @@ private fun LegacyTabletStreamsLayout(
                                 )
                             }
 
+                            if (downloadMode) DownloadSourceHeading()
                             ProviderFilterRow(
                                 groups = uiState.groups,
                                 selectedFilter = uiState.selectedFilter,
@@ -473,6 +480,7 @@ private fun LegacyTabletStreamsLayout(
                                 resumePositionMs = resumePositionMs,
                                 resumeProgressFraction = resumeProgressFraction,
                                 modifier = Modifier.weight(1f),
+                                downloadMode = downloadMode,
                             )
                         }
                     }

@@ -55,6 +55,15 @@ data class LiveTvRecording(
     val fromCatchup: Boolean = false,
     /** The file the video is in, inside [dir] ("recording.ts" or "recording.mp4"). */
     val fileName: String = "recording.ts",
+    /** Age-based retention never removes this recording; manual deletion remains explicit. */
+    val keepForever: Boolean = false,
+    /** Descriptive backup metadata; a pending flag never authorizes work on this phone. */
+    val commercialScanPending: Boolean = false,
+    val detectedCommercials: String? = null,
+    val commercialBreakCount: Int = -1,
+    val commercialScanFailed: Boolean = false,
+    /** Phone-produced markers are ignored after a media replacement until explicitly rescanned. */
+    val commercialScanMedia: String? = null,
 ) {
     val isRecording: Boolean get() = status == RecordingStatus.RECORDING
 
@@ -70,10 +79,21 @@ data class LiveTvRecording(
         put("seriesId", seriesId ?: "")
         put("fromCatchup", fromCatchup)
         put("fileName", fileName)
+        put("keepForever", keepForever)
+        put("commercialScanPending", commercialScanPending)
+        put("detectedCommercials", detectedCommercials ?: "")
+        put("commercialBreakCount", commercialBreakCount)
+        put("commercialScanFailed", commercialScanFailed)
+        commercialScanMedia?.let { put("phoneCommercialMediaName", it) }
     }
 
     companion object {
         fun fromJson(o: JsonObject, dir: String): LiveTvRecording? = runCatching {
+            val commercials = RecordingCommercialMetadata.fromObject(o)
+            val commercialMedia = o["phoneCommercialMediaName"]?.let { value ->
+                (value as? JsonPrimitive)?.takeIf { it.isString && it.content.length <= 255 &&
+                    RecordingCommercialMetadata.sidecarName(it.content) != null }?.content ?: "__unverified__"
+            }
             LiveTvRecording(
                 id = o.optString("id").ifBlank { return null },
                 channelKey = o.optString("channelKey"),
@@ -95,6 +115,12 @@ data class LiveTvRecording(
                 seriesId = o.optString("seriesId").ifBlank { null },
                 fromCatchup = o.optBoolean("fromCatchup", false),
                 fileName = o.optString("fileName").ifBlank { "recording.ts" },
+                keepForever = o.optBoolean("keepForever", false),
+                commercialScanPending = commercials.scanPending,
+                detectedCommercials = commercials.detectedEdl,
+                commercialBreakCount = commercials.breakCount,
+                commercialScanFailed = commercials.scanFailed,
+                commercialScanMedia = commercialMedia,
             )
         }.getOrNull()
     }
@@ -174,6 +200,11 @@ data class RecordingSchedule(
     val stalkerSourceIdentity: String? = null,
     /** The guide marked it as new (null: not known, set before this was saved). */
     val isNew: Boolean? = null,
+    /** Exact guide database time. Zero is a custom time slot, null is an older schedule. */
+    val guideStartMs: Long? = null,
+    /** Private phone Calendar ownership; never a portable TV plan or a general series rule. */
+    val calendarPlanOwner: String? = null,
+    val calendarPlanTag: String? = null,
 ) {
     val pre: Long get() = if (preMs >= 0) preMs else RecordingRules.PRE_MS
     val post: Long get() = if (postMs >= 0) postMs else RecordingRules.POST_MS
@@ -187,6 +218,9 @@ data class RecordingSchedule(
         stalkerProgramId?.let { put("stalkerProgramId", it) }
         stalkerSourceIdentity?.let { put("stalkerSourceIdentity", it) }
         isNew?.let { put("isNew", it) }
+        guideStartMs?.let { put("guideStartMs", it) }
+        calendarPlanOwner?.let { put("calendarPlanOwner", it) }
+        calendarPlanTag?.let { put("calendarPlanTag", it) }
     }
 
     companion object {
@@ -207,11 +241,14 @@ data class RecordingSchedule(
             stalkerProgramId = o.optString("stalkerProgramId").ifBlank { null },
             stalkerSourceIdentity = o.optString("stalkerSourceIdentity").ifBlank { null },
             isNew = if (o.containsKey("isNew")) o.optBoolean("isNew") else null,
+            guideStartMs = if (o.containsKey("guideStartMs")) o.optLong("guideStartMs") else null,
+            calendarPlanOwner = o.optString("calendarPlanOwner").takeIf { it.isNotBlank() && it.length <= 256 },
+            calendarPlanTag = o.optString("calendarPlanTag").takeIf { it.isNotBlank() && it.length <= 512 },
         )
     }
 }
 
-/** "Record series": every airing of [title] on this channel. */
+/** A recording rule for one channel, matching a series title or a phrase in the guide title. */
 data class SeriesRule(
     val id: String,
     val channel: ChannelSnapshot,
@@ -228,14 +265,20 @@ data class SeriesRule(
     /** This series' own extra time before / after each episode, in minutes (-1 = the Recordings setting). */
     val preMin: Int = -1,
     val postMin: Int = -1,
+    val matchKeyword: Boolean = false,
+    /** Stored guide start times of individual keyword airings the user canceled. */
+    val skippedStarts: List<Long> = emptyList(),
 ) {
     val norm: String get() = RecordingRules.normalizeTitle(title)
     val hasOwnTimes: Boolean get() = preMin >= 0 || postMin >= 0
+    internal val keyword = if (matchKeyword) RecordingRules.keywordKey(title) else ""
 
     fun toJson(): JsonObject = buildJsonObject {
         put("id", id); put("channel", channel.toJson()); put("title", title); put("keepLast", keepLast)
         put("seen", buildJsonArray { seen.forEach { add(it) } }); put("newOnly", newOnly)
         put("preMin", preMin); put("postMin", postMin)
+        if (matchKeyword) put("matchKeyword", true)
+        if (skippedStarts.isNotEmpty()) put("skippedStarts", buildJsonArray { skippedStarts.forEach { add(it) } })
     }
 
     companion object {
@@ -246,6 +289,9 @@ data class SeriesRule(
             o.optBoolean("newOnly", false),
             o.optInt("preMin", -1),
             o.optInt("postMin", -1),
+            o.optBoolean("matchKeyword"),
+            o.optJSONArray("skippedStarts")?.mapNotNull { (it as? JsonPrimitive)?.content?.toLongOrNull() }
+                ?.filter { it > 0L }.orEmpty(),
         )
     }
 }
@@ -291,6 +337,32 @@ object RecordingRules {
     const val CATCHUP_DELAY_MS = 10 * 60_000L
     const val RETRY_MS = 30 * 60_000L
     const val MAX_TRIES = 3
+    internal const val KEYWORD_LOOKAHEAD_MS = 7L * 24 * 60 * 60_000L
+
+    internal fun keywordPhrase(text: String): String = buildString {
+        var spacePending = false
+        for (character in text) {
+            if (character.isWhitespace()) {
+                spacePending = isNotEmpty()
+            } else {
+                if (spacePending) append(' ')
+                append(character)
+                spacePending = false
+            }
+        }
+    }
+
+    internal fun keywordKey(text: String): String =
+        RecordingPlatform.composeUnicode(keywordPhrase(text)).lowercase().takeIf { it.any(Char::isLetterOrDigit) }.orEmpty()
+
+    /** Keyword rules apply only to upcoming airings and use the displayed guide times. */
+    internal fun keywordAiring(rule: SeriesRule, listing: EpgProgram, now: Long, guideOffset: Long): EpgProgram? {
+        val start = listing.startMs + guideOffset
+        val stop = listing.stopMs + guideOffset
+        if (start <= now || start > now + KEYWORD_LOOKAHEAD_MS || stop <= start || listing.startMs in rule.skippedStarts) return null
+        if (rule.keyword.isEmpty() || !keywordKey(listing.title).contains(rule.keyword)) return null
+        return listing.copy(startMs = start, stopMs = stop)
+    }
 
     /** When a live recording of a show runs: [preMs] before its start to [postMs] after its end. */
     fun window(startMs: Long, stopMs: Long, preMs: Long, postMs: Long): Pair<Long, Long> =

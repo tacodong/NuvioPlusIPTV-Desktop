@@ -222,6 +222,8 @@
     <string name="livetv_catchup_shift_description">Si les replays lancent le programme avant (ou après) celui choisi, décalez l’heure demandée d’autant. Exemple : il lit le programme une heure plus tôt, réglez +1 h.</string>
     <string name="livetv_catchup_shift_none">Aucun</string>
     <string name="livetv_catchup_zone">Fuseau horaire du replay</string>
+    <string name="livetv_catchup_format">Format du replay</string>
+    <string name="livetv_catchup_format_always">Toujours %1$s</string>
     <string name="livetv_catchup_zone_description">L’horloge sur laquelle %1$s cale ses replays. Automatique la détecte auprès du fournisseur. Si les replays lisent un autre programme, choisissez le fuseau horaire dont l’horloge correspond à celle du fournisseur.</string>
     <string name="livetv_catchup_zone_automatic">Automatique</string>
     <string name="livetv_catchup_zone_found">Automatique (%1$s)</string>
@@ -469,6 +471,7 @@
     <string name="livetv_sports_pick_channel">Choisir la bonne chaîne…</string>
     <string name="livetv_sports_not_this_channel">Pas cette chaîne</string>
     <string name="livetv_sports_showing_it">LE DIFFUSE</string>
+    <string name="livetv_sports_used_backup">Secours utilisé</string>
     <string name="livetv_sports_maybe">PEUT-ÊTRE</string>
     <string name="livetv_sports_your_pick">VOTRE CHOIX</string>
     <string name="livetv_sports_record">Enregistrer</string>

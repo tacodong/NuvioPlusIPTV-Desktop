@@ -1,6 +1,8 @@
 package com.nuvio.app.features.livetv.sync
 
 import com.nuvio.app.features.livetv.data.LiveTvKeys
+import com.nuvio.app.features.livetv.data.MobileSetupSettings
+import com.nuvio.app.features.livetv.data.DeviceLocalSettingsBackup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +24,7 @@ internal enum class SyncPart(val label: String, val description: String, val def
     SPORTS("Sports", "Followed teams and leagues, and your league list.", true),
     CALENDAR("Calendar", "Followed and hidden shows.", true),
     BEHAVIOR("Behavior and options", "How often lists and guides refresh, recording and catch-up options, sorting, search sources and Calendar choices. Not the look, so it is shared with your phone too.", true),
-    LOOK("Look and layout", "Themes, menu, card styles and other visual options.", false),
+    LOOK("Look and layout", "Layout and visual options for your mobile devices.", true),
 }
 
 /**
@@ -42,6 +44,7 @@ internal object SyncParts {
         LiveTvKeys.customGroups, LiveTvKeys.channelOrder, LiveTvKeys.channelCopies, LiveTvKeys.channelAudio,
         LiveTvKeys.pictureShapes, LiveTvKeys.lockedGroups, LiveTvKeys.favoriteGroups, LiveTvKeys.nameRemovals, LiveTvKeys.reminders,
         LiveTvKeys.vodHiddenCategories, LiveTvKeys.vodGroupOrder, LiveTvKeys.vodGroupNames, LiveTvKeys.titleMatchFixes,
+        LiveTvKeys.vodTidy, LiveTvKeys.vodTidyHidden,
     )
     private val SPORTS_KEYS = setOf(LiveTvKeys.sports, LiveTvKeys.sportsMine)
     /** The Home rows and the "add the playlist's name" choice for them (shared with TVs). */
@@ -52,14 +55,14 @@ internal object SyncParts {
         "record_pre_minutes", "record_post_minutes", "recording_space_rule", "record_series_keep", "reminder_lead_minutes",
         "catchup_prefer_hls", "catchup_cache", "catchup_shift_minutes", "timeshift_enabled", "timeshift_minutes",
         "auto_reconnect", "auto_backup_channel", "hide_stray_entries", "captions_by_default",
-        "channel_sort", "group_sort", "vod_default_sort", "vod_sorts", "vod_merge_duplicates", "vod_hide_non_english",
+        "channel_sort", "group_sort", "group_duplicate_channels", "guide_filter_language", "guide_filter_include_unknown", "guide_filter_listings", "vod_default_sort", "vod_sorts", "vod_merge_duplicates", "vod_hide_non_english",
         "calendar_hide_spoilers", "calendar_hide_watched", "calendar_skip_news_talk", "calendar_sports", "calendar_new_episode_cards",
         "guide_search_catalog", "guide_search_live", "guide_search_ondemand",
         "vod_search_catalog", "vod_search_live", "vod_search_ondemand", "search_order", "logo_sources_off",
-        "clean_group_names", "browse_by_channel_name",
+        "clean_group_names", "clean_vod_group_names", "browse_by_channel_name",
         "on_demand_enabled", "on_demand_auto_play", "on_demand_addon_posters", "on_demand_streams_position",
         "on_demand_in_streams", "on_demand_play_direct",
-        "backup_group_by", "backup_source_order", "backup_quality_order",
+        "backup_group_by", "backup_source_order", "backup_quality_order", "backup_group_order",
     )
     private val CALENDAR_KEYS = setOf(
         LiveTvKeys.calendarFollows, LiveTvKeys.calendarHiddenShows, LiveTvKeys.calendarChannelPicks,
@@ -92,6 +95,8 @@ internal object SyncParts {
     fun partOf(key: String): SyncPart? {
         val base = key.replace(PROFILE_SUFFIX, "")
         return when {
+            MobileSetupSettings.isAppearanceKey(base) -> SyncPart.LOOK
+            base in MobileSetupSettings.seekKeys || base.startsWith(MobileSetupSettings.PREFIX) -> SyncPart.BEHAVIOR
             base == "vpn_profiles_v1" -> SyncPart.VPN
             base in ALWAYS_KEYS -> null
             base in LOGIN_KEYS -> SyncPart.LOGINS
@@ -104,15 +109,17 @@ internal object SyncParts {
         }
     }
 
-    /**
-     * A phone never syncs its look and layout: the saved copy is shared with TVs, whose look is
-     * different, so [SyncPart.LOOK] is always off here (and not offered in settings).
-     */
-    fun isOn(part: SyncPart): Boolean = part != SyncPart.LOOK && store.getBoolean(KEY + part.name, part.defaultOn)
+    fun isOn(part: SyncPart): Boolean = store.getBoolean(KEY + part.name, part.defaultOn)
 
     fun isOff(part: SyncPart): Boolean = !isOn(part)
 
-    private fun keyIsOn(key: String): Boolean = partOf(key)?.let { isOn(it) } ?: true
+    private fun keyIsOn(key: String): Boolean {
+        if (LiveTvKeys.isDeviceLocalSettingKey(key)) return false
+        val part = partOf(key) ?: return true
+        // The original, unprefixed Look fields in the shared copy belong to TVs.
+        if (part == SyncPart.LOOK && !MobileSetupSettings.isAppearanceKey(key)) return false
+        return isOn(part)
+    }
 
     /**
      * Turns a part on or off on this device. A part just turned on takes the saved copy's values
@@ -120,7 +127,7 @@ internal object SyncParts {
      * changed meanwhile.
      */
     fun set(part: SyncPart, on: Boolean) {
-        if (part == SyncPart.LOOK || isOn(part) == on) return
+        if (isOn(part) == on) return
         store.putBoolean(KEY + part.name, on)
         store.putBoolean(FRESH + part.name, on)
         _revision.value++
@@ -128,16 +135,14 @@ internal object SyncParts {
 
     /** [data] without the parts that are off. */
     fun strip(data: JsonObject): JsonObject {
-        if (SyncPart.entries.all { isOn(it) }) return data
-        return JsonObject(data.filterKeys { keyIsOn(it) })
+        return DeviceLocalSettingsBackup.forSync(JsonObject(data.filterKeys { keyIsOn(it) }))
     }
 
     /** [view] plus the entries of the parts that are off, taken from [from]. */
     fun keep(view: JsonObject, from: JsonObject): JsonObject {
-        if (SyncPart.entries.all { isOn(it) }) return view
         val out = view.toMutableMap()
-        from.forEach { (k, v) -> if (!keyIsOn(k)) out[k] = v }
-        return JsonObject(out)
+        from.forEach { (k, v) -> if (!LiveTvKeys.isDeviceLocalSettingKey(k) && !keyIsOn(k)) out[k] = v }
+        return DeviceLocalSettingsBackup.forSync(JsonObject(out))
     }
 
     /**
@@ -146,9 +151,10 @@ internal object SyncParts {
      */
     fun freshen(local: JsonObject, remote: JsonObject): JsonObject {
         val fresh = SyncPart.entries.filter { isOn(it) && store.getBoolean(FRESH + it.name, false) }
-        if (fresh.isEmpty()) return local
+        if (fresh.isEmpty()) return DeviceLocalSettingsBackup.forSync(local)
         val out = local.toMutableMap()
         local.keys.forEach { k ->
+            if (LiveTvKeys.isDeviceLocalSettingKey(k)) return@forEach
             val base = k.replace(PROFILE_SUFFIX, "")
             if (base == LiveTvKeys.playlists || base == LiveTvKeys.epgs) return@forEach
             if (partOf(k)?.let { it in fresh } == true) remote[k]?.let { saved ->
@@ -156,7 +162,7 @@ internal object SyncParts {
                 out[k] = if (base == LiveTvKeys.homeRows) combinedRows(local[k], saved) ?: saved else saved
             }
         }
-        return JsonObject(out)
+        return DeviceLocalSettingsBackup.forSync(JsonObject(out))
     }
 
     /** Both stored row lists ({"t":"str","v":"[…]"}) as one: [remote]'s rows, then [local]'s other rows. */

@@ -120,6 +120,7 @@ import com.nuvio.app.features.livetv.ondemand.OnDemandRepository
 import com.nuvio.app.features.livetv.player.LiveTvCatchup
 import com.nuvio.app.features.livetv.record.LiveTvRecorder
 import com.nuvio.app.features.livetv.record.NetworkFolderConfig
+import com.nuvio.app.features.livetv.record.OfflineRecordings
 import com.nuvio.app.features.livetv.record.LiveTvRecordingScheduler
 import com.nuvio.app.features.livetv.sports.SportsLive
 import com.nuvio.app.features.livetv.sports.SportsRepository
@@ -203,7 +204,9 @@ fun LiveTvScreen(
     // even when nothing was recorded or set to record on this phone.
     val networkFolderJson by LiveTvPreferences.networkFolderJson.collectAsStateWithLifecycle(LiveTvPreferences.currentNetworkFolderJson())
     val networkFolderSetUp = remember(networkFolderJson) { NetworkFolderConfig.fromJson(networkFolderJson) != null }
-    val showRecordings = recordings.isNotEmpty() || schedules.isNotEmpty() || seriesRules.isNotEmpty() || networkFolderSetUp
+    val offline by remember { OfflineRecordings.start(); OfflineRecordings.state }.collectAsStateWithLifecycle()
+    val showRecordings = recordings.isNotEmpty() || schedules.isNotEmpty() || seriesRules.isNotEmpty() ||
+        networkFolderSetUp || offline.ready.isNotEmpty()
     var manualRecording by remember { mutableStateOf<Pair<LiveChannel, Boolean>?>(null) }
     val sportsSettings by remember { SportsRepository.start(); SportsRepository.settings }.collectAsStateWithLifecycle()
     val sportsOn = sportsSettings.showInSidebar
@@ -226,6 +229,7 @@ fun LiveTvScreen(
     // Groups start collapsed; tapping a header opens it. Kept across the trip to the player.
     val expanded = remember { mutableStateOf(LiveTvListMemory.expanded) }
     var sheetChannel by remember { mutableStateOf<LiveChannel?>(null) }
+    var sheetChannelGroupId by remember { mutableStateOf<String?>(null) }
     var pickFavoritesFor by remember { mutableStateOf<LiveGroupSection?>(null) }
     var sheetGroup by remember { mutableStateOf<ChannelGroup?>(null) }
     var unlockGroup by remember { mutableStateOf<ChannelGroup?>(null) }
@@ -417,19 +421,29 @@ fun LiveTvScreen(
         NuvioScreen(modifier = Modifier.fillMaxSize(), listState = listState) {
             stickyHeader { header() }
 
-            if (!state.hasSources) {
+            val guideSearchSources = liveTvSearchSources(settings, LiveTvSearchOrigin.GUIDE)
+            val nonLiveSearch = searching && query.isNotBlank() && guideSearchSources.any { it != LiveTvSearchSource.LIVE }
+            if (!state.hasSources && !nonLiveSearch) {
                 item { EmptyLiveTv(onOpenSettings) }
             } else if (searching && query.isNotBlank()) {
-                if (searchResults.isEmpty()) {
-                    item {
-                        Text(stringResource(Res.string.livetv_no_results), style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textMuted, modifier = Modifier.padding(NuvioTokens.Space.s16))
+                guideSearchSources.forEach { source ->
+                    when (source) {
+                        LiveTvSearchSource.LIVE -> {
+                            if (searchResults.isEmpty()) item {
+                                Text(stringResource(Res.string.livetv_no_results), style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textMuted, modifier = Modifier.padding(NuvioTokens.Space.s16))
+                            }
+                            items(searchResults.size, key = { "s:" + searchResults[it].key }) { i ->
+                                val c = searchResults[i]
+                                ChannelRow(c, nowNext[c.key], now, c.key in state.favoriteKeys, onClick = { onPlayChannel(c, nowNext[c.key]?.now?.title) }, onLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress); sheetChannelGroupId = c.groupId; sheetChannel = c
+                                })
+                            }
+                        }
+                        LiveTvSearchSource.ON_DEMAND -> item(key = "guide-search-providers") { OnDemandSearchRows(query) }
+                        LiveTvSearchSource.CATALOG -> item(key = "guide-search-catalog") {
+                            OnDemandSearchBridge.actions?.let { OnDemandCatalogSearchRows(query, kind = null, actions = it) }
+                        }
                     }
-                }
-                items(searchResults.size, key = { "s:" + searchResults[it].key }) { i ->
-                    val c = searchResults[i]
-                    ChannelRow(c, nowNext[c.key], now, c.key in state.favoriteKeys, onClick = { onPlayChannel(c, nowNext[c.key]?.now?.title) }, onLongClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress); sheetChannel = c
-                    })
                 }
             } else {
                 if (sections.isEmpty() && !status.loading) {
@@ -464,7 +478,7 @@ fun LiveTvScreen(
                                 LiveTvListMemory.saveScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
                                 onPlayChannel(c, nowNext[c.key]?.now?.title)
                             }, onLongClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress); sheetChannel = c
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress); sheetChannelGroupId = id; sheetChannel = c
                             }, modifier = Modifier.padding(start = NuvioTokens.Space.s12))
                         }
                     }
@@ -510,6 +524,7 @@ fun LiveTvScreen(
             channel = channel,
             isFavorite = channel.key in state.favoriteKeys,
             customGroups = state.customGroups,
+            currentGroupId = sheetChannelGroupId,
             onDismiss = { sheetChannel = null },
             onPlay = { onPlayChannel(channel, nowNext[channel.key]?.now?.title) },
             onOpenGuide = onOpenGuide.takeIf { wide },
@@ -880,13 +895,17 @@ internal fun ChannelLogo(
             .background(tokens.colors.surfaceCard),
         contentAlignment = Alignment.Center,
     ) {
-        val logo = channel.logo?.takeIf { show && it.isNotBlank() }
+        // A logo that can't be loaded (a dead link, a site that refuses it) gives way to the other one.
+        var failed by remember(channel.logo) { mutableStateOf(false) }
+        val own = channel.logo?.takeIf { show && it.isNotBlank() }
+        val logo = if (own != null && !failed) own else channel.logoBackup?.takeIf { show && it.isNotBlank() && it != own }
         if (logo != null) {
             AsyncImage(
                 model = logo,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize().padding(inset),
                 contentScale = ContentScale.Fit,
+                onError = { if (logo == own) failed = true },
             )
         } else {
             Text(

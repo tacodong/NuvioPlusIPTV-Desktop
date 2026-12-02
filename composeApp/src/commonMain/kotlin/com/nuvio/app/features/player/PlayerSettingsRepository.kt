@@ -76,6 +76,7 @@ data class PlayerSettingsUiState(
     val mapDV7ToHevc: Boolean = false,
     val tunnelingEnabled: Boolean = false,
     val exoNativeMemoryEnabled: Boolean = false,
+    val adaptiveVodBufferEnabled: Boolean = false,
     val bufferEngineEnabled: Boolean = false,
     val minBufferMs: Int = PlaybackBufferSettings.DEFAULT_MIN_BUFFER_MS,
     val maxBufferMs: Int = PlaybackBufferSettings.DEFAULT_MAX_BUFFER_MS,
@@ -194,6 +195,7 @@ object PlayerSettingsRepository {
     private var mapDV7ToHevc = false
     private var tunnelingEnabled = false
     private var exoNativeMemoryEnabled = false
+    private var adaptiveVodBufferEnabled = false
     private var bufferEngineEnabled = false
     private var minBufferMs = PlaybackBufferSettings.DEFAULT_MIN_BUFFER_MS
     private var maxBufferMs = PlaybackBufferSettings.DEFAULT_MAX_BUFFER_MS
@@ -299,6 +301,7 @@ object PlayerSettingsRepository {
         mapDV7ToHevc = false
         tunnelingEnabled = false
         exoNativeMemoryEnabled = false
+        adaptiveVodBufferEnabled = false
         bufferEngineEnabled = false
         minBufferMs = PlaybackBufferSettings.DEFAULT_MIN_BUFFER_MS
         maxBufferMs = PlaybackBufferSettings.DEFAULT_MAX_BUFFER_MS
@@ -457,6 +460,7 @@ object PlayerSettingsRepository {
         vodCacheSizeMb = (PlayerSettingsStorage.loadVodCacheSizeMb() ?: VodCacheSizing.DEFAULT_SIZE_MB)
             .coerceIn(VodCacheSizing.MIN_SIZE_MB, VodCacheSizing.MAX_SIZE_MB)
         applyExoPlayerNativeMemory(exoNativeMemoryEnabled)
+        adaptiveVodBufferEnabled = PlayerSettingsStorage.loadAdaptiveVodBufferEnabled()
         bufferEngineEnabled = PlayerSettingsStorage.loadBufferEngineEnabled() ?: false
         minBufferMs = PlayerSettingsStorage.loadMinBufferMs() ?: PlaybackBufferSettings.DEFAULT_MIN_BUFFER_MS
         maxBufferMs = (PlayerSettingsStorage.loadMaxBufferMs() ?: PlaybackBufferSettings.DEFAULT_MAX_BUFFER_MS)
@@ -957,6 +961,14 @@ object PlayerSettingsRepository {
         PlayerSettingsStorage.saveBufferForPlaybackAfterRebufferMs(bufferForPlaybackAfterRebufferMs)
         PlayerSettingsStorage.saveBackBufferDurationMs(backBufferDurationMs)
         PlayerSettingsStorage.saveTargetBufferSizeMb(targetBufferSizeMb)
+    }
+
+    fun setAdaptiveVodBufferEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (adaptiveVodBufferEnabled == enabled) return
+        adaptiveVodBufferEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveAdaptiveVodBufferEnabled(enabled)
     }
 
     fun setBufferEngineEnabled(enabled: Boolean) {
@@ -1480,6 +1492,7 @@ object PlayerSettingsRepository {
             mapDV7ToHevc = mapDV7ToHevc,
             tunnelingEnabled = tunnelingEnabled,
             exoNativeMemoryEnabled = exoNativeMemoryEnabled,
+            adaptiveVodBufferEnabled = adaptiveVodBufferEnabled,
             bufferEngineEnabled = bufferEngineEnabled,
             minBufferMs = minBufferMs,
             maxBufferMs = maxBufferMs,

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.ui
 
+import kotlinx.coroutines.ensureActive
 import com.nuvio.app.features.livetv.ondemand.vodHidden
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -86,6 +88,8 @@ import com.nuvio.app.features.livetv.ondemand.VodKind
 import com.nuvio.app.features.livetv.ondemand.VodMatch
 import com.nuvio.app.features.livetv.ondemand.VodSort
 import com.nuvio.app.features.player.PlayerLaunch
+import com.nuvio.app.features.streams.StreamLaunch
+import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.watched.WatchedRepository
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_cancel
@@ -99,6 +103,8 @@ import nuvio.composeapp.generated.resources.livetv_vod_recently_added
 import nuvio.composeapp.generated.resources.livetv_vod_search_hint
 import nuvio.composeapp.generated.resources.livetv_vod_series
 import nuvio.composeapp.generated.resources.livetv_vod_sort
+import nuvio.composeapp.generated.resources.livetv_vod_options
+import nuvio.composeapp.generated.resources.livetv_vod_search_disabled
 import org.jetbrains.compose.resources.stringResource
 
 private const val ROW_LIMIT = 24
@@ -109,6 +115,8 @@ internal class OnDemandActions(
     val onPlay: (PlayerLaunch) -> Unit,
     val onOpenDetails: (type: String, tmdbId: String, title: String) -> Unit,
     val onSeeAll: (kind: VodKind, categoryUid: String?, title: String) -> Unit,
+    val onOpenStreams: (StreamLaunch) -> Unit,
+    val onOpenCatalog: (MetaPreview) -> Unit,
 )
 
 /**
@@ -132,8 +140,12 @@ internal fun OnDemandScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var manageGroups by remember { mutableStateOf(false) }
+    var browseOptions by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<VodItem?>(null) }
     val listState = rememberLazyListState()
+    // Tidy View's open folder (genre, director, list); kept here so the Movies/Series chips can follow it.
+    var tidyFolder by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(user.vodTidy) { if (!user.vodTidy) tidyFolder = null }
 
     val categories by produceState(emptyList<VodCategory>(), vodKind, version) {
         value = OnDemandRepository.categories(vodKind)
@@ -160,8 +172,14 @@ internal fun OnDemandScreen(
     var unlockCategory by remember { mutableStateOf<VodCategory?>(null) }
     val visible = remember(categories, user, lockedUids, otherPlaylists) { OnDemandGroups.visible(categories, user).filter { it.uid !in lockedUids && it.uid !in otherPlaylists } }
     val lockedShown = remember(categories, user, lockedUids, otherPlaylists) { OnDemandGroups.visible(categories, user).filter { it.uid in lockedUids && it.uid !in otherPlaylists } }
-    val results by produceState(emptyList<VodItem>(), vodKind, query, version, hiddenOrLocked) {
-        value = if (query.isBlank()) emptyList() else OnDemandRepository.search(vodKind, query, hiddenOrLocked, merge = settings.vodMergeDuplicates)
+    val profileId by LiveTvPreferences.activeProfile.collectAsStateWithLifecycle()
+    val searchSources = liveTvSearchSources(settings, LiveTvSearchOrigin.ON_DEMAND)
+    val searchProviders = LiveTvSearchSource.ON_DEMAND in searchSources
+    val searchBeforeProviders = searchSources.takeWhile { it != LiveTvSearchSource.ON_DEMAND }
+    val searchAfterProviders = if (searchProviders) searchSources.dropWhile { it != LiveTvSearchSource.ON_DEMAND }.drop(1) else emptyList()
+    val results by produceState(emptyList<VodItem>(), vodKind, query, version, hiddenOrLocked, settings.vodMergeDuplicates, searchProviders, profileId) {
+        value = emptyList()
+        value = if (query.isBlank() || !searchProviders) emptyList() else OnDemandRepository.search(vodKind, query, hiddenOrLocked, merge = settings.vodMergeDuplicates)
     }
 
     Column(modifier = modifier.fillMaxSize().background(tokens.colors.background).statusBarsPadding().liveTvSideInsets()) {
@@ -169,13 +187,14 @@ internal fun OnDemandScreen(
             title = stringResource(Res.string.livetv_on_demand),
             includeStatusBarPadding = false,
             onBack = onBack,
+            singleLineTitle = true,
             modifier = Modifier.padding(horizontal = NuvioTokens.Space.s8),
             actions = {
                 IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
                     Icon(if (searching) Icons.Rounded.Close else Icons.Filled.Search, contentDescription = null, tint = tokens.colors.textPrimary)
                 }
-                IconButton(onClick = { manageGroups = true }) {
-                    Icon(Icons.Filled.Tune, contentDescription = stringResource(Res.string.livetv_vod_manage_groups), tint = tokens.colors.textPrimary)
+                IconButton(onClick = { browseOptions = true }) {
+                    Icon(Icons.Filled.Tune, contentDescription = stringResource(Res.string.livetv_vod_options), tint = tokens.colors.textPrimary)
                 }
                 IconButton(onClick = { OnDemandRepository.refreshNow() }, enabled = !status.loading) {
                     if (status.loading) NuvioLoadingIndicator(size = NuvioTokens.Space.s20)
@@ -183,7 +202,12 @@ internal fun OnDemandScreen(
                 }
             },
         )
-        Row(
+        // Inside a Tidy folder the switch only shows when that folder has both movies and series.
+        val folderOpen = tidyFolder.takeIf { user.vodTidy }
+        val folderKinds by produceState<Set<VodKind>?>(null, folderOpen, playlistId, version, user, settings, unlocked) {
+            value = folderOpen?.let { tidyFolderKinds(it, playlistId) }
+        }
+        if (folderOpen == null || (folderKinds?.size ?: 0) > 1) Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = NuvioTokens.Space.s16, vertical = NuvioTokens.Space.s6),
             horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
         ) {
@@ -218,22 +242,21 @@ internal fun OnDemandScreen(
         when {
             searching && query.isNotBlank() -> VodGrid(
                 items = results,
-                emptyText = stringResource(Res.string.livetv_no_results),
+                emptyText = if (searchProviders) stringResource(Res.string.livetv_no_results) else "",
                 onItem = { selected = it },
                 modifier = Modifier.fillMaxSize(),
+                headerContent = if (searchBeforeProviders.isNotEmpty()) ({ InlineSearchSources(query, vodKind, actions, searchSources, beforeProviders = true) }) else null,
+                footerContent = if (searchAfterProviders.isNotEmpty()) ({ InlineSearchSources(query, vodKind, actions, searchSources, beforeProviders = false) }) else null,
             )
             !hasContent -> EmptyOnDemand(status.loading)
-            else -> LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = NuvioTokens.Space.s8, bottom = nuvioSafeBottomPadding(NuvioTokens.Space.s16)),
-                verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s16),
-            ) {
+            else -> {
+                val providerRows: LazyListScope.() -> Unit = {
                 item(key = "recent") {
                     VodRow(
                         title = stringResource(Res.string.livetv_vod_recently_added),
                         kind = vodKind, category = null, sort = VodSort.RECENTLY_ADDED,
                         hidden = hiddenOrLocked, merge = settings.vodMergeDuplicates, version = version,
+                        lookupMetadata = !user.vodTidy,
                         onSeeAll = { actions.onSeeAll(vodKind, null, it) },
                         onItem = { selected = it },
                     )
@@ -241,9 +264,11 @@ internal fun OnDemandScreen(
                 items(visible.size, key = { visible[it].uid }) { i ->
                     val c = visible[i]
                     VodRow(
-                        title = c.name,
+                        title = OnDemandGroups.name(c, user, settings),
                         kind = vodKind, category = c, sort = OnDemandGroups.sortFor(c.uid, user, settings),
+                        seed = OnDemandGroups.seedFor(c.uid, user, settings),
                         hidden = hiddenOrLocked, merge = settings.vodMergeDuplicates, version = version,
+                        lookupMetadata = !user.vodTidy,
                         onSeeAll = { actions.onSeeAll(vodKind, c.uid, it) },
                         onItem = { selected = it },
                     )
@@ -256,16 +281,28 @@ internal fun OnDemandScreen(
                         horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
                     ) {
                         Icon(Icons.Filled.Lock, contentDescription = null, tint = tokens.colors.textMuted)
-                        Text(c.name, style = MaterialTheme.typography.titleMedium, color = tokens.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(OnDemandGroups.name(c, user, settings), style = MaterialTheme.typography.titleMedium, color = tokens.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                }
+                if (user.vodTidy) {
+                    OnDemandTidyContent(vodKind, playlistId, onItem = { selected = it },
+                        folder = tidyFolder, onFolder = { tidyFolder = it }, modifier = Modifier.fillMaxSize())
+                } else LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = NuvioTokens.Space.s8, bottom = nuvioSafeBottomPadding(NuvioTokens.Space.s16)),
+                    verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s16),
+                    content = providerRows,
+                )
             }
         }
     }
 
-    unlockCategory?.let { c -> UnlockGroupDialog("vod:${c.uid}", c.name, onDismiss = { unlockCategory = null }) }
+    unlockCategory?.let { c -> UnlockGroupDialog("vod:${c.uid}", OnDemandGroups.name(c, user, settings), onDismiss = { unlockCategory = null }) }
     selected?.let { item -> OnDemandTitleSheet(item = item, actions = actions, onDismiss = { selected = null }) }
     if (manageGroups) ManageVodGroupsDialog(kind = vodKind, categories = categories, onDismiss = { manageGroups = false })
+    if (browseOptions) OnDemandOptionsDialog(onDismiss = { browseOptions = false }, onManageGroups = { browseOptions = false; manageGroups = true })
 }
 
 @Composable
@@ -294,9 +331,11 @@ private fun VodRow(
     version: Int,
     onSeeAll: (String) -> Unit,
     onItem: (VodItem) -> Unit,
+    lookupMetadata: Boolean = true,
+    seed: Long = 1L,
 ) {
-    val items by produceState(emptyList<VodItem>(), kind, category?.uid, sort, hidden, merge, version) {
-        value = OnDemandRepository.items(kind, category, hidden, ROW_LIMIT, 0, sort, merge)
+    val items by produceState(emptyList<VodItem>(), kind, category?.uid, sort, seed, hidden, merge, version) {
+        value = OnDemandRepository.items(kind, category, hidden, ROW_LIMIT, 0, sort, merge, seed)
     }
     if (items.isEmpty()) return
     val watchedState by WatchedRepository.uiState.collectAsStateWithLifecycle()
@@ -308,7 +347,8 @@ private fun VodRow(
         onViewAllClick = { onSeeAll(title) },
         key = { it.uid },
     ) { item ->
-        val match = rememberVodMatch(item)
+        val artwork = if (lookupMetadata) rememberVodArtworkCard(item) else OnDemandArtworkCard(null)
+        val match = artwork.match
         val watched = remember(item.uid, match, watchedState.watchedKeys) { OnDemandPlayback.isWatched(item, match) }
         NuvioPosterCard(
             title = match?.title ?: item.displayTitle,
@@ -316,15 +356,24 @@ private fun VodRow(
             fallbackImageUrl = item.icon,
             detailLine = item.year?.toString(),
             isWatched = watched,
+            modifier = artwork.modifier,
             onClick = { onItem(item) },
             onLongClick = { onItem(item) },
         )
     }
 }
 
-/** The TMDB match for a title (poster, proper name), looked up once and remembered. */
+/** The selected artwork for a title; its playback identity stays provider/TMDB-owned. */
 @Composable
 internal fun rememberVodMatch(item: VodItem): VodMatch? {
+    val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
+    return if (com.nuvio.app.features.livetv.ondemand.OnDemandArtworkSource.of(settings.onDemandArtworkSource) ==
+        com.nuvio.app.features.livetv.ondemand.OnDemandArtworkSource.TMDB) rememberLegacyVodMatch(item)
+    else rememberOnDemandArtwork(item)
+}
+
+@Composable
+internal fun rememberLegacyVodMatch(item: VodItem): VodMatch? {
     // A Fix match pick (or going back to automatic) shows straight away.
     val fixes by com.nuvio.app.features.livetv.data.TitleMatchFixes.fixes.collectAsStateWithLifecycle()
     val pick = fixes[com.nuvio.app.features.livetv.data.TitleMatchFixes.vodKey(item.uid)]
@@ -352,6 +401,7 @@ internal fun OnDemandSeeAllScreen(
     val categories by produceState(emptyList<VodCategory>(), kind, version) { value = OnDemandRepository.categories(kind) }
     val category = categories.firstOrNull { it.uid == categoryUid }
     val sort = OnDemandGroups.sortFor(categoryUid, user, settings)
+    val seed = OnDemandGroups.seedFor(categoryUid, user, settings)
     // "All" (Recently added) leaves locked categories out too.
     val unlockedNow by ParentalControls.unlocked.collectAsStateWithLifecycle()
     val savedPlaylist by PlaylistFilter.selected.collectAsStateWithLifecycle()
@@ -370,25 +420,30 @@ internal fun OnDemandSeeAllScreen(
     val gridState = rememberLazyGridState()
 
     // Pages load as the grid nears its end; a new sort or import starts again from the top.
-    LaunchedEffect(kind, categoryUid, sort, version, hiddenOrLocked, settings.vodMergeDuplicates, categories.isEmpty()) {
+    LaunchedEffect(kind, categoryUid, sort, seed, version, hiddenOrLocked, settings.vodMergeDuplicates, categories.isEmpty()) {
         if (categoryUid != null && category == null) return@LaunchedEffect
         items = emptyList(); exhausted = false; wanted = PAGE
     }
-    LaunchedEffect(wanted, items.size, exhausted, category, sort, version) {
-        if (exhausted || loading || items.size >= wanted) return@LaunchedEffect
+    LaunchedEffect(wanted, items.size, exhausted, category, sort, seed, version, hiddenOrLocked, settings.vodMergeDuplicates) {
+        if (exhausted || items.size >= wanted) return@LaunchedEffect
         if (categoryUid != null && category == null) return@LaunchedEffect
         loading = true
-        val page = OnDemandRepository.items(kind, category, hiddenOrLocked, PAGE, items.size, sort, settings.vodMergeDuplicates)
-        items = (items + page).distinctBy { it.uid }
-        if (page.size < PAGE) exhausted = true
-        loading = false
+        try {
+            val page = OnDemandRepository.items(kind, category, hiddenOrLocked, PAGE, items.size, sort, settings.vodMergeDuplicates, seed)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            items = (items + page).distinctBy { it.uid }
+            if (page.size < PAGE) exhausted = true
+        } finally {
+            loading = false
+        }
     }
     val nearEnd by remember { derivedStateOf { val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0; last >= items.size - 12 } }
     LaunchedEffect(nearEnd, items.size) { if (nearEnd && !exhausted && items.isNotEmpty()) wanted = items.size + PAGE }
 
     Column(modifier = modifier.fillMaxSize().background(tokens.colors.background).statusBarsPadding().liveTvSideInsets()) {
         NuvioScreenHeader(
-            title = title.ifBlank { stringResource(Res.string.livetv_on_demand) },
+            title = category?.let { OnDemandGroups.name(it, user, settings) }
+                ?: title.ifBlank { stringResource(Res.string.livetv_on_demand) },
             includeStatusBarPadding = false,
             onBack = onBack,
             modifier = Modifier.padding(horizontal = NuvioTokens.Space.s8),
@@ -420,8 +475,9 @@ internal fun OnDemandSeeAllScreen(
             Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6)) {
                 VodSort.entries.forEach { s ->
                     DialogOption(text = s.label, selected = s == sort, onClick = {
-                        if (categoryUid != null) LiveTvPreferences.setVodSort(categoryUid, s.name)
-                        else LiveTvPreferences.updateSettings { it.copy(vodDefaultSort = s.name) }
+                        val saved = VodSort.encode(s)
+                        if (categoryUid != null) LiveTvPreferences.setVodSort(categoryUid, saved)
+                        else LiveTvPreferences.updateSettings { it.copy(vodDefaultSort = saved) }
                         sortDialog = false
                     })
                 }
@@ -439,6 +495,8 @@ internal fun VodGrid(
     modifier: Modifier = Modifier,
     state: androidx.compose.foundation.lazy.grid.LazyGridState = rememberLazyGridState(),
     loadingMore: Boolean = false,
+    headerContent: (@Composable () -> Unit)? = null,
+    footerContent: (@Composable () -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     val watchedState by WatchedRepository.uiState.collectAsStateWithLifecycle()
@@ -452,6 +510,7 @@ internal fun VodGrid(
             horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
             verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s16),
         ) {
+            if (headerContent != null) item(key = "search-sources", span = { GridItemSpan(maxLineSpan) }) { headerContent() }
             if (items.isEmpty() && emptyText.isNotBlank()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textMuted, modifier = Modifier.padding(NuvioTokens.Space.s16))
@@ -463,6 +522,7 @@ internal fun VodGrid(
                     Box(modifier = Modifier.fillMaxWidth().padding(NuvioTokens.Space.s16), contentAlignment = Alignment.Center) { NuvioLoadingIndicator() }
                 }
             }
+            if (footerContent != null) item(key = "search-sources-after", span = { GridItemSpan(maxLineSpan) }) { footerContent() }
         }
     }
 }
@@ -479,12 +539,13 @@ private fun gridColumnsForWidth(width: Dp): Int = when {
 @Composable
 private fun VodTile(item: VodItem, watchedKeys: Set<String>, onClick: () -> Unit) {
     val tokens = MaterialTheme.nuvio
-    val match = rememberVodMatch(item)
+    val artwork = rememberVodArtworkCard(item)
+    val match = artwork.match
     val watched = remember(item.uid, match, watchedKeys) { OnDemandPlayback.isWatched(item, match) }
     val poster = match?.poster?.takeIf { it.isNotBlank() } ?: item.icon
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6)) {
         Box(
-            modifier = Modifier
+            modifier = artwork.modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(NuvioTokens.Radius.md))
@@ -528,6 +589,7 @@ private fun VodTile(item: VodItem, watchedKeys: Set<String>, onClick: () -> Unit
 private fun ManageVodGroupsDialog(kind: VodKind, categories: List<VodCategory>, onDismiss: () -> Unit) {
     val tokens = MaterialTheme.nuvio
     val user by LiveTvPreferences.userState.collectAsStateWithLifecycle()
+    val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
     val ordered = remember(categories, user.vodGroupOrder) {
         val order = user.vodGroupOrder.withIndex().associate { (i, uid) -> uid to i }
         categories.withIndex().sortedWith(compareBy<IndexedValue<VodCategory>>({ order[it.value.uid] ?: Int.MAX_VALUE }, { it.index })).map { it.value }
@@ -549,7 +611,7 @@ private fun ManageVodGroupsDialog(kind: VodKind, categories: List<VodCategory>, 
                 val hidden = c.uid in user.vodHiddenCategories
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DialogOption(
-                        text = (user.vodGroupNames[c.uid]?.takeIf { it.isNotBlank() } ?: c.name) + "  ·  ${c.count}",
+                        text = OnDemandGroups.name(c, user, settings) + "  ·  ${c.count}",
                         selected = !hidden,
                         role = Role.Checkbox,
                         onClick = { if (hidden) OnDemandGroups.show(c.uid) else OnDemandGroups.hide(c.uid) },

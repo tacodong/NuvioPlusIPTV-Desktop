@@ -13,6 +13,8 @@ package com.nuvio.app.features.livetv.ondemand
  *  - langs(k, lang, checked): each title's original language ("Hide Non-English Titles"); items.fl
  *    marks titles in another language (1 for sure, 2 a guess from a language group or label)
  */
+internal data class OnDemandAdultProgress(val done: Boolean, val changed: Int = 0)
+
 internal expect object OnDemandStore {
     /**
      * Brings one provider's catalog of [kind] up to date in a single transaction: only titles that
@@ -32,16 +34,32 @@ internal expect object OnDemandStore {
     fun categories(kind: VodKind): List<VodCategory>
 
     /** A page of titles: in one category, or across all of [kind] (hidden categories left out). */
-    fun items(kind: VodKind, category: VodCategory?, excludeCategories: Set<String>, limit: Int, offset: Int, sort: VodSort, merge: Boolean): List<VodItem>
+    fun items(kind: VodKind, category: VodCategory?, excludeCategories: Set<String>, limit: Int, offset: Int, sort: VodSort, merge: Boolean, seed: Long = 1L): List<VodItem>
 
     /** Titles matching [text]: those starting with it first, then those with every word anywhere in the name. */
-    fun search(kind: VodKind, text: String, excludeCategories: Set<String>, limit: Int, sort: VodSort, merge: Boolean): List<VodItem>
+    fun search(kind: VodKind, text: String, excludeCategories: Set<String>, limit: Int, sort: VodSort, merge: Boolean, seed: Long = 1L): List<VodItem>
 
     /** Every title of [kind] the provider matched to this TMDB id. */
     fun byTmdb(kind: VodKind, tmdbId: String): List<VodItem>
 
     /** Every title of [kind] whose name reads the same as [title] (same as the TV's byTitle). */
     fun byTitle(kind: VodKind, title: String): List<VodItem>
+
+    /** Bounded, indexed provider intersections for Tidy; never reads the whole catalog into Kotlin. */
+    fun tidyInOrder(kind: VodKind, picks: List<OnDemandTidyPick>, providers: Set<String>, excluded: Set<String>, limit: Int): List<Pair<Int, VodItem>>
+    fun tidyGenreKeys(kind: VodKind, providers: Set<String>, excluded: Set<String>): Set<Int>
+    fun tidyGenreItems(kind: VodKind, bit: Int, providers: Set<String>, excluded: Set<String>, offset: Int, limit: Int): List<VodItem>
+    fun tidyMovieSample(providers: Set<String>, excluded: Set<String>, limit: Int): List<VodItem>
+    /** A page of titles marked adult (Tidy's Adult folder), newest first, one card per title. */
+    fun tidyAdultItems(kind: VodKind, providers: Set<String>, excluded: Set<String>, offset: Int, limit: Int): List<VodItem>
+    fun tidyHasAdult(kind: VodKind, providers: Set<String>, excluded: Set<String>): Boolean
+    /** Adds known TMDB genre bits to already-indexed provider copies of this id. */
+    fun cacheTidyGenres(kind: VodKind, tmdbId: String, bits: Int)
+
+    /** Current metadata plus exact regular-TMDB provenance; no remote lookup. */
+    fun isAdult(item: VodItem): Boolean
+    /** At most 512 current visible-provider rows, transactionally checked off the UI thread. */
+    suspend fun refreshAdultMarks(scope: OnDemandTidyScope, current: () -> Boolean): OnDemandAdultProgress
 
     /** Every copy of a title: same TMDB id, or same name and year (other quality, other provider). */
     fun versions(item: VodItem): List<VodItem>

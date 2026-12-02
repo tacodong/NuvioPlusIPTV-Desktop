@@ -71,7 +71,7 @@ import com.nuvio.app.features.livetv.ui.ChannelLogo
 import com.nuvio.app.features.livetv.ui.OnDemandSearchBridge
 import com.nuvio.app.features.livetv.ui.OnDemandTitleSheet
 import com.nuvio.app.features.livetv.ui.formatClock
-import com.nuvio.app.features.livetv.ui.rememberVodMatch
+import com.nuvio.app.features.livetv.ui.rememberVodArtworkCard
 import com.nuvio.app.features.livetv.ui.sports.LeagueMark
 import com.nuvio.app.features.livetv.ui.sports.SportsBadge
 import com.nuvio.app.features.livetv.ui.sports.SportsLiveRed
@@ -107,6 +107,13 @@ internal object HomeLiveRowActions {
     /** Opens Multiview's Sports mode with this channel in the first pane (null when Multiview isn't offered). */
     var openMultiview: ((String?) -> Unit)? = null
     var openVodSeeAll: ((VodKind, String?, String) -> Unit)? = null
+    /** Downloaded row: play a saved download, open a show's episodes, open Downloads. */
+    var openDownload: ((com.nuvio.app.features.downloads.DownloadItem) -> Unit)? = null
+    var openDownloadShow: ((showId: String, title: String) -> Unit)? = null
+    var openDownloads: (() -> Unit)? = null
+    /** Recordings row: play a recording; open Recordings (on a show's folder when given its key). */
+    var playRecording: ((com.nuvio.app.features.livetv.record.LiveTvRecording) -> Unit)? = null
+    var openRecordings: ((showKey: String?) -> Unit)? = null
 }
 
 /** A Live TV, Sports or On Demand row on Home, by its row key ("livetv_<id>"). Draws nothing when the row is empty. */
@@ -124,6 +131,8 @@ internal fun HomeLiveRowSection(rowKey: String, sectionPadding: Dp, modifier: Mo
     when (row.kind) {
         HomeLiveRow.KIND_CHANNELS -> ChannelsRow(row, title, sectionPadding, modifier, onEdit)
         HomeLiveRow.KIND_SPORTS -> SportsRow(row, title, sectionPadding, modifier, onEdit)
+        HomeLiveRow.KIND_DOWNLOADS -> DownloadsHomeRow(title, sectionPadding, modifier)
+        HomeLiveRow.KIND_RECORDINGS -> RecordingsHomeRow(title, sectionPadding, modifier)
         else -> VodRow(row, title, sectionPadding, modifier)
     }
     if (editing) HomeRowEditSheet(row = row, onDismiss = { editing = false })
@@ -445,7 +454,8 @@ private fun VodRow(row: HomeLiveRow, title: String, sectionPadding: Dp, modifier
         onViewAllClick = seeAll,
         key = { it.uid },
     ) { item ->
-        val match = rememberVodMatch(item)
+        val artwork = rememberVodArtworkCard(item)
+        val match = artwork.match
         val watched = remember(item.uid, match, watchedState.watchedKeys) { OnDemandPlayback.isWatched(item, match) }
         NuvioPosterCard(
             title = match?.title ?: item.displayTitle,
@@ -453,6 +463,7 @@ private fun VodRow(row: HomeLiveRow, title: String, sectionPadding: Dp, modifier
             fallbackImageUrl = item.icon,
             detailLine = item.year?.toString(),
             isWatched = watched,
+            modifier = artwork.modifier,
             onClick = { selected = item },
             onLongClick = { selected = item },
         )

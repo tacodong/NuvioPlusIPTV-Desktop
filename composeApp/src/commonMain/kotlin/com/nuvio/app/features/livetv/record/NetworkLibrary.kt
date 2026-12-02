@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -97,6 +98,9 @@ internal expect object NetworkLibraryPlatform {
 
     /** Deletes recording [id] from the folder: its show file(s) and its details. Throws when it can't. */
     suspend fun delete(config: NetworkFolderConfig, id: String)
+
+    /** Patches only a finished recording's title, preserving the original metadata object. */
+    suspend fun rename(config: NetworkFolderConfig, rec: LiveTvRecording, title: String, isCurrent: () -> Boolean): String
 
     /** The folder set up changed (or went): drop the old connection; the VPN lets the new address through. */
     fun configChanged(config: NetworkFolderConfig?)
@@ -212,16 +216,20 @@ internal object NetworkLibrary {
         scope.launch {
             LiveTvPreferences.networkFolderJson.collect { json ->
                 val c = NetworkFolderConfig.fromJson(json)
-                if (c == config && _state.value.folderLabel == c?.label) return@collect
-                config = c
-                runCatching { NetworkLibraryPlatform.configChanged(c) }
-                if (c == null) {
+                // Do not publish an old share's edited metadata into a newly selected share's list.
+                refreshLock.withLock {
+                    if (c == config && _state.value.folderLabel == c?.label) return@withLock
+                    config = c
+                    // Cached raw metadata belongs to this share, even if another share uses the same ids.
                     synchronized(seenLock) { seen.clear() }
-                    _state.value = State()
-                    runCatching { LiveTvFiles.delete(LiveTvDirs.STATE, CACHE) }
-                } else {
-                    _state.value = State(folderLabel = c.label, recordings = readCache(c.label))
-                    refresh(force = true)
+                    runCatching { NetworkLibraryPlatform.configChanged(c) }
+                    if (c == null) {
+                        _state.value = State()
+                        runCatching { LiveTvFiles.delete(LiveTvDirs.STATE, CACHE) }
+                    } else {
+                        _state.value = State(folderLabel = c.label, recordings = readCache(c.label))
+                        refresh(force = true)
+                    }
                 }
             }
         }
@@ -270,18 +278,49 @@ internal object NetworkLibrary {
     }
 
     /** Deletes a finished recording from the network folder (so from every TV). Null when it worked, else why not. */
-    suspend fun delete(rec: LiveTvRecording): String? {
+    suspend fun delete(rec: LiveTvRecording, folderLabel: String): String? {
         val c = config ?: return "No network folder is set up"
-        if (rec.isRecording) return "It's still recording on a TV. Delete it once it has finished"
+        val listing = state.value
+        if (c.label != folderLabel || listing.folderLabel != folderLabel || !isNetwork(rec)) return "The network folder has changed"
+        val listed = listing.recordings.firstOrNull { it.dir == rec.dir } ?: return "This recording is no longer listed"
+        if (listed.isRecording) return "It's still recording on a TV. Delete it once it has finished"
         return try {
-            NetworkLibraryPlatform.delete(c, idOf(rec))
-            _state.update { s -> s.copy(recordings = s.recordings.filter { it.id != rec.id }) }
+            NetworkLibraryPlatform.delete(c, idOf(listed))
+            _state.update { s -> if (s.folderLabel == folderLabel) s.copy(recordings = s.recordings.filter { it.id != listed.id }) else s }
             refresh(force = true)
             null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
             runCatching { NetworkLibraryPlatform.describe(e, c) }.getOrDefault("The network folder couldn't be reached")
+        }
+    }
+
+    /** Changes the title on the shared folder, so other devices see it on their next refresh. */
+    suspend fun rename(rec: LiveTvRecording, title: String, expectedConfig: String?): String? = refreshLock.withLock {
+        val c = config ?: return@withLock "No network folder is set up"
+        fun current() = config == c && LiveTvPreferences.currentNetworkFolderJson() == expectedConfig
+        if (!current()) return@withLock RecordingRename.FOLDER_CHANGED
+        val latest = _state.value.recordings.firstOrNull { it.id == rec.id }
+        if (latest == null || !RecordingRename.sameRecording(latest, rec)) return@withLock RecordingRename.CHANGED
+        try {
+            val text = NetworkLibraryPlatform.rename(c, rec, title, ::current)
+            if (current()) {
+                val now = LiveTvClock.nowMs()
+                synchronized(seenLock) { seen[rec.id] = Seen(text, now, now) }
+                val renamed = parse(rec.id, text) ?: error("The recording's saved title couldn't be read")
+                _state.update { it.copy(recordings = it.recordings.map { old -> if (old.id == rec.id) renamed else old }) }
+                val found = synchronized(seenLock) { seen.mapValues { it.value.info } }
+                withContext(Dispatchers.Default) {
+                    runCatching { writeCache(c.label, found) }
+                }
+            }
+            null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is IllegalArgumentException || e is IllegalStateException) e.message ?: "The recording's title couldn't be saved"
+            else runCatching { NetworkLibraryPlatform.describe(e, c) }.getOrDefault("The recording's title couldn't be saved")
         }
     }
 
@@ -294,7 +333,7 @@ internal object NetworkLibrary {
         LiveTvPreferences.setNetworkFolderJson(c?.toJson() ?: "")
         // No folder any more: new recordings stay on this phone.
         if (c == null && LiveTvPreferences.currentSettings().recordingStorage == NetworkUploads.STORAGE_ID) {
-            LiveTvPreferences.updateSettings { it.copy(recordingStorage = "") }
+            LiveTvPreferences.setRecordingStorageChoice("")
         }
         start()
         if (c != null) NetworkUploads.kick(force = true)
@@ -306,9 +345,9 @@ internal object NetworkLibrary {
     }
 
     /** [delete] in the background (the sheet asking closes straight away), saying how it went. */
-    fun deleteAndTell(rec: LiveTvRecording) {
+    fun deleteAndTell(rec: LiveTvRecording, folderLabel: String) {
         scope.launch {
-            val problem = delete(rec)
+            val problem = delete(rec, folderLabel)
             com.nuvio.app.core.ui.NuvioToastController.show(problem ?: "Deleted from the network folder")
         }
     }
@@ -402,6 +441,14 @@ internal object NetworkUploads {
     /** Copying (or about to): keeps the app running in the background meanwhile. */
     val busy: Boolean get() = _state.value.copyingId != null
 
+    /** A title edit cannot race a copy that already captured the old title and removes its source. */
+    internal fun editWhenIdle(edit: () -> String?): String? {
+        if (!lock.tryLock()) return RecordingRename.COPYING
+        return try { edit() } finally { lock.unlock() }
+    }
+    /** Local conversion must finish publishing its metadata before SMB reads that file. */
+    internal suspend fun <T> withStorageLock(block: suspend () -> T): T = lock.withLock { block() }
+
     /** Recordings started now go to the network folder (Storage is set to it and one is set up). */
     fun wanted(): Boolean =
         NetworkLibraryPlatform.available &&
@@ -423,7 +470,7 @@ internal object NetworkUploads {
      * opening, Recordings opening, a recording finishing). Not more than every minute unless [force].
      */
     fun kick(force: Boolean = false) {
-        if (!NetworkLibraryPlatform.available) return
+        if (!NetworkLibraryPlatform.available || RecordingMoves.busy) return
         val now = LiveTvClock.nowMs()
         if (!force && now - lastTryAt < 60_000L) return
         lastTryAt = now
@@ -438,7 +485,7 @@ internal object NetworkUploads {
             val config = NetworkFolderConfig.fromJson(LiveTvPreferences.currentNetworkFolderJson()) ?: return
             // (One with nothing in it just stays on the phone.)
             val rec = LiveTvRecorder.recordings.value
-                .filter { isPending(it) && RecordingPlatform.fileSize(LiveTvRecorder.filePath(it)) > 0L }
+                .filter { isPending(it) && !RecordingOptimization.holdsUpload(it) && RecordingPlatform.fileSize(LiveTvRecorder.filePath(it)) > 0L }
                 .minByOrNull { it.startedAtMs } ?: return
             val path = LiveTvRecorder.filePath(rec)
             _state.value = State(copyingId = rec.id, progress = 0f)

@@ -1,5 +1,15 @@
 package com.nuvio.app.features.livetv.ui
 
+import androidx.compose.foundation.layout.widthIn
+import com.nuvio.app.features.livetv.sports.GameState
+import com.nuvio.app.features.livetv.sports.SportsEvent
+import com.nuvio.app.features.livetv.sports.TeamInfo
+import com.nuvio.app.features.livetv.sports.SportsCatalog
+import com.nuvio.app.features.livetv.sports.Sport
+import nuvio.composeapp.generated.resources.livetv_goal_title
+import nuvio.composeapp.generated.resources.livetv_score_title
+import nuvio.composeapp.generated.resources.livetv_goal_table_place
+import nuvio.composeapp.generated.resources.livetv_goal_tap
 import com.nuvio.app.features.livetv.model.BackupOrder
 import com.nuvio.app.features.livetv.model.BackupSection
 import androidx.compose.animation.AnimatedVisibility
@@ -42,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Scoreboard
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,6 +93,7 @@ import com.nuvio.app.features.livetv.parental.ParentalControls
 import com.nuvio.app.features.livetv.sports.SportsAddonSource
 import com.nuvio.app.features.livetv.sports.SportsRepository
 import com.nuvio.app.features.livetv.sports.SportsWatchRules
+import com.nuvio.app.features.livetv.ui.sports.MobileSportsMatchCenter
 import kotlinx.coroutines.delay
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_close
@@ -95,12 +108,17 @@ import nuvio.composeapp.generated.resources.livetv_backups_addon_tag
 import nuvio.composeapp.generated.resources.livetv_backups_quality_other
 import nuvio.composeapp.generated.resources.livetv_backups_same_channel
 import nuvio.composeapp.generated.resources.livetv_ui_this_game
+import nuvio.composeapp.generated.resources.livetv_sports_match_center
+import nuvio.composeapp.generated.resources.livetv_player_go_live
+import nuvio.composeapp.generated.resources.livetv_player_buffer_starting
 
 private const val HOUR_MS = 60L * 60L * 1000L
 private const val SLOT_MS = 30L * 60L * 1000L
 private val MiniHourWidth = 200.dp
 private val MiniRowHeight = 52.dp
 private val MiniChannelWidth = 72.dp
+
+private enum class OverlayPanel { CHANNELS, BACKUPS, MATCH_CENTER }
 
 /**
  * Over a playing Live TV channel: a Channels button (with the player's controls) that opens a
@@ -116,6 +134,9 @@ internal fun LiveTvPlayerOverlay(
     onPanelOpened: () -> Unit,
     onSwitch: (LiveChannel, nowTitle: String?) -> Unit,
     onOpenMultiview: (() -> Unit)? = null,
+    matchCenterEnabled: Boolean = false,
+    bufferStarting: Boolean = false,
+    onGoLive: (() -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     val state by remember { LiveTvRepository.ensureLoaded(); LiveTvViewState.list }.collectAsStateWithLifecycle()
@@ -133,8 +154,9 @@ internal fun LiveTvPlayerOverlay(
     val sections = if (playlistId == null) allSections else allSections.filter { it.group.sourceId == null || it.group.sourceId == playlistId }
 
     var panelOpen by rememberSaveable { mutableStateOf(false) }
-    // The panel shows the Backups list instead of the channels.
-    var backupsView by rememberSaveable { mutableStateOf(false) }
+    var panel by rememberSaveable { mutableStateOf(OverlayPanel.CHANNELS) }
+    var openedMatchId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openedMatchChannel by rememberSaveable { mutableStateOf<String?>(null) }
     var groupId by rememberSaveable { mutableStateOf<String?>(null) }
     var showGuide by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var banner by remember { mutableStateOf<LiveChannel?>(null) }
@@ -173,11 +195,19 @@ internal fun LiveTvPlayerOverlay(
             .filter { it.key !in taken && !lockedAway(it, user, liveSettings, unlocked) }
         PlayerBackups(game?.event?.id, game?.event?.title, gameRows, copies)
     }
+    val matchCenterOpen = panelOpen && panel == OverlayPanel.MATCH_CENTER
+    val matchId = backups.eventId?.takeIf { matchCenterEnabled && sportsSettings.showInSidebar }
+    LaunchedEffect(matchCenterOpen, matchCenterEnabled, currentKey, matchId, sportsSettings.showInSidebar) {
+        if (matchCenterOpen && (!matchCenterEnabled || !sportsSettings.showInSidebar || openedMatchChannel != currentKey ||
+                (matchId != null && matchId != openedMatchId))) {
+            panelOpen = false
+        }
+    }
     // Under headings (by playlist / add-on, or by quality) in the order chosen in Settings ›
-    // Live TV › Watching › Backups & Game Channels; headings only when there are two or more.
+    // Live TV › Watching › Channel Order; headings only when there are two or more.
     val otherQuality = stringResource(Res.string.livetv_backups_quality_other)
     val playlistNames = remember(playlists) { playlists.associate { it.id to it.name } }
-    val backupSections = remember(backups, liveSettings.backupGroupBy, liveSettings.backupSourceOrder, liveSettings.backupQualityOrder, playlistNames, otherQuality) {
+    val backupSections = remember(backups, liveSettings.backupGroupBy, liveSettings.backupSourceOrder, liveSettings.backupQualityOrder, liveSettings.backupGroupOrder, playlistNames, otherQuality) {
         val all = (backups.gameChannels.map { it.first } + backups.copies).distinctBy { it.key }
         val sections = BackupOrder.organize(all, liveSettings, playlistNames) { q -> BackupOrder.qualityHeading(q, otherQuality) }
         if (sections.size < 2) listOf(BackupSection("all", "", false, sections.firstOrNull()?.channels ?: all)) else sections
@@ -193,11 +223,36 @@ internal fun LiveTvPlayerOverlay(
         }
     }
 
+    // Goal pop-up: the game being watched scores (its score went up since we last saw it), with
+    // the team's place in the live table when its league has one. Tap: the game panel.
+    val sportsEvents by SportsRepository.events.collectAsStateWithLifecycle()
+    val watchedGame = remember(backups.eventId, sportsEvents) { backups.eventId?.let { id -> sportsEvents.firstOrNull { it.id == id } } }
+    var goalNote by remember { mutableStateOf<GoalNote?>(null) }
+    var lastScores by remember { mutableStateOf<Pair<String, Map<String, Double>>?>(null) }
+    LaunchedEffect(watchedGame?.id, watchedGame?.away?.score, watchedGame?.home?.score) {
+        val g = watchedGame
+        if (g == null) { goalNote = null; return@LaunchedEffect }
+        val scores = g.sides.mapNotNull { s -> s.score?.toDoubleOrNull()?.let { s.team.id to it } }.toMap()
+        val before = lastScores
+        lastScores = g.id to scores
+        // The first look at a game (just tuned in) is no goal.
+        if (before == null || before.first != g.id || scores.size != 2) return@LaunchedEffect
+        val scorer = g.sides.firstOrNull { (scores[it.team.id] ?: 0.0) > (before.second[it.team.id] ?: Double.MAX_VALUE) } ?: return@LaunchedEffect
+        if (!sportsSettings.goalPopups || sportsSettings.hideScores || g.state != GameState.LIVE || !enabled || panelOpen) return@LaunchedEffect
+        goalNote = GoalNote(g, scorer.team, null)
+        val place = runCatching { SportsRepository.matchCenterStandings(g) }.getOrNull()
+            ?.takeIf { it.projected }?.table?.groups?.asSequence()?.flatMap { it.rows }?.firstOrNull { it.id == scorer.team.id }?.pos
+        if (place != null && goalNote?.event?.id == g.id) goalNote = goalNote?.copy(place = place)
+        delay(8_000)
+        goalNote = null
+    }
+    LaunchedEffect(panelOpen) { if (panelOpen) goalNote = null }
+
     // Swipe up / down in the middle of the video: next / previous channel in the group.
     val swipeSection by rememberUpdatedState(section)
     val swipeKey by rememberUpdatedState(currentKey)
     val swipeSwitch by rememberUpdatedState(onSwitch)
-    DisposableEffect(enabled) {
+    DisposableEffect(enabled, matchCenterOpen) {
         val handler: (Boolean) -> Unit = handler@{ next ->
             val list = swipeSection?.channels ?: return@handler
             if (list.size < 2) return@handler
@@ -210,7 +265,7 @@ internal fun LiveTvPlayerOverlay(
             swipeSwitch(target, nowTitle(target))
             banner = target
         }
-        if (enabled) LiveTvPlayback.channelSwipe = handler
+        if (enabled && !matchCenterOpen) LiveTvPlayback.channelSwipe = handler
         onDispose { if (LiveTvPlayback.channelSwipe === handler) LiveTvPlayback.channelSwipe = null }
     }
     LaunchedEffect(banner) {
@@ -234,48 +289,62 @@ internal fun LiveTvPlayerOverlay(
         }
 
         AnimatedVisibility(
+            visible = goalNote != null && !panelOpen && enabled,
+            enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(NuvioTokens.Space.s16),
+        ) {
+            goalNote?.let { n ->
+                GoalPopup(n) {
+                    goalNote = null
+                    if (matchId != null) {
+                        openedMatchId = matchId
+                        openedMatchChannel = currentKey
+                        panel = OverlayPanel.MATCH_CENTER
+                        panelOpen = true
+                        onPanelOpened()
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
             visible = controlsVisible && !panelOpen && enabled,
             enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(end = NuvioTokens.Space.s16),
         ) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
-            if (!backups.isEmpty) Row(
-                modifier = Modifier.clip(RoundedCornerShape(NuvioTokens.Radius.full))
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(NuvioTokens.Radius.full))
-                    .clickable { backupsView = true; panelOpen = true; onPanelOpened() }
-                    .padding(horizontal = NuvioTokens.Space.s14, vertical = NuvioTokens.Space.s10),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
-            ) {
-                Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = Color.White, modifier = Modifier.size(NuvioTokens.Icon.md))
-                Text(stringResource(Res.string.livetv_ui_backups), style = MaterialTheme.typography.labelLarge, color = Color.White)
-            }
-            if (onOpenMultiview != null) Row(
-                modifier = Modifier.clip(RoundedCornerShape(NuvioTokens.Radius.full))
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(NuvioTokens.Radius.full))
-                    .clickable { onPanelOpened(); onOpenMultiview() }
-                    .padding(horizontal = NuvioTokens.Space.s14, vertical = NuvioTokens.Space.s10),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
-            ) {
-                Icon(Icons.Filled.GridView, contentDescription = null, tint = Color.White, modifier = Modifier.size(NuvioTokens.Icon.md))
-                Text(stringResource(Res.string.livetv_ui_multiview), style = MaterialTheme.typography.labelLarge, color = Color.White)
-            }
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(NuvioTokens.Radius.full))
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(NuvioTokens.Radius.full))
-                    .clickable { backupsView = false; panelOpen = true; onPanelOpened() }
-                    .padding(horizontal = NuvioTokens.Space.s14, vertical = NuvioTokens.Space.s10),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
-            ) {
-                Icon(Icons.Filled.LiveTv, contentDescription = null, tint = Color.White, modifier = Modifier.size(NuvioTokens.Icon.md))
-                Text(stringResource(Res.string.livetv_player_channels), style = MaterialTheme.typography.labelLarge, color = Color.White)
-            }
+                if (bufferStarting) {
+                    Text(stringResource(Res.string.livetv_player_buffer_starting), style = MaterialTheme.typography.labelMedium,
+                        color = Color.White, modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(8.dp))
+                }
+                if (onGoLive != null) OverlayAction(Icons.Filled.LiveTv, stringResource(Res.string.livetv_player_go_live), onGoLive)
+                if (matchId != null) {
+                    OverlayAction(Icons.Filled.Scoreboard, stringResource(Res.string.livetv_sports_match_center)) {
+                        openedMatchId = matchId
+                        openedMatchChannel = currentKey
+                        panel = OverlayPanel.MATCH_CENTER
+                        panelOpen = true
+                        onPanelOpened()
+                    }
+                }
+                if (!backups.isEmpty) {
+                    OverlayAction(Icons.Filled.SwapHoriz, stringResource(Res.string.livetv_ui_backups)) {
+                        panel = OverlayPanel.BACKUPS
+                        panelOpen = true
+                        onPanelOpened()
+                    }
+                }
+                if (onOpenMultiview != null) {
+                    OverlayAction(Icons.Filled.GridView, stringResource(Res.string.livetv_ui_multiview)) {
+                        onPanelOpened()
+                        onOpenMultiview()
+                    }
+                }
+                OverlayAction(Icons.Filled.LiveTv, stringResource(Res.string.livetv_player_channels)) {
+                    panel = OverlayPanel.CHANNELS
+                    panelOpen = true
+                    onPanelOpened()
+                }
             }
         }
 
@@ -314,7 +383,17 @@ internal fun LiveTvPlayerOverlay(
                     .safeDrawingPadding()
                     .padding(top = NuvioTokens.Space.s8),
             ) {
-                if (backupsView) {
+                if (panel == OverlayPanel.MATCH_CENTER) {
+                    openedMatchId?.let { eventId ->
+                        MobileSportsMatchCenter(
+                            eventId = eventId,
+                            settings = sportsSettings,
+                            use24h = liveSettings.use24HourClock,
+                            active = matchCenterOpen && enabled && matchCenterEnabled,
+                            onClose = { panelOpen = false },
+                        )
+                    }
+                } else if (panel == OverlayPanel.BACKUPS) {
                     BackupsPanel(backups, backupSections, currentKey, onClose = { panelOpen = false }) { c ->
                         onSwitch(c, if (c.sourceId == SportsAddonSource.SOURCE_ID) backups.gameTitle else nowTitle(c))
                     }
@@ -366,6 +445,60 @@ internal fun LiveTvPlayerOverlay(
                 }
             }
         }
+    }
+}
+
+/** The goal pop-up's content: which game, who scored, and (when known) their place in the live table. */
+private data class GoalNote(val event: SportsEvent, val team: TeamInfo, val place: Int?)
+
+@Composable
+private fun GoalPopup(n: GoalNote, onClick: () -> Unit) {
+    val tokens = MaterialTheme.nuvio
+    val sport = SportsCatalog.league(n.event.leagueId)?.sport
+    val sides = if (sport != null) n.event.ordered(sport) else n.event.sides
+    val goal = sport == Sport.FOOTBALL || sport == Sport.HOCKEY || sport == Sport.HANDBALL
+    val shape = RoundedCornerShape(NuvioTokens.Radius.lg)
+    Column(
+        modifier = Modifier.widthIn(max = 300.dp).clip(shape)
+            .background(Color.Black.copy(alpha = 0.78f))
+            .border(1.dp, tokens.colors.accent.copy(alpha = 0.7f), shape)
+            .clickable(onClick = onClick)
+            .padding(NuvioTokens.Space.s12),
+        verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s4),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
+            Text(
+                stringResource(if (goal) Res.string.livetv_goal_title else Res.string.livetv_score_title, n.team.name).uppercase(),
+                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black, color = tokens.colors.accent,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
+            n.event.status?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1) }
+        }
+        if (sides.size == 2) {
+            Text(
+                sides.joinToString("  –  ") { s -> "${s.team.abbr.ifBlank { s.team.name }} ${s.score ?: ""}".trim() },
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = Color.White, maxLines = 1,
+            )
+        }
+        n.place?.let { Text(stringResource(Res.string.livetv_goal_table_place, n.team.name, it), style = MaterialTheme.typography.bodySmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Text(stringResource(Res.string.livetv_goal_tap), style = MaterialTheme.typography.labelSmall, color = tokens.colors.textMuted)
+    }
+}
+
+@Composable
+private fun OverlayAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(NuvioTokens.Radius.full)
+    Row(
+        modifier = Modifier.clip(shape)
+            .background(Color.Black.copy(alpha = 0.55f))
+            .border(1.dp, Color.White.copy(alpha = 0.2f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = NuvioTokens.Space.s14, vertical = NuvioTokens.Space.s10),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(NuvioTokens.Icon.md))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
     }
 }
 

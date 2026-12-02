@@ -459,14 +459,120 @@ internal object OnDemandRepository {
         runCatching { OnDemandStore.categories(kind) }.getOrDefault(emptyList())
     }
 
+    /** Capture all policy inputs before a Tidy request; results are rejected after any change. */
+    suspend fun tidyScope(kind: VodKind, playlist: String?): OnDemandTidyScope = withContext(Dispatchers.Default) {
+        val profile = prefs.activeProfile.value
+        val version = _version.value
+        val settings = prefs.currentSettings()
+        val user = prefs.currentUserState()
+        val providers = importing(prefs.currentPlaylists()).filter { playlist == null || it.id == playlist }
+        val categories = categories(kind)
+        val excluded = categories.filter { c ->
+            c.playlistId !in providers.map { it.id } || user.hidesVodCategory(c.uid) ||
+                (ParentalControls.enabled(settings) && "vod:${c.uid}" in user.lockedGroups && "vod:${c.uid}" !in ParentalControls.unlocked.value)
+        }.mapTo(HashSet()) { it.uid }
+        OnDemandTidyScope(profile, version, kind, playlist, providers, excluded, categories, settings, user, ParentalControls.unlocked.value)
+    }
+
+    private fun tidyCurrent(scope: OnDemandTidyScope): Boolean =
+        scope.profile == prefs.activeProfile.value && scope.version == _version.value &&
+            scope.settings == prefs.currentSettings() && scope.user == prefs.currentUserState() && scope.user.vodTidy &&
+            scope.unlocked == ParentalControls.unlocked.value &&
+            scope.providers == importing(prefs.currentPlaylists()).filter { scope.playlist == null || it.id == scope.playlist }
+
+    private fun tidyAllowed(item: VodItem, scope: OnDemandTidyScope): Boolean {
+        if (item.kind != scope.kind || item.playlistId !in scope.providers.map { it.id }) return false
+        val category = scope.categories.firstOrNull { it.playlistId == item.playlistId && it.id == item.categoryId } ?: return false
+        if (category.uid in scope.excluded || OnDemandStore.isAdult(item)) return false
+        val provider = playlist(item.playlistId) ?: return false
+        return provider.enabled && provider.importVod && (!provider.isStalker || item.stalker?.sourceIdentity == StalkerGateway.sourceIdentity(provider))
+    }
+
+    /** Tidy View's Adult folder (same id as the TV's). */
+    const val TIDY_ADULT = "__adult"
+
+    /** Adult titles stay behind the PIN while parental controls lock adult content. */
+    fun tidyAdultLocked(scope: OnDemandTidyScope): Boolean =
+        ParentalControls.enabled(scope.settings) && scope.settings.lockAdultContent && ParentalControls.ADULT_ON_DEMAND !in scope.unlocked
+
+    private fun tidyAdultAllowed(item: VodItem, scope: OnDemandTidyScope): Boolean {
+        if (item.kind != scope.kind || item.playlistId !in scope.providers.map { it.id }) return false
+        val category = scope.categories.firstOrNull { it.playlistId == item.playlistId && it.id == item.categoryId } ?: return false
+        if (category.uid in scope.excluded || !OnDemandStore.isAdult(item)) return false
+        val provider = playlist(item.playlistId) ?: return false
+        return provider.enabled && provider.importVod && (!provider.isStalker || item.stalker?.sourceIdentity == StalkerGateway.sourceIdentity(provider))
+    }
+
+    private var tidyGenreVersion = -1
+    private val tidyGenreAnswers = HashSet<String>()
+    private val tidyGenreMutex = Mutex()
+
+    val tidyCatalog: OnDemandTidyCatalog = object : OnDemandTidyCatalog {
+        override fun isCurrent(scope: OnDemandTidyScope) = tidyCurrent(scope)
+
+        override suspend fun inOrder(scope: OnDemandTidyScope, picks: List<OnDemandTidyPick>, limit: Int): List<OnDemandTidyCard> = withContext(Dispatchers.Default) {
+            if (!tidyCurrent(scope)) return@withContext emptyList()
+            val found = OnDemandStore.tidyInOrder(scope.kind, picks, scope.providers.mapTo(HashSet()) { it.id }, scope.excluded, limit)
+                .filter { tidyAllowed(it.second, scope) }
+            if (!tidyCurrent(scope)) return@withContext emptyList()
+            tidyGenreMutex.withLock {
+                if (tidyGenreVersion != scope.version) { tidyGenreVersion = scope.version; tidyGenreAnswers.clear() }
+                found.forEach { (index, item) ->
+                    val pick = picks[index]
+                    val id = item.tmdbId?.takeIf { it == pick.tmdbId } ?: return@forEach
+                    val key = "${scope.kind.key}:$id:${pick.genres}"
+                    if (pick.genres != 0 && key !in tidyGenreAnswers && tidyCurrent(scope)) {
+                        OnDemandStore.cacheTidyGenres(scope.kind, id, pick.genres)
+                        if (tidyGenreAnswers.size > 600) tidyGenreAnswers.clear()
+                        tidyGenreAnswers += key
+                    }
+                }
+            }
+            found.map { (index, item) -> OnDemandTidyCard(item, picks[index]) }.takeIf { tidyCurrent(scope) }.orEmpty()
+        }
+
+        override suspend fun genres(scope: OnDemandTidyScope): List<String> = withContext(Dispatchers.Default) {
+            if (!tidyCurrent(scope)) return@withContext emptyList()
+            val bits = OnDemandStore.tidyGenreKeys(scope.kind, scope.providers.mapTo(HashSet()) { it.id }, scope.excluded)
+            val providers = scope.providers.mapTo(HashSet()) { it.id }
+            // The Adult folder is always last (locked behind the PIN while adult content is locked).
+            val adult = runCatching { OnDemandStore.tidyHasAdult(scope.kind, providers, scope.excluded) }.getOrDefault(false)
+            (OnDemandTidyGenres.all.filter { it.bit in bits }.map { it.key } + (if (-1 in bits) listOf("__other") else emptyList()) +
+                (if (adult) listOf(TIDY_ADULT) else emptyList()))
+                .takeIf { tidyCurrent(scope) }.orEmpty()
+        }
+
+        override suspend fun genreItems(scope: OnDemandTidyScope, key: String, offset: Int, limit: Int): OnDemandTidySlice = withContext(Dispatchers.Default) {
+            if (!tidyCurrent(scope)) return@withContext OnDemandTidySlice()
+            if (key == TIDY_ADULT) {
+                if (tidyAdultLocked(scope)) return@withContext OnDemandTidySlice()
+                val pageSize = limit.coerceIn(1, 60)
+                val raw = OnDemandStore.tidyAdultItems(scope.kind, scope.providers.mapTo(HashSet()) { it.id }, scope.excluded, offset, pageSize)
+                val admitted = raw.filter { tidyAdultAllowed(it, scope) }.map { OnDemandTidyCard(it) }
+                return@withContext OnDemandTidySlice(admitted, offset + raw.size, raw.size < pageSize).takeIf { tidyCurrent(scope) } ?: OnDemandTidySlice()
+            }
+            val bit = if (key == "__other") -1 else OnDemandTidyGenres.byKey(key)?.bit ?: return@withContext OnDemandTidySlice()
+            val pageSize = limit.coerceIn(1, 60)
+            val raw = OnDemandStore.tidyGenreItems(scope.kind, bit, scope.providers.mapTo(HashSet()) { it.id }, scope.excluded, offset, pageSize)
+            val admitted = raw.filter { tidyAllowed(it, scope) }.map { OnDemandTidyCard(it) }
+            OnDemandTidySlice(admitted, offset + raw.size, raw.size < pageSize).takeIf { tidyCurrent(scope) } ?: OnDemandTidySlice()
+        }
+
+        override suspend fun sample(scope: OnDemandTidyScope, limit: Int): List<VodItem> = withContext(Dispatchers.Default) {
+            if (!tidyCurrent(scope) || scope.kind != VodKind.MOVIE) return@withContext emptyList()
+            OnDemandStore.tidyMovieSample(scope.providers.mapTo(HashSet()) { it.id }, scope.excluded, limit)
+                .filter { tidyAllowed(it, scope) }.takeIf { tidyCurrent(scope) }.orEmpty()
+        }
+    }
+
     /**
      * A page of titles. With "Hide Non-English Titles" on, titles in another language are never
      * in it: those already known are left out by the catalog itself, and titles on the page not
      * checked yet are checked first (a short wait, once per title) and the page read again.
      */
-    suspend fun items(kind: VodKind, category: VodCategory?, hidden: Set<String>, limit: Int, offset: Int, sort: VodSort, merge: Boolean): List<VodItem> =
+    suspend fun items(kind: VodKind, category: VodCategory?, hidden: Set<String>, limit: Int, offset: Int, sort: VodSort, merge: Boolean, seed: Long = 1L): List<VodItem> =
         withContext(Dispatchers.Default) {
-            fun read() = runCatching { OnDemandStore.items(kind, category, hidden, limit, offset, sort, merge) }.getOrDefault(emptyList())
+            fun read() = runCatching { OnDemandStore.items(kind, category, hidden, limit, offset, sort, merge, seed) }.getOrDefault(emptyList())
             var page = read()
             if (hideForeign && page.isNotEmpty()) {
                 repeat(2) {
@@ -536,6 +642,8 @@ internal object OnDemandRepository {
         /** A fresh portal link is requested only when this source is actually selected. */
         val stalkerSourceId: String? = null,
         val stalkerStream: StalkerStreamRef? = null,
+        val downloadItemUid: String? = null,
+        val downloadEpisodeId: String? = null,
     )
 
     /**
@@ -598,7 +706,8 @@ internal object OnDemandRepository {
                     val ext = if (pl.isStalker) item.ext.orEmpty() else item.ext ?: "mp4"
                     out += OnDemandSource(pl.name + if (ext.isNotBlank()) " · ${ext.uppercase()}" else "", url, headers,
                         item.displayTitle, item.year, pl.name, ext, providerTitle = item.name,
-                        stalkerSourceId = pl.id.takeIf { pl.isStalker }, stalkerStream = item.stalker)
+                        stalkerSourceId = pl.id.takeIf { pl.isStalker }, stalkerStream = item.stalker,
+                        downloadItemUid = item.uid.takeIf { !pl.isStalker || playlistPortalDownloadsSupported() })
                 } else if (season != null && episode != null) {
                     val episodes = runCatching { info(item) }
                         .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()?.episodes.orEmpty()
@@ -610,19 +719,16 @@ internal object OnDemandRepository {
                         episodeTag = "S" + season.toString().padStart(2, '0') + "E" + episode.toString().padStart(2, '0'),
                         providerTitle = item.name,
                         stalkerSourceId = pl.id.takeIf { pl.isStalker }, stalkerStream = ep.stalker,
+                        downloadItemUid = item.uid.takeIf { !pl.isStalker || playlistPortalDownloadsSupported() }, downloadEpisodeId = ep.id,
                     )
                 }
             }
             out
         }
 
-    /** Adult titles (by their own name or their category's name), which never go in Continue watching. */
+    /** Current adult classification; exact regular-TMDB evidence prevents false progress suppression. */
     suspend fun isAdult(item: VodItem): Boolean {
-        if (ParentalControls.isAdult(item.name)) return true
-        val cat = withContext(Dispatchers.Default) {
-            runCatching { OnDemandStore.categoryNames(item.playlistId, item.kind)[item.categoryId] }.getOrNull()
-        }
-        return cat != null && ParentalControls.isAdult(cat)
+        return withContext(Dispatchers.Default) { runCatching { OnDemandStore.isAdult(item) }.getOrDefault(true) }
     }
 
     /** Takes adult On Demand titles out of Continue watching (ones saved before they were kept out). */
@@ -668,6 +774,8 @@ internal object OnDemandRepository {
 
     private fun enc(s: String) = s.trim().encodeURLParameter()
 
+    internal fun cachedMovieSizeEstimate(item: VodItem): Long? = infoCache[item.uid]?.estimatedBytes
+
     /** Provider details for a movie or series (series include every episode). Cached. */
     suspend fun info(item: VodItem): VodInfo? = withContext(Dispatchers.Default) {
         infoCache[item.uid]?.let { return@withContext it }
@@ -698,6 +806,7 @@ internal object OnDemandRepository {
                         image = einfo?.optString("movie_image")?.takeIf { it.startsWith("http") },
                         url = "${pl.xtreamBase()}/series/${enc(pl.xtreamUsername)}/${enc(pl.xtreamPassword)}/$id.$ext",
                         durationSecs = einfo?.optInt("duration_secs")?.takeIf { it > 0 },
+                        estimatedBytes = einfo?.estimatedFileSize(),
                     )
                 }
             }
@@ -711,10 +820,15 @@ internal object OnDemandRepository {
             durationText = info.optString("duration").takeIf { it.isNotBlank() },
             tmdbId = (info.optString("tmdb_id").ifBlank { info.optString("tmdb") }).takeIf { it.isNotBlank() && it != "0" },
             episodes = episodes.sortedWith(compareBy({ it.season }, { it.episode })),
+            estimatedBytes = info.estimatedFileSize(),
         )
         infoCache[item.uid] = result
         result
     }
+
+    private fun JsonObject.estimatedFileSize(): Long? = com.nuvio.app.features.downloads.estimatePlaylistDownloadBytes(
+        optString("bitrate").toIntOrNull(), optString("duration_secs").toIntOrNull(),
+    )
 
     private suspend fun stalkerInfo(pl: PlaylistSource, item: VodItem): VodInfo {
         val ref = item.stalker ?: throw StalkerException(StalkerError.INVALID_CONFIG)

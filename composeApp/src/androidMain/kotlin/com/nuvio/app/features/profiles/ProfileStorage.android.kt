@@ -2,6 +2,7 @@ package com.nuvio.app.features.profiles
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.nuvio.app.features.watchstats.WatchStatsStorage
 
 actual object ProfileStorage {
     private const val preferencesName = "nuvio_profile_cache"
@@ -10,6 +11,7 @@ actual object ProfileStorage {
     private var preferences: SharedPreferences? = null
 
     fun initialize(context: Context) {
+        WatchStatsStorage.initialize(context)
         preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         if (loadPayload().isNullOrBlank() || ProfileRepository.state.value.isLoaded) {
             onActiveProfileChanged(ProfileRepository.activeProfileId)
@@ -38,6 +40,7 @@ actual object ProfileStorage {
     }
 
     actual fun onProfileRemoved(id: Int) {
+        com.nuvio.app.features.livetv.data.MobileSetupPreferencesAndroid.onProfileRemoved(id)
         if (preferences != null) com.nuvio.vpn.android.VpnPlaybackProtection.removeUserProfile(id)
     }
 

@@ -1,6 +1,7 @@
 package com.nuvio.app.features.livetv.multiview
 
 import android.app.Application
+import android.content.Intent
 import android.media.AudioManager
 import android.os.Looper
 import android.util.Base64
@@ -8,6 +9,9 @@ import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
 import androidx.media3.common.Player
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.VideoSize
 import androidx.media3.common.audio.AudioFocusRequestCompat
 import androidx.media3.common.util.UnstableApi
@@ -15,13 +19,21 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import com.nuvio.app.features.livetv.model.DrmInfo
 import com.nuvio.app.features.livetv.model.LiveChannel
 import com.nuvio.app.features.livetv.player.LiveTvPlayback
 import com.nuvio.app.features.player.PlayerPlaybackNetworking
 import com.nuvio.vpn.android.VpnHttpClient
+import com.nuvio.vpn.android.VpnPlaybackProtection
 import io.sentry.Breadcrumb
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
 import io.sentry.NoOpTransportFactory
 import io.sentry.Sentry
 import okhttp3.Call
@@ -51,6 +63,41 @@ import kotlin.test.assertTrue
 @Config(sdk = [34], application = Application::class)
 @androidx.annotation.OptIn(UnstableApi::class)
 class MultiviewAndroidPlayerTest {
+    @Test
+    @Config(sdk = [28])
+    @Suppress("DEPRECATION")
+    fun audioSinkStaysPcmOnlyOnAnHdmiRoute() {
+        val context = RuntimeEnvironment.getApplication()
+        // The pre-33 compatibility receiver checks this manifest permission when it registers.
+        Shadows.shadowOf(context).grantPermissions("${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+        val hdmi = Intent(AudioManager.ACTION_HDMI_AUDIO_PLUG)
+            .putExtra(AudioManager.EXTRA_AUDIO_PLUG_STATE, 1)
+            .putExtra(AudioManager.EXTRA_ENCODINGS, intArrayOf(C.ENCODING_PCM_16BIT, C.ENCODING_AC3))
+            .putExtra(AudioManager.EXTRA_MAX_CHANNEL_COUNT, 8)
+        context.sendStickyBroadcast(hdmi)
+        val owner = AndroidMultiviewPlayer(context, mayPlayChannel = { true })
+        try {
+            val player = ReflectionHelpers.callInstanceMethod<ExoPlayer>(owner, "buildPlayer")
+            try {
+                val renderer = (0 until player.rendererCount).map(player::getRenderer)
+                    .filterIsInstance<MediaCodecAudioRenderer>().first()
+                val sink = ReflectionHelpers.getField<AudioSink>(renderer, "audioSink")
+                val ac3 = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AC3)
+                    .setChannelCount(6).setSampleRate(48_000).build()
+                val pcm = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW)
+                    .setPcmEncoding(C.ENCODING_PCM_16BIT).setChannelCount(2).setSampleRate(48_000).build()
+
+                assertEquals(AudioSink.SINK_FORMAT_UNSUPPORTED, sink.getFormatSupport(ac3))
+                assertEquals(AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY, sink.getFormatSupport(pcm))
+            } finally {
+                player.release()
+            }
+        } finally {
+            owner.release()
+            context.removeStickyBroadcast(hdmi)
+        }
+    }
+
     @Test
     fun clearKeyHexPairsBecomeAValidTemporaryKeySet() {
         val bytes = assertNotNull(multiviewClearKeyJson("00112233445566778899aabbccddeeff:ffeeddccbbaa99887766554433221100"))
@@ -176,6 +223,48 @@ class MultiviewAndroidPlayerTest {
     }
 
     @Test
+    fun restartingPreviewWaitsForCancelledPreparationAndRunsAdmissionAgain() {
+        MockWebServer().use { server ->
+            server.start()
+            val context = RuntimeEnvironment.getApplication()
+            val selected = channel(server.url("/live/channel.m3u8").toString())
+            val finishCancellation = CompletableDeferred<Unit>()
+            var preparations = 0
+            val player = AndroidMultiviewPlayer(context, mayPlayChannel = { true }, beforePrepare = {
+                if (++preparations == 1) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        withContext(NonCancellable) { finishCancellation.await() }
+                    }
+                }
+                false
+            })
+            try {
+                player.setLifecycleStarted(true)
+                player.attachSurface(MultiviewVideoView(context))
+                player.play(selected)
+                drainMain()
+                assertEquals(1, preparations)
+
+                player.setPaused(true)
+                player.setPaused(false)
+                drainMain()
+                assertEquals(1, preparations)
+
+                finishCancellation.complete(Unit)
+                drainMain()
+                assertEquals(2, preparations)
+                assertEquals(0, server.requestCount)
+            } finally {
+                finishCancellation.complete(Unit)
+                player.release()
+                drainMain()
+            }
+        }
+    }
+
+    @Test
     fun visiblePlayerSurfacesTheSanitizedProtocolFailure() {
         val context = RuntimeEnvironment.getApplication()
         val player = AndroidMultiviewPlayer(context, mayPlayChannel = { true })
@@ -217,6 +306,62 @@ class MultiviewAndroidPlayerTest {
             } finally {
                 player.release()
             }
+        }
+    }
+
+    @Test
+    fun recoveredVpnRetriesOnlyStoppedCurrentPermittedTilesAndClosesItsSubscription() {
+        val context = RuntimeEnvironment.getApplication()
+        var allowed = true
+        var preparations = 0
+        val player = AndroidMultiviewPlayer(context, mayPlayChannel = { allowed }, beforePrepare = {
+            preparations++
+            false // Count admission without making any provider or VPN request.
+        })
+        val state = ReflectionHelpers.getField<MutableStateFlow<MultiviewTileState>>(player, "mutableState")
+        fun recovered() {
+            ReflectionHelpers.callStaticMethod<Void>(VpnPlaybackProtection::class.java, "connectionRecovered")
+            drainMain()
+        }
+        try {
+            player.setLifecycleStarted(true)
+            player.attachSurface(MultiviewVideoView(context))
+            player.play(channel("https://stream.example.invalid/live.m3u8"))
+            drainMain()
+            assertEquals(1, preparations)
+            state.value = MultiviewTileState(error = "The stream stopped.", failed = true)
+            recovered()
+            assertEquals(2, preparations)
+
+            state.value = MultiviewTileState(isPlaying = true)
+            recovered()
+            assertEquals(2, preparations)
+            state.value = MultiviewTileState() // A stalled pane with no terminal error also retries.
+            recovered()
+            assertEquals(3, preparations)
+
+            state.value = MultiviewTileState(error = "The stream stopped.", failed = true)
+            allowed = false // Includes a profile/parental permission change before Compose updates.
+            recovered()
+            assertEquals(3, preparations)
+            allowed = true
+            player.setPaused(true)
+            recovered()
+            assertEquals(3, preparations)
+
+            player.setLifecycleStarted(false)
+            player.setPaused(false)
+            recovered()
+            assertEquals(3, preparations)
+            // An event already queued before release must not reopen this old session.
+            ReflectionHelpers.callStaticMethod<Void>(VpnPlaybackProtection::class.java, "connectionRecovered")
+            player.release()
+            drainMain()
+            recovered()
+            assertEquals(3, preparations)
+        } finally {
+            player.release()
+            drainMain()
         }
     }
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,6 +69,8 @@ import com.nuvio.app.features.livetv.sports.LeagueKind
 import com.nuvio.app.features.livetv.sports.Sport
 import com.nuvio.app.features.livetv.sports.SportsCatalog
 import com.nuvio.app.features.livetv.sports.SportsEvent
+import com.nuvio.app.features.livetv.sports.SportsGuideTitleExclusions
+import com.nuvio.app.features.livetv.sports.SportsEventListings
 import com.nuvio.app.features.livetv.sports.SportsFollows
 import com.nuvio.app.features.livetv.sports.SportsRepository
 import com.nuvio.app.features.livetv.sports.SportsRows
@@ -84,6 +87,11 @@ import nuvio.composeapp.generated.resources.action_cancel
 import nuvio.composeapp.generated.resources.action_save
 import nuvio.composeapp.generated.resources.livetv_sports_add_name
 import nuvio.composeapp.generated.resources.livetv_sports_add_name_hint
+import nuvio.composeapp.generated.resources.livetv_sports_exclude_title
+import nuvio.composeapp.generated.resources.livetv_sports_exclude_title_hint
+import nuvio.composeapp.generated.resources.livetv_sports_exclude_title_example
+import nuvio.composeapp.generated.resources.livetv_sports_excluded_titles
+import nuvio.composeapp.generated.resources.livetv_sports_remove_excluded_title
 import nuvio.composeapp.generated.resources.livetv_sports_browse
 import nuvio.composeapp.generated.resources.livetv_sports_follow
 import nuvio.composeapp.generated.resources.livetv_sports_following
@@ -102,8 +110,6 @@ import nuvio.composeapp.generated.resources.livetv_sports_channels_from
 import nuvio.composeapp.generated.resources.livetv_sports_clear_fixes
 import nuvio.composeapp.generated.resources.livetv_sports_clear_fixes_description
 import kotlinx.coroutines.flow.collect
-import androidx.compose.foundation.horizontalScroll
-import nuvio.composeapp.generated.resources.livetv_sports_nothing_followed
 import nuvio.composeapp.generated.resources.livetv_sports_pick_teams
 import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableItem
@@ -317,11 +323,14 @@ internal fun TeamPickerSheet(league: League, follows: SportsFollows, onOpenLeagu
 
 // ------------------------------------------------------------------ Following
 
+private enum class NameAction { Follow, Exclude }
+
 /** Everything you follow, in My Sports' order (drag to arrange), with unfollow, plus a name to add. */
 @Composable
-internal fun SportsFollowingTab(follows: SportsFollows, actions: SportsActions, onPickTeams: () -> Unit) {
+internal fun SportsFollowingTab(follows: SportsFollows, settings: SportsSettings, actions: SportsActions, onPickTeams: () -> Unit) {
     val tokens = MaterialTheme.nuvio
     val repo = SportsRepository
+    val scheduledLeagues by repo.scheduledGuideLeagues.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
     val keys = remember(follows) { SportsRows.rowKeys(follows) }
     val listState = rememberLazyListState()
@@ -333,7 +342,7 @@ internal fun SportsFollowingTab(follows: SportsFollows, actions: SportsActions, 
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }
-    var addingName by remember { mutableStateOf(false) }
+    var nameAction by rememberSaveable { mutableStateOf<NameAction?>(null) }
     var pickingLeague by remember { mutableStateOf<League?>(null) }
     LazyColumn(
         state = listState,
@@ -342,18 +351,14 @@ internal fun SportsFollowingTab(follows: SportsFollows, actions: SportsActions, 
         verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
     ) {
         item(key = "add") {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
-                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = NuvioTokens.Space.s4),
-            ) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8), modifier = Modifier.padding(vertical = NuvioTokens.Space.s4)) {
                 Chip(label = stringResource(Res.string.livetv_sports_pick_teams), selected = false, onClick = onPickTeams)
-                Chip(label = stringResource(Res.string.livetv_sports_add_name), selected = false, onClick = { addingName = true })
+                Chip(label = stringResource(Res.string.livetv_sports_add_name), selected = false, onClick = { nameAction = NameAction.Follow })
+                Chip(label = stringResource(Res.string.livetv_sports_exclude_title), selected = false, onClick = { nameAction = NameAction.Exclude })
             }
         }
-        if (keys.isEmpty()) {
-            item(key = "empty") {
-                Text(stringResource(Res.string.livetv_sports_nothing_followed), style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textMuted)
-            }
+        if (keys.isEmpty() && follows.excludedGuideTitles.isEmpty()) {
+            item(key = "empty") { Text("Follow teams, leagues and names from Search; their games then show under My Sports.", style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textMuted) }
         }
         items(keys, key = { it }) { key ->
             ReorderableItem(reorderState, key = key) {
@@ -361,49 +366,88 @@ internal fun SportsFollowingTab(follows: SportsFollows, actions: SportsActions, 
                 val league = key.takeIf { it.startsWith("l:") }?.let { SportsCatalog.league(it.removePrefix("l:")) }
                 val word = key.takeIf { it.startsWith("w:") }?.removePrefix("w:")
                 val teamInfo = team?.let { TeamInfo(it.leagueId, it.teamId, it.name, it.name, it.abbr, null, it.color, null, it.logo) }
-                FollowRow(
-                    band = teamInfo,
-                    title = team?.name ?: league?.name ?: word?.let { "“$it”" } ?: key,
-                    subtitle = when {
-                        team != null -> SportsCatalog.league(team.leagueId)?.name ?: team.leagueId
-                        league != null -> league.sport.label
-                        else -> stringResource(Res.string.livetv_sports_names)
-                    },
-                    leading = {
-                        when {
-                            team != null -> TeamLogo(TeamInfo(team.leagueId, team.teamId, team.name, team.name, team.abbr, null, team.color, null, team.logo), 28.dp)
-                            league != null -> LeagueMark(league, 28.dp)
-                            else -> Icon(Icons.Filled.Check, contentDescription = null, tint = tokens.colors.accent, modifier = Modifier.size(28.dp))
-                        }
-                    },
-                    followed = true,
-                    onToggle = {
-                        when {
-                            team != null -> repo.toggleTeam(TeamInfo(team.leagueId, team.teamId, team.name, team.name, team.abbr, null, team.color, null, team.logo))
-                            league != null -> { if (league.id in follows.pins) repo.togglePin(league.id); if (league.id in follows.leagues) repo.toggleLeague(league.id) }
-                            word != null -> repo.removeWord(word)
-                        }
-                    },
-                    onClick = { if (league != null) actions.onOpenLeague(league) else if (team != null) pickingLeague = SportsCatalog.league(team.leagueId) },
-                    trailing = {
-                        Icon(
-                            Icons.Filled.DragHandle, contentDescription = null, tint = tokens.colors.textMuted,
-                            modifier = Modifier.draggableHandle(
-                                onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
-                            ),
+                Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
+                    FollowRow(
+                        band = teamInfo,
+                        title = team?.name ?: league?.name ?: word?.let { "“$it”" } ?: key,
+                        subtitle = when {
+                            team != null -> SportsCatalog.league(team.leagueId)?.name ?: team.leagueId
+                            league != null -> league.sport.label
+                            else -> stringResource(Res.string.livetv_sports_names)
+                        },
+                        leading = {
+                            when {
+                                team != null -> TeamLogo(TeamInfo(team.leagueId, team.teamId, team.name, team.name, team.abbr, null, team.color, null, team.logo), 28.dp)
+                                league != null -> LeagueMark(league, 28.dp)
+                                else -> Icon(Icons.Filled.Check, contentDescription = null, tint = tokens.colors.accent, modifier = Modifier.size(28.dp))
+                            }
+                        },
+                        followed = true,
+                        onToggle = {
+                            when {
+                                team != null -> repo.toggleTeam(TeamInfo(team.leagueId, team.teamId, team.name, team.name, team.abbr, null, team.color, null, team.logo))
+                                league != null -> { if (league.id in follows.pins) repo.togglePin(league.id); if (league.id in follows.leagues) repo.toggleLeague(league.id) }
+                                word != null -> repo.removeWord(word)
+                            }
+                        },
+                        onClick = { if (league != null) actions.onOpenLeague(league) else if (team != null) pickingLeague = SportsCatalog.league(team.leagueId) },
+                        trailing = {
+                            Icon(
+                                Icons.Filled.DragHandle, contentDescription = null, tint = tokens.colors.textMuted,
+                                modifier = Modifier.draggableHandle(
+                                    onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                                ),
+                            )
+                        },
+                    )
+                    if (league != null && ((league.guideOnly && (SportsEventListings.hasSourceChoice(league) ||
+                            league.id in scheduledLeagues)) || league.id in follows.listingSources)) {
+                        SportsListingSourceChoices(
+                            selected = follows.listingSource(league.id),
+                            onSelect = { source -> repo.updateFollows { it.withListingSource(league.id, source) } },
+                            modifier = Modifier.padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s8),
                         )
-                    },
-                )
+                    }
+                }
+            }
+        }
+        if (follows.excludedGuideTitles.isNotEmpty()) {
+            item(key = "excluded-titles") {
+                Text(stringResource(Res.string.livetv_sports_excluded_titles), style = MaterialTheme.typography.titleSmall, color = tokens.colors.textMuted)
+            }
+            items(follows.excludedGuideTitles, key = { "excluded:$it" }) { title ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textPrimary)
+                    IconButton(onClick = { repo.removeExcludedGuideTitle(title) }) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(Res.string.livetv_sports_remove_excluded_title, title),
+                            tint = tokens.colors.textPrimary,
+                        )
+                    }
+                }
             }
         }
     }
-    if (addingName) {
-        var name by remember { mutableStateOf("") }
-        if (LocalScreenActive.current) DialogSurface(onDismissRequest = { addingName = false }, title = stringResource(Res.string.livetv_sports_add_name), message = stringResource(Res.string.livetv_sports_add_name_hint)) {
-            NuvioInputField(value = name, onValueChange = { name = it }, placeholder = "Luke Littler")
+    nameAction?.let { action ->
+        val exclude = action == NameAction.Exclude
+        var name by rememberSaveable(action) { mutableStateOf("") }
+        val valid = if (exclude) {
+            val key = SportsGuideTitleExclusions.key(name)
+            key.isNotEmpty() && follows.excludedGuideTitles.none { SportsGuideTitleExclusions.key(it) == key }
+        } else name.trim().length >= 3
+        if (LocalScreenActive.current) DialogSurface(
+            onDismissRequest = { nameAction = null },
+            title = stringResource(if (exclude) Res.string.livetv_sports_exclude_title else Res.string.livetv_sports_add_name),
+            message = stringResource(if (exclude) Res.string.livetv_sports_exclude_title_hint else Res.string.livetv_sports_add_name_hint),
+        ) {
+            NuvioInputField(value = name, onValueChange = { name = it }, placeholder = if (exclude) stringResource(Res.string.livetv_sports_exclude_title_example) else "Luke Littler")
             DialogButtons {
-                DialogButton(text = stringResource(Res.string.action_cancel), onClick = { addingName = false })
-                DialogButton(text = stringResource(Res.string.action_save), style = DialogButtonStyle.Primary, enabled = name.trim().length >= 3, onClick = { repo.addWord(name); addingName = false })
+                DialogButton(text = stringResource(Res.string.action_cancel), onClick = { nameAction = null })
+                DialogButton(text = stringResource(Res.string.action_save), style = DialogButtonStyle.Primary, enabled = valid, onClick = {
+                    if (exclude) repo.addExcludedGuideTitle(name) else repo.addWord(name)
+                    nameAction = null
+                })
             }
         }
     }
@@ -433,6 +477,8 @@ internal fun SportsSettingsSheet(settings: SportsSettings, onDismiss: () -> Unit
             SettingsNavigationRow(title = stringResource(Res.string.livetv_sports_region), description = SportsCatalog.regionName(SportsCatalog.regionOf(settings)), isTablet = false, onClick = { pickRegion = true })
             SettingsGroupDivider(isTablet = false)
             SettingsNavigationRow(title = stringResource(Res.string.livetv_sports_channels_from), description = ChannelRegions.name(settings.channelRegion), isTablet = false, onClick = { pickChannels = true })
+            SettingsGroupDivider(isTablet = false)
+            SportsPreferredGroupsRow(settings = settings, isTablet = false)
             SettingsGroupDivider(isTablet = false)
             GameAlertsRow(isTablet = false, onClick = { showAlerts = true })
             SettingsGroupDivider(isTablet = false)

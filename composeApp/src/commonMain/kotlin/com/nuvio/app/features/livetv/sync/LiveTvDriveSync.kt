@@ -2,13 +2,18 @@ package com.nuvio.app.features.livetv.sync
 
 import com.nuvio.app.features.livetv.data.LiveTvBackup
 import com.nuvio.app.features.livetv.data.LiveTvBackupApply
+import com.nuvio.app.features.livetv.data.DeviceLocalSettingsBackup
 import com.nuvio.app.features.livetv.data.LiveTvDirs
 import com.nuvio.app.features.livetv.data.LiveTvFiles
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.features.livetv.data.LiveTvRepository
+import com.nuvio.app.features.livetv.data.MobileSetupSettings
 import com.nuvio.app.features.livetv.data.UsenetBackupCompatibility
 import com.nuvio.app.features.livetv.data.asString
 import com.nuvio.app.features.livetv.data.exportForSync
+import com.nuvio.app.features.livetv.data.exportForBackup
+import com.nuvio.app.features.livetv.data.withDeviceSettingsBackup
+import com.nuvio.app.features.livetv.data.importBackupFile
 import com.nuvio.app.features.livetv.data.liveTvJson
 import com.nuvio.app.features.livetv.data.optJSONArray
 import com.nuvio.app.features.livetv.data.optJSONObject
@@ -238,8 +243,8 @@ internal object LiveTvDriveSync {
         _state.value = _state.value.copy(autoSync = enabled)
     }
 
-    fun backUpNow() { scope.launch { runCatching { push(force = true) } } }
-    fun restoreNow() { scope.launch { runCatching { pull(force = true) } } }
+    fun backUpNow() { scope.launch { runCatching { push(force = true, explicitBackup = true) } } }
+    fun restoreNow() { scope.launch { runCatching { pull(force = true, explicitBackup = true) } } }
 
     /**
      * After a backup file was imported: when this device syncs automatically, send the new setup
@@ -253,18 +258,20 @@ internal object LiveTvDriveSync {
     // ------------------------------------------------------------------ backup / restore
 
     /** [replaceRemote]: the Drive copy is overwritten as is, without merging in what it has. */
-    private suspend fun push(force: Boolean, replaceRemote: Boolean = false) = mutex.withLock {
+    private suspend fun push(force: Boolean, replaceRemote: Boolean = false, explicitBackup: Boolean = false) = mutex.withLock {
         val token = token() ?: return@withLock
         emptyRefused = false
         _state.value = _state.value.copy(busy = true, message = if (force) "Backing up…" else null)
         val result = runCatching {
             var data = prefs.exportForSync()
+            var savedDeviceSettings = readBase()
             val removedHere = prefs.removedSourceIds()
             val hash0 = store.sha256(data.toString())
             if (!force && hash0 == store.getString(KEY_LAST_HASH)) return@runCatching false
             // Another device saved since we last synced: combine its changes with ours first.
             if (!replaceRemote) remoteCopy(token)?.let { remote ->
                 val remoteData = remote.optJSONObject("data")
+                savedDeviceSettings = remoteData
                 val base = readBase()
                 if (remoteData != null && remoteData.toString() != base?.toString()) {
                     val merged = merge(base, local = data, remote = remoteData, localWinsWithoutBase = true, removedHere = removedHere)
@@ -272,12 +279,14 @@ internal object LiveTvDriveSync {
                     data = merged
                 }
             }
+            data = if (explicitBackup) prefs.withDeviceSettingsBackup(data)
+                else DeviceLocalSettingsBackup.keepSaved(data, savedDeviceSettings)
             // No playlists and no guides here: never write that over the backup.
-            if (!prefs.syncHasSources(data)) {
+            if (!prefs.syncHasSources(data) && !explicitBackup) {
                 if (force) emptyRefused = true
                 return@runCatching false
             }
-            val hash = store.sha256(data.toString())
+            val hash = store.sha256(DeviceLocalSettingsBackup.forSync(data).toString())
             val now = LiveTvClock.nowMs()
             val body = LiveTvBackup.envelope(data, now, deviceId, LiveTvFiles.deviceName).toString()
             val fileId = fileId(token)
@@ -330,7 +339,7 @@ internal object LiveTvDriveSync {
      * Applies the Drive copy if it's newer than what this device has (or always, when [force]).
      * Returns true if a copy was found and applied.
      */
-    private suspend fun pull(force: Boolean, onlyIfExists: Boolean = false): Boolean = mutex.withLock {
+    private suspend fun pull(force: Boolean, onlyIfExists: Boolean = false, explicitBackup: Boolean = false): Boolean = mutex.withLock {
         val token = token() ?: return@withLock false
         _state.value = _state.value.copy(busy = true, message = if (force && !onlyIfExists) "Restoring…" else null)
         val result = runCatching {
@@ -341,13 +350,13 @@ internal object LiveTvDriveSync {
             val base = readBase()
             if (!force && (fromThisDevice || remoteData.toString() == base?.toString())) return@runCatching false
             // A saved copy with no playlists or guides: never let it empty this device.
-            if (!prefs.syncHasSources(remoteData)) return@runCatching null
+            if (!prefs.syncHasSources(remoteData) && !explicitBackup) return@runCatching null
             val data = if (force) remoteData
             else merge(base, local = prefs.exportForSync(), remote = remoteData, localWinsWithoutBase = false, removedHere = prefs.removedSourceIds())
-            applyLocally(data)
+            applyLocally(data, explicitBackup)
             store.putLong(KEY_APPLIED_AT, savedAt)
             store.putLong(KEY_LAST_SYNC, LiveTvClock.nowMs())
-            store.putString(KEY_LAST_HASH, store.sha256(remoteData.toString()))
+            store.putString(KEY_LAST_HASH, store.sha256(DeviceLocalSettingsBackup.forSync(remoteData).toString()))
             writeBase(remoteData)
             // Our own changes were kept on top: send the combined setup back up.
             if (data.toString() != remoteData.toString()) scope.launch { delay(2_000); runCatching { push(force = false) } }
@@ -370,13 +379,17 @@ internal object LiveTvDriveSync {
 
     // ------------------------------------------------------------------ merging
 
-    internal suspend fun applyLocally(data: JsonObject) {
+    internal suspend fun applyLocally(data: JsonObject, explicitBackup: Boolean = false) {
         applying = true
         appliedAtMs = LiveTvClock.nowMs()
         try {
             // The same import and reload as Import backup file (see LiveTvBackupApply).
             val playlistsBefore = prefs.currentPlaylists()
-            val applied = LiveTvBackupApply.apply(data, prefs, repository::reloadAfterSync)
+            val applied = if (explicitBackup) {
+                val before = prefs.exportForBackup()
+                val restored = importBackupFile(LiveTvBackup.envelope(data, 0L, "", "").toString(), prefs, repository::reloadAfterSync).getOrThrow()
+                LiveTvBackupApply.Applied(LiveTvBackup.changedKeys(before, prefs.exportForBackup()), restored.changedPlaylists)
+            } else LiveTvBackupApply.apply(data, prefs, repository::reloadAfterSync)
             com.nuvio.app.features.livetv.model.PlaylistServerChanges.lines(playlistsBefore, prefs.currentPlaylists())
                 .forEach { com.nuvio.app.features.livetv.model.LiveTvLoadReport.add(it) }
             com.nuvio.app.features.livetv.model.LiveTvLoadReport.add(if (applied.changedAnything) "Sync: applied a saved setup to this phone" else "Sync: the saved setup is the same as this phone's; nothing to reload")
@@ -404,13 +417,27 @@ internal object LiveTvDriveSync {
         remote: JsonObject,
         localWinsWithoutBase: Boolean,
         removedHere: Set<String>,
+    ): JsonObject = DeviceLocalSettingsBackup.forSync(mergePortable(
+        base?.let(DeviceLocalSettingsBackup::forSync), DeviceLocalSettingsBackup.forSync(local),
+        DeviceLocalSettingsBackup.forSync(remote), localWinsWithoutBase, removedHere,
+    ))
+
+    private fun mergePortable(
+        base: JsonObject?,
+        local: JsonObject,
+        remote: JsonObject,
+        localWinsWithoutBase: Boolean,
+        removedHere: Set<String>,
     ): JsonObject {
         if (base == null) {
             val (first, second) = if (localWinsWithoutBase) local to remote else remote to local
             val out = first.toMutableMap()
             // A device that lacks TV source settings (it can't open its copy, or never had them)
             // must not erase the copy the other side holds on the first combine.
-            second.forEach { (key, value) -> if (UsenetBackupCompatibility.isKey(key) && key !in out) out[key] = value }
+            second.forEach { (key, value) ->
+                if ((UsenetBackupCompatibility.isKey(key) || MobileSetupSettings.isPortableKey(key)) && key !in out)
+                    out[key] = value
+            }
             for (k in SOURCE_LISTS) {
                 val a = first.optJSONObject(k)
                 val b = second.optJSONObject(k)
@@ -423,7 +450,7 @@ internal object LiveTvDriveSync {
         val out = remote.toMutableMap()
         val keys = (local.keys + base.keys).toSet()
         keys.forEach { k ->
-            if (UsenetBackupCompatibility.isKey(k)) {
+            if (UsenetBackupCompatibility.isKey(k) || MobileSetupSettings.isPortableKey(k)) {
                 // As on the TV: absence alone is never a deletion (the phone only carries these, and
                 // may have lost the key to its copy). An explicit empty configuration still resets them.
                 if (!local.containsKey(k)) return@forEach

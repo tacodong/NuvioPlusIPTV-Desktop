@@ -1,7 +1,7 @@
 package com.nuvio.app.features.player
 
 internal val PlayerScreenRuntime.subtitleStyle: SubtitleStyleState
-    get() = playerSettingsUiState.subtitleStyle
+    get() = playerSettingsUiState.subtitleStyle.withLiveAppearance(liveSubtitleAppearance)
 
 private val PlayerScreenRuntime.subtitlePreferenceItemId: String
     get() = "${playbackSession.videoId}|${activeSeasonNumber ?: -1}|${activeEpisodeNumber ?: -1}"

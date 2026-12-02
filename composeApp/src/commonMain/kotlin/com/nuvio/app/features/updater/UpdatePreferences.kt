@@ -1,5 +1,8 @@
 package com.nuvio.app.features.updater
 
+import com.nuvio.app.features.livetv.data.LiveTvPreferences
+import com.nuvio.app.features.livetv.data.MobileSetupSettings
+import com.nuvio.app.features.livetv.data.PrefValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -26,6 +29,18 @@ internal class UpdatePreferences(versionName: String = AppUpdaterPlatform.curren
         AppUpdaterPlatform.setUpdateChannel(selectedChannel.storedValue)
         AppUpdaterPlatform.setIgnoredTag(null)
         _channel.value = selectedChannel
+        // Startup also stores a channel. Only a deliberate selection should initialize an
+        // account whose setup otherwise contains nothing but first-run defaults.
+        LiveTvPreferences.edit { it[MobileSetupSettings.CHOSE_UPDATE_CHANNEL] = PrefValue.Bool(true) }
+    }
+
+    fun reloadAfterRestore() {
+        val restored = if (singleChannel) UpdateChannel.ALL_RELEASES
+            else UpdateChannel.fromStoredValue(AppUpdaterPlatform.getUpdateChannel()) ?: return
+        if (_channel.value != restored) {
+            AppUpdaterPlatform.setIgnoredTag(null)
+            _channel.value = restored
+        }
     }
 
     companion object {

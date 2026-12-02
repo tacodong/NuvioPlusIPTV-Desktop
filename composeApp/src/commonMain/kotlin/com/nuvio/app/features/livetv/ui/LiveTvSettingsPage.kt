@@ -1,6 +1,19 @@
 package com.nuvio.app.features.livetv.ui
 
+import com.nuvio.app.features.livetv.model.LiveSubtitleAppearance
+import com.nuvio.app.features.player.liveSubtitleValueLabel
+import nuvio.composeapp.generated.resources.livetv_captions_by_default
+import nuvio.composeapp.generated.resources.livetv_captions_by_default_description
+import nuvio.composeapp.generated.resources.livetv_subtitle_position
+import nuvio.composeapp.generated.resources.livetv_subtitle_position_description
+import nuvio.composeapp.generated.resources.livetv_subtitle_size
+import nuvio.composeapp.generated.resources.livetv_subtitle_size_description
+
 import androidx.compose.foundation.rememberScrollState
+import com.nuvio.app.features.livetv.record.RecordingOptimizationPlatform
+import nuvio.composeapp.generated.resources.livetv_rec_optimization
+import nuvio.composeapp.generated.resources.livetv_rec_optimization_description
+import nuvio.composeapp.generated.resources.livetv_rec_optimization_off
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -55,6 +68,8 @@ import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioSectionLabel
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.isIos
+import com.nuvio.app.features.livetv.data.LiveTvKeys
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.features.livetv.data.LiveTvRepository
 import com.nuvio.app.features.livetv.data.LiveTvDns
@@ -83,10 +98,13 @@ import com.nuvio.app.features.livetv.record.RecordingPlatform
 import com.nuvio.app.features.livetv.record.RecordingRules
 import com.nuvio.app.features.livetv.sports.SportsRepository
 import com.nuvio.app.features.livetv.sports.SportsScoreDelay
+import com.nuvio.app.features.livetv.sports.probe.sportsProbeSupported
+import com.nuvio.app.features.livetv.ui.sports.SportsPreferredGroupsRow
 import com.nuvio.app.features.livetv.ui.sports.GameAlertsRow
 import com.nuvio.app.features.livetv.ui.sports.GameAlertsSheet
 import com.nuvio.app.features.livetv.parental.ParentalControls
 import com.nuvio.app.features.livetv.ondemand.VodCategory
+import com.nuvio.app.features.livetv.ondemand.OnDemandGroups
 import com.nuvio.app.features.livetv.ondemand.VodKind
 import com.nuvio.app.features.livetv.model.ChannelGroup
 import androidx.compose.runtime.produceState
@@ -108,6 +126,14 @@ import com.nuvio.app.features.settings.SettingsSection
 import com.nuvio.app.features.settings.SettingsSwitchRow
 import com.nuvio.app.features.livetv.calendar.CalendarRepository
 import nuvio.composeapp.generated.resources.livetv_stalker_playback_limits
+import nuvio.composeapp.generated.resources.livetv_addon_add
+import nuvio.composeapp.generated.resources.livetv_addon_add_description
+import nuvio.composeapp.generated.resources.livetv_addon_guide_matching_off
+import nuvio.composeapp.generated.resources.livetv_addon_guide_matching_on
+import nuvio.composeapp.generated.resources.livetv_addon_pick_added
+import nuvio.composeapp.generated.resources.livetv_addon_pick_empty
+import nuvio.composeapp.generated.resources.livetv_addon_pick_hint
+import nuvio.composeapp.generated.resources.livetv_addon_pick_title
 import nuvio.composeapp.generated.resources.livetv_add_stalker
 import nuvio.composeapp.generated.resources.livetv_add_stalker_description
 import nuvio.composeapp.generated.resources.livetv_stalker_portal
@@ -123,7 +149,32 @@ import nuvio.composeapp.generated.resources.livetv_stalker_timezone
 import nuvio.composeapp.generated.resources.livetv_stalker_language
 import nuvio.composeapp.generated.resources.livetv_stalker_optional_login
 import nuvio.composeapp.generated.resources.livetv_stalker_device_binding
+import nuvio.composeapp.generated.resources.livetv_rec_delete_after
+import nuvio.composeapp.generated.resources.livetv_rec_delete_after_description
+import nuvio.composeapp.generated.resources.livetv_rec_delete_never
+import nuvio.composeapp.generated.resources.livetv_rec_delete_days
+import com.nuvio.app.features.livetv.record.RecordingCommercialPlatform
+import nuvio.composeapp.generated.resources.livetv_recording_commercial_show_title
+import nuvio.composeapp.generated.resources.livetv_recording_commercial_show_description
+import nuvio.composeapp.generated.resources.livetv_recording_commercial_auto_title
+import nuvio.composeapp.generated.resources.livetv_recording_commercial_auto_description
+import nuvio.composeapp.generated.resources.livetv_recording_commercial_detect_title
+import nuvio.composeapp.generated.resources.livetv_recording_commercial_detect_description
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.livetv_pause_rewind
+import nuvio.composeapp.generated.resources.livetv_pause_rewind_description
+import nuvio.composeapp.generated.resources.livetv_rewind_anytime
+import nuvio.composeapp.generated.resources.livetv_rewind_anytime_description
+import nuvio.composeapp.generated.resources.livetv_rewind_minutes
+import nuvio.composeapp.generated.resources.livetv_rewind_minutes_description
+import nuvio.composeapp.generated.resources.livetv_catchup_cache_local
+import nuvio.composeapp.generated.resources.livetv_catchup_cache_local_description
+import nuvio.composeapp.generated.resources.livetv_reconnect_automatically
+import nuvio.composeapp.generated.resources.livetv_reconnect_automatically_description
+import nuvio.composeapp.generated.resources.livetv_logos_prefer_epg
+import nuvio.composeapp.generated.resources.livetv_logos_prefer_playlist
+import nuvio.composeapp.generated.resources.livetv_calendar_country_description
+import nuvio.composeapp.generated.resources.livetv_calendar_country
 import nuvio.composeapp.generated.resources.livetv_section_help
 import nuvio.composeapp.generated.resources.livetv_report_title
 import nuvio.composeapp.generated.resources.livetv_report_description
@@ -148,6 +199,8 @@ import nuvio.composeapp.generated.resources.livetv_catchup_prefer_hls_descriptio
 import nuvio.composeapp.generated.resources.livetv_catchup_shift
 import nuvio.composeapp.generated.resources.livetv_catchup_shift_description
 import nuvio.composeapp.generated.resources.livetv_catchup_shift_none
+import nuvio.composeapp.generated.resources.livetv_catchup_format
+import nuvio.composeapp.generated.resources.livetv_catchup_format_always
 import nuvio.composeapp.generated.resources.livetv_catchup_zone
 import nuvio.composeapp.generated.resources.livetv_catchup_zone_automatic
 import nuvio.composeapp.generated.resources.livetv_catchup_zone_description
@@ -175,6 +228,8 @@ import nuvio.composeapp.generated.resources.livetv_guide_shift_description
 import nuvio.composeapp.generated.resources.livetv_time_shifts_note
 import nuvio.composeapp.generated.resources.livetv_clean_group_names
 import nuvio.composeapp.generated.resources.livetv_clean_group_names_description
+import nuvio.composeapp.generated.resources.livetv_clean_vod_group_names
+import nuvio.composeapp.generated.resources.livetv_clean_vod_group_names_description
 import nuvio.composeapp.generated.resources.livetv_hide_stray_entries
 import nuvio.composeapp.generated.resources.livetv_hide_stray_entries_description
 import nuvio.composeapp.generated.resources.livetv_section_catchup
@@ -321,6 +376,18 @@ import nuvio.composeapp.generated.resources.livetv_vod_tab_position_description
 import nuvio.composeapp.generated.resources.livetv_vod_import
 import nuvio.composeapp.generated.resources.livetv_vod_import_description
 import nuvio.composeapp.generated.resources.livetv_vod_merge_duplicates
+import nuvio.composeapp.generated.resources.livetv_goal_popups
+import nuvio.composeapp.generated.resources.livetv_epg_file_ready
+import nuvio.composeapp.generated.resources.livetv_epg_file_failed
+import nuvio.composeapp.generated.resources.livetv_epg_choose_file
+import nuvio.composeapp.generated.resources.livetv_epg_choose_newer_file
+import nuvio.composeapp.generated.resources.livetv_audio_sync_settings
+import nuvio.composeapp.generated.resources.livetv_audio_sync_settings_hint
+import nuvio.composeapp.generated.resources.livetv_audio_sync_none
+import nuvio.composeapp.generated.resources.livetv_audio_sync_reset_all
+import nuvio.composeapp.generated.resources.livetv_group_duplicate_channels
+import nuvio.composeapp.generated.resources.livetv_group_duplicate_channels_description
+import nuvio.composeapp.generated.resources.livetv_goal_popups_description
 import nuvio.composeapp.generated.resources.livetv_vod_hide_non_english
 import nuvio.composeapp.generated.resources.livetv_vod_hide_non_english_description
 import nuvio.composeapp.generated.resources.livetv_vod_merge_duplicates_description
@@ -378,6 +445,16 @@ import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.action_save
 import nuvio.composeapp.generated.resources.livetv_sports_show
 import nuvio.composeapp.generated.resources.livetv_sports_show_description
+import nuvio.composeapp.generated.resources.livetv_sports_best_channel_first
+import nuvio.composeapp.generated.resources.livetv_sports_best_channel_first_description
+import nuvio.composeapp.generated.resources.sports_channel_checks
+import nuvio.composeapp.generated.resources.sports_channel_checks_description
+import nuvio.composeapp.generated.resources.sports_channel_checks_idle
+import nuvio.composeapp.generated.resources.sports_channel_checks_idle_description
+import nuvio.composeapp.generated.resources.sports_channel_checks_off
+import nuvio.composeapp.generated.resources.sports_channel_checks_off_description
+import nuvio.composeapp.generated.resources.sports_channel_checks_preview
+import nuvio.composeapp.generated.resources.sports_channel_checks_preview_description
 import nuvio.composeapp.generated.resources.livetv_sports_hide_scores
 import nuvio.composeapp.generated.resources.livetv_sports_score_delay
 import nuvio.composeapp.generated.resources.livetv_sports_score_delay_description
@@ -397,6 +474,8 @@ import nuvio.composeapp.generated.resources.livetv_stream_format
 import nuvio.composeapp.generated.resources.livetv_stream_format_description
 import nuvio.composeapp.generated.resources.livetv_switch_backup
 import nuvio.composeapp.generated.resources.livetv_switch_backup_description
+import nuvio.composeapp.generated.resources.livetv_adaptive_buffer
+import nuvio.composeapp.generated.resources.livetv_adaptive_buffer_description
 import nuvio.composeapp.generated.resources.livetv_update_all
 import nuvio.composeapp.generated.resources.livetv_update_all_description
 import nuvio.composeapp.generated.resources.livetv_update_now
@@ -496,6 +575,13 @@ private val PADDING_MINUTES = listOf(0, 1, 2, 3, 5, 10, 15, 30)
 private val KEEP_COUNTS = listOf(0, 1, 2, 3, 5, 10, 20)
 private val REMINDER_LEADS = listOf(0, 1, 2, 5, 10, 15, 30)
 
+private val CALENDAR_COUNTRIES = listOf(
+    "US" to "United States", "CA" to "Canada", "GB" to "United Kingdom", "IE" to "Ireland", "AU" to "Australia",
+    "NZ" to "New Zealand", "DE" to "Germany", "FR" to "France", "ES" to "Spain", "IT" to "Italy", "NL" to "Netherlands",
+    "BE" to "Belgium", "SE" to "Sweden", "NO" to "Norway", "DK" to "Denmark", "FI" to "Finland", "BR" to "Brazil",
+    "MX" to "Mexico", "AR" to "Argentina", "IN" to "India", "JP" to "Japan", "KR" to "South Korea", "ZA" to "South Africa",
+)
+
 /** "+1 h", "−1 h 30 min" or [none] for 0. */
 internal fun offsetLabel(min: Int, none: String): String {
     if (min == 0) return none
@@ -511,10 +597,12 @@ internal fun hoursLabel(h: Int): String = when {
 }
 
 private sealed interface LiveDialog {
+    data object CalendarCountry : LiveDialog
     data object AddM3u : LiveDialog
     data object Dns : LiveDialog
     data object AddXtream : LiveDialog
     data object AddStalker : LiveDialog
+    data object AddFromAddon : LiveDialog
     data object AddEpg : LiveDialog
     data class PlaylistActions(val source: PlaylistSource) : LiveDialog
     data class EditPlaylist(val source: PlaylistSource) : LiveDialog
@@ -528,6 +616,9 @@ private sealed interface LiveDialog {
     data object PastHours : LiveDialog
     data object StreamFormat : LiveDialog
     data object BackupOrder : LiveDialog
+    data object SubtitleSize : LiveDialog
+    data object SubtitlePosition : LiveDialog
+    data object RewindMinutes : LiveDialog
     data class CatchupZone(val source: PlaylistSource) : LiveDialog
     data class PlaylistGuideShift(val source: PlaylistSource) : LiveDialog
     data class PlaylistCatchupShift(val source: PlaylistSource) : LiveDialog
@@ -540,6 +631,8 @@ private sealed interface LiveDialog {
     data object RecordPost : LiveDialog
     data object RecordKeep : LiveDialog
     data object RecordSpaceRule : LiveDialog
+    data object RecordOptimization : LiveDialog
+    data object RecordRetentionDays : LiveDialog
     data object ConfirmRestore : LiveDialog
     /** A backup file was picked and read: confirm before it replaces this device's setup. */
     data class ConfirmImportFile(val text: String, val info: BackupFileInfo) : LiveDialog
@@ -558,6 +651,7 @@ private sealed interface LiveDialog {
     data object Reminders : LiveDialog
     data object ReminderLead : LiveDialog
     data object ScoreDelay : LiveDialog
+    data object SportsChannelChecks : LiveDialog
 }
 
 /** The Live TV page in Settings: playlists, guides, watching options, Google Drive backup. */
@@ -686,6 +780,14 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
                     icon = Icons.Filled.Add,
                     isTablet = isTablet,
                     onClick = { dialog = LiveDialog.AddStalker },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.livetv_addon_add),
+                    description = stringResource(Res.string.livetv_addon_add_description),
+                    icon = Icons.Filled.Add,
+                    isTablet = isTablet,
+                    onClick = { dialog = LiveDialog.AddFromAddon },
                 )
             }
         }
@@ -833,6 +935,22 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
+                    title = stringResource(Res.string.livetv_group_duplicate_channels),
+                    description = stringResource(Res.string.livetv_group_duplicate_channels_description),
+                    checked = settings.groupDuplicateChannels,
+                    isTablet = isTablet,
+                    onCheckedChange = { on -> update { it.copy(groupDuplicateChannels = on) } },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.livetv_clean_vod_group_names),
+                    description = stringResource(Res.string.livetv_clean_vod_group_names_description),
+                    checked = settings.cleanVodGroupNames,
+                    isTablet = isTablet,
+                    onCheckedChange = { on -> update { it.copy(cleanVodGroupNames = on) } },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
                     title = stringResource(Res.string.livetv_hide_stray_entries),
                     description = stringResource(Res.string.livetv_hide_stray_entries_description),
                     checked = settings.hideStrayEntries,
@@ -847,12 +965,104 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
 
         SettingsSection(title = stringResource(Res.string.livetv_section_watching), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
+                LiveTvSearchOptionsRow(isTablet = isTablet)
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.livetv_subtitle_size),
+                    description = stringResource(Res.string.livetv_subtitle_size_description),
+                    isTablet = isTablet,
+                    trailingContent = { ValueLabel(liveSubtitleValueLabel(settings.subtitleAppearance.sizePercent, default = 100)) },
+                    onClick = { dialog = LiveDialog.SubtitleSize },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.livetv_subtitle_position),
+                    description = stringResource(Res.string.livetv_subtitle_position_description),
+                    isTablet = isTablet,
+                    trailingContent = { ValueLabel(liveSubtitleValueLabel(settings.subtitleAppearance.verticalOffsetPercent, default = 0)) },
+                    onClick = { dialog = LiveDialog.SubtitlePosition },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                // Audio sync is set per channel from the player's audio delay; here it can be cleared everywhere.
+                val deviceStore by LiveTvPreferences.rawDevice.collectAsStateWithLifecycle()
+                val audioSynced = remember(deviceStore) { LiveTvPreferences.channelAudioSyncCount() }
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.livetv_audio_sync_settings),
+                    description = stringResource(Res.string.livetv_audio_sync_settings_hint),
+                    isTablet = isTablet,
+                    trailingContent = {
+                        ValueLabel(if (audioSynced == 0) stringResource(Res.string.livetv_audio_sync_none)
+                            else stringResource(Res.string.livetv_audio_sync_reset_all, audioSynced))
+                    },
+                    onClick = { if (audioSynced > 0) LiveTvPreferences.clearChannelAudioSync() },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                if (!isIos) {
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.livetv_captions_by_default),
+                        description = stringResource(Res.string.livetv_captions_by_default_description),
+                        checked = settings.captionsByDefault,
+                        isTablet = isTablet,
+                        onCheckedChange = { on -> update { it.copy(captionsByDefault = on) } },
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.livetv_adaptive_buffer),
+                        description = stringResource(Res.string.livetv_adaptive_buffer_description),
+                        checked = settings.adaptiveLiveBufferEnabled,
+                        isTablet = isTablet,
+                        onCheckedChange = { on -> update { it.copy(adaptiveLiveBufferEnabled = on) } },
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.livetv_pause_rewind),
+                        description = stringResource(Res.string.livetv_pause_rewind_description),
+                        checked = settings.timeshiftEnabled,
+                        isTablet = isTablet,
+                        onCheckedChange = { on -> update { it.copy(timeshiftEnabled = on) } },
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.livetv_rewind_anytime),
+                        description = stringResource(Res.string.livetv_rewind_anytime_description),
+                        checked = settings.rewindAlways,
+                        enabled = settings.timeshiftEnabled,
+                        isTablet = isTablet,
+                        onCheckedChange = { on -> update { it.copy(rewindAlways = on) } },
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.livetv_rewind_minutes),
+                        description = stringResource(Res.string.livetv_rewind_minutes_description),
+                        enabled = settings.timeshiftEnabled,
+                        isTablet = isTablet,
+                        trailingContent = { ValueLabel(minutesLabel(settings.timeshiftMinutes)) },
+                        onClick = { dialog = LiveDialog.RewindMinutes },
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.livetv_catchup_cache_local),
+                        description = stringResource(Res.string.livetv_catchup_cache_local_description),
+                        checked = settings.catchupCache,
+                        isTablet = isTablet,
+                        onCheckedChange = { on -> update { it.copy(catchupCache = on) } },
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                }
                 SettingsNavigationRow(
                     title = stringResource(Res.string.livetv_stream_format),
                     description = stringResource(Res.string.livetv_stream_format_description),
                     isTablet = isTablet,
                     trailingContent = { ValueLabel(streamFormatLabel(playlists.firstOrNull { it.isXtream }?.streamFormat ?: "auto")) },
                     onClick = { dialog = LiveDialog.StreamFormat },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.livetv_reconnect_automatically),
+                    description = stringResource(Res.string.livetv_reconnect_automatically_description),
+                    checked = settings.autoReconnect,
+                    isTablet = isTablet,
+                    onCheckedChange = { on -> update { it.copy(autoReconnect = on) } },
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
@@ -889,7 +1099,11 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
                     description = stringResource(Res.string.livetv_catchup_prefer_hls_description),
                     checked = settings.catchupPreferHls,
                     isTablet = isTablet,
-                    onCheckedChange = { on -> update { it.copy(catchupPreferHls = on) } },
+                    onCheckedChange = { on ->
+                        update { it.copy(catchupPreferHls = on) }
+                        // On: every playlist tries HLS again on its next replay.
+                        if (on) LiveTvPreferences.forgetLearnedCatchupHls(null)
+                    },
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 // Catch-up and guide time shifts are set on each playlist and guide (their menus).
@@ -904,6 +1118,8 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
 
         SettingsSection(title = stringResource(Res.string.livetv_section_on_demand), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
+                OnDemandOptionsRow(isTablet = isTablet)
+                SettingsGroupDivider(isTablet = isTablet)
                 playlists.forEachIndexed { i, pl ->
                     if (i > 0) SettingsGroupDivider(isTablet = isTablet)
                     SettingsSwitchRow(
@@ -986,6 +1202,27 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
+                    title = stringResource(Res.string.livetv_sports_best_channel_first),
+                    description = stringResource(Res.string.livetv_sports_best_channel_first_description),
+                    checked = sports.bestChannelFirst,
+                    isTablet = isTablet,
+                    onCheckedChange = { on -> SportsRepository.updateSettings { it.copy(bestChannelFirst = on) } },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SportsPreferredGroupsRow(settings = sports, isTablet = isTablet)
+                if (sportsProbeSupported) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    val mode = sportsChannelCheckMode(sports.autoCheckChannels, sports.checkChannelsDuringPlayback)
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.sports_channel_checks),
+                        description = stringResource(Res.string.sports_channel_checks_description),
+                        isTablet = isTablet,
+                        trailingContent = { ValueLabel(stringResource(mode.label)) },
+                        onClick = { dialog = LiveDialog.SportsChannelChecks },
+                    )
+                }
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
                     title = stringResource(Res.string.livetv_sports_hide_scores),
                     description = stringResource(Res.string.livetv_sports_hide_scores_description),
                     checked = sports.hideScores,
@@ -1010,6 +1247,16 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
                     isTablet = isTablet,
                     onCheckedChange = { on -> SportsRepository.updateSettings { it.copy(scoreOnInfoBar = on) } },
                 )
+                if (!sports.hideScores) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.livetv_goal_popups),
+                        description = stringResource(Res.string.livetv_goal_popups_description),
+                        checked = sports.goalPopups,
+                        isTablet = isTablet,
+                        onCheckedChange = { on -> SportsRepository.updateSettings { it.copy(goalPopups = on) } },
+                    )
+                }
                 SettingsGroupDivider(isTablet = isTablet)
                 GameAlertsRow(isTablet = isTablet, onClick = { showGameAlerts = true })
                 SettingsGroupDivider(isTablet = isTablet)
@@ -1076,6 +1323,14 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
 
         SettingsSection(title = stringResource(Res.string.livetv_ui_calendar), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.livetv_calendar_country),
+                    description = stringResource(Res.string.livetv_calendar_country_description),
+                    isTablet = isTablet,
+                    trailingContent = { ValueLabel(CALENDAR_COUNTRIES.firstOrNull { it.first == settings.calendarCountry }?.second ?: settings.calendarCountry) },
+                    onClick = { dialog = LiveDialog.CalendarCountry },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
                     title = stringResource(Res.string.livetv_ui_cal_upcoming_row),
                     description = stringResource(Res.string.livetv_ui_cal_upcoming_row_desc),
@@ -1155,7 +1410,51 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
         }
 
         SettingsSection(title = stringResource(Res.string.livetv_section_recordings), isTablet = isTablet) {
+            val retentionDays by LiveTvRecorder.retentionDays.collectAsStateWithLifecycle()
+            LaunchedEffect(Unit) { LiveTvRecorder.ensureLoaded() }
+            val conversionUnavailable by produceState<String?>(null) {
+                value = withContext(Dispatchers.Default) { RecordingOptimizationPlatform.unavailableReason() }
+            }
             SettingsGroup(isTablet = isTablet) {
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.livetv_rec_optimization),
+                    description = conversionUnavailable ?: stringResource(Res.string.livetv_rec_optimization_description),
+                    isTablet = isTablet,
+                    trailingContent = { ValueLabel(if (settings.recordingOptimization == "HEVC") "HEVC" else stringResource(Res.string.livetv_rec_optimization_off)) },
+                    onClick = { dialog = LiveDialog.RecordOptimization },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                if (RecordingCommercialPlatform.available()) {
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.livetv_recording_commercial_show_title),
+                        description = stringResource(Res.string.livetv_recording_commercial_show_description),
+                        checked = settings.showCommercialSkip, isTablet = isTablet,
+                        onCheckedChange = { on -> update { it.copy(showCommercialSkip = on) } },
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.livetv_recording_commercial_auto_title),
+                        description = stringResource(Res.string.livetv_recording_commercial_auto_description),
+                        checked = settings.autoSkipCommercials, isTablet = isTablet,
+                        onCheckedChange = { on -> update { it.copy(autoSkipCommercials = on) } },
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.livetv_recording_commercial_detect_title),
+                        description = stringResource(Res.string.livetv_recording_commercial_detect_description),
+                        checked = settings.detectCommercials, isTablet = isTablet,
+                        onCheckedChange = { on -> update { it.copy(detectCommercials = on) } },
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                }
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.livetv_rec_delete_after),
+                    description = stringResource(Res.string.livetv_rec_delete_after_description),
+                    isTablet = isTablet,
+                    trailingContent = { ValueLabel(if (retentionDays == 0) stringResource(Res.string.livetv_rec_delete_never) else stringResource(Res.string.livetv_rec_delete_days, retentionDays)) },
+                    onClick = { dialog = LiveDialog.RecordRetentionDays },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
                 SettingsNavigationRow(
                     title = stringResource(Res.string.livetv_rec_padding_pre),
                     description = stringResource(Res.string.livetv_rec_padding_pre_description),
@@ -1180,21 +1479,7 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
                     onClick = { dialog = LiveDialog.RecordKeep },
                 )
                 SettingsGroupDivider(isTablet = isTablet)
-                // Where new recordings go: this phone, or the network folder (recorded here, then copied there).
-                val toNetwork = NetworkLibraryPlatform.available && settings.recordingStorage == NetworkUploads.STORAGE_ID &&
-                    NetworkFolderConfig.fromJson(networkFolderJson) != null
-                SettingsNavigationRow(
-                    title = stringResource(Res.string.livetv_rec_storage),
-                    description = stringResource(if (toNetwork) Res.string.livetv_rec_storage_network_description else Res.string.livetv_rec_storage_description),
-                    isTablet = isTablet,
-                    trailingContent = {
-                        ValueLabel(
-                            if (toNetwork) stringResource(Res.string.livetv_rec_network_folder)
-                            else stringResource(Res.string.livetv_rec_this_device) + " · " + RecordingRules.sizeLabel(LiveTvRecorder.freeBytes())
-                        )
-                    },
-                    onClick = { if (NetworkLibraryPlatform.available) dialog = LiveDialog.RecordStorage },
-                )
+                RecordingStorageSettingsRow(isTablet = isTablet)
                 // The network folder (its address kept on this phone only): set up or changed here.
                 if (NetworkLibraryPlatform.available) {
                     SettingsGroupDivider(isTablet = isTablet)
@@ -1371,6 +1656,7 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
         LiveDialog.AddM3u -> M3uForm(null, onDismiss = close)
         LiveDialog.AddXtream -> XtreamForm(null, onDismiss = close)
         LiveDialog.AddStalker -> StalkerForm(null, onDismiss = close)
+        LiveDialog.AddFromAddon -> AddFromAddonDialog(playlists, onDismiss = close)
         LiveDialog.AddEpg -> EpgForm(null, onDismiss = close)
         LiveDialog.StartUpReport -> StartUpReportDialog(onDismiss = close)
         is LiveDialog.EditPlaylist -> when {
@@ -1403,22 +1689,46 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
             subtitle = playlistStatus(d.source, accounts[d.source.id], hiddenHere = d.source.id in userState.hiddenPlaylists),
             onDismiss = close,
             actions = listOfNotNull(
-                stringResource(Res.string.action_edit) to { withLogins { dialog = LiveDialog.EditPlaylist(d.source) } },
+                // Add-on lists have nothing to edit (their details come from the add-on).
+                if (d.source.isAddon) null else
+                    stringResource(Res.string.action_edit) to { withLogins { dialog = LiveDialog.EditPlaylist(d.source) } },
                 stringResource(Res.string.livetv_update_now) to {
                     LiveTvRepository.updatePlaylistNow(d.source.id)
                     // A login with TV channels off only has On Demand to update.
                     if ((d.source.isXtream || d.source.isStalker) && d.source.importVod && d.source.enabled && !d.source.liveEnabled) OnDemandRepository.refreshNow(d.source.id)
                     close()
                 },
+                if (!d.source.liveEnabled) null else
+                    stringResource(if (d.source.logoSource == "epg") Res.string.livetv_logos_prefer_epg else Res.string.livetv_logos_prefer_playlist) to {
+                        LiveTvRepository.setPlaylistLogoSource(d.source.id, if (d.source.logoSource == "epg") "playlist" else "epg"); close()
+                    },
                 // Portal archives use provider programme IDs; their date parsing uses the portal configuration's time zone.
-                if (d.source.isStalker) null else
+                if (d.source.isStalker || d.source.isAddon) null else
                     stringResource(Res.string.livetv_catchup_zone) + ": " + catchupZoneLabel(d.source) to { dialog = LiveDialog.CatchupZone(d.source) },
+                // Which kind of replay link to ask for: Automatic (the app works it out), or HLS / TS
+                // always, for when the app gets it wrong. Picking one starts it fresh.
+                if (d.source.isStalker || d.source.isAddon) null else
+                    stringResource(Res.string.livetv_catchup_format) + ": " + when (d.source.catchupFormat) {
+                        "hls" -> stringResource(Res.string.livetv_catchup_format_always, "HLS")
+                        "ts" -> stringResource(Res.string.livetv_catchup_format_always, "TS")
+                        else -> stringResource(Res.string.livetv_catchup_zone_automatic)
+                    } to {
+                        val next = when (d.source.catchupFormat) { "" -> "hls"; "hls" -> "ts"; else -> "" }
+                        LiveTvPreferences.updatePlaylists { l -> l.map { if (it.id == d.source.id) it.copy(catchupFormat = next) else it } }
+                        LiveTvPreferences.forgetLearnedCatchupHls(d.source.id)
+                        close()
+                    },
+                // Add-on lists: their channels get listings by channel name; off when the matches are wrong.
+                if (!d.source.isAddon) null else
+                    stringResource(if (d.source.guideNameMatch) Res.string.livetv_addon_guide_matching_on else Res.string.livetv_addon_guide_matching_off) to {
+                        LiveTvRepository.setGuideNameMatch(d.source.id, !d.source.guideNameMatch); close()
+                    },
             ) + (if (d.source.liveEnabled) listOfNotNull(
                 // Time shifts for this playlist: its built-in guide, and its catch-up.
                 stringResource(Res.string.livetv_guide_shift) + ": " + offsetLabel(d.source.guideShiftMinutes, stringResource(Res.string.livetv_catchup_shift_none)) to {
                     dialog = LiveDialog.PlaylistGuideShift(d.source)
                 },
-                if (d.source.isStalker) null else
+                if (d.source.isStalker || d.source.isAddon) null else
                     stringResource(Res.string.livetv_catchup_shift) + ": " + offsetLabel(d.source.catchupShiftMinutes, stringResource(Res.string.livetv_catchup_shift_none)) to {
                         dialog = LiveDialog.PlaylistCatchupShift(d.source)
                     },
@@ -1561,6 +1871,20 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
             onDismiss = close,
         ) { v -> update { it.copy(epgPastHours = v) }; LiveTvRepository.refreshEpgOnly() }
         LiveDialog.BackupOrder -> BackupOrderDialog(onDismiss = close)
+        LiveDialog.SubtitleSize -> ChoiceDialog(
+            title = stringResource(Res.string.livetv_subtitle_size),
+            options = (LiveSubtitleAppearance.SIZE_RANGE step LiveSubtitleAppearance.SIZE_STEP)
+                .map { it to liveSubtitleValueLabel(it, default = 100) },
+            selected = settings.subtitleAppearance.sizePercent,
+            onDismiss = close,
+        ) { value -> update { it.copy(subtitleAppearance = it.subtitleAppearance.copy(sizePercent = value)) } }
+        LiveDialog.SubtitlePosition -> ChoiceDialog(
+            title = stringResource(Res.string.livetv_subtitle_position),
+            options = (LiveSubtitleAppearance.POSITION_RANGE step LiveSubtitleAppearance.POSITION_STEP)
+                .map { it to liveSubtitleValueLabel(it, default = 0) },
+            selected = settings.subtitleAppearance.verticalOffsetPercent,
+            onDismiss = close,
+        ) { value -> update { it.copy(subtitleAppearance = it.subtitleAppearance.copy(verticalOffsetPercent = value)) } }
         LiveDialog.StreamFormat -> ChoiceDialog(
             title = stringResource(Res.string.livetv_stream_format),
             options = listOf("auto" to "Auto", "ts" to "MPEG-TS", "m3u8" to "HLS (m3u8)"),
@@ -1580,7 +1904,25 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
             options = VodSort.entries.map { it to it.label },
             selected = VodSort.parse(settings.vodDefaultSort) ?: VodSort.DEFAULT,
             onDismiss = close,
-        ) { v -> update { it.copy(vodDefaultSort = v.name) } }
+        ) { v -> update { it.copy(vodDefaultSort = VodSort.encode(v)) } }
+        LiveDialog.RewindMinutes -> ChoiceDialog(
+            title = stringResource(Res.string.livetv_rewind_minutes),
+            options = listOf(1, 2, 5, 10, 15, 20, 30).map { it to minutesLabel(it) },
+            selected = settings.timeshiftMinutes,
+            onDismiss = close,
+        ) { v -> update { it.copy(timeshiftMinutes = v) } }
+        LiveDialog.CalendarCountry -> ChoiceDialog(
+            title = stringResource(Res.string.livetv_calendar_country),
+            options = CALENDAR_COUNTRIES,
+            selected = settings.calendarCountry,
+            onDismiss = close,
+        ) { country ->
+            if (country != settings.calendarCountry) {
+                update { it.copy(calendarCountry = country) }
+                CalendarRepository.loadAiring(force = true)
+                CalendarRepository.refresh(force = true)
+            }
+        }
         LiveDialog.RecordPre -> ChoiceDialog(
             title = stringResource(Res.string.livetv_rec_padding_pre),
             options = PADDING_MINUTES.map { it to minutesLabel(it) },
@@ -1602,6 +1944,24 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
                 onDismiss = close,
             ) { v -> update { it.copy(recordSeriesKeep = v) } }
         }
+        LiveDialog.RecordRetentionDays -> {
+            val days by LiveTvRecorder.retentionDays.collectAsStateWithLifecycle()
+            ChoiceDialog(
+                title = stringResource(Res.string.livetv_rec_delete_after),
+                message = stringResource(Res.string.livetv_rec_delete_after_description),
+                options = LiveTvKeys.RECORDING_RETENTION_DAYS.sorted().map {
+                    it to if (it == 0) stringResource(Res.string.livetv_rec_delete_never) else stringResource(Res.string.livetv_rec_delete_days, it)
+                },
+                selected = days,
+                onDismiss = close,
+            ) { value -> LiveTvRecorder.configureRetention(value) }
+        }
+        LiveDialog.RecordOptimization -> ChoiceDialog(
+            title = stringResource(Res.string.livetv_rec_optimization),
+            options = listOf("OFF" to stringResource(Res.string.livetv_rec_optimization_off), "HEVC" to "HEVC"),
+            selected = settings.recordingOptimization,
+            onDismiss = close,
+        ) { v -> update { it.copy(recordingOptimization = v) } }
         LiveDialog.RecordSpaceRule -> ChoiceDialog(
             title = stringResource(Res.string.livetv_rec_space_rule),
             options = listOf("STOP" to stringResource(Res.string.livetv_rec_space_rule_stop), "DELETE_OLDEST" to stringResource(Res.string.livetv_rec_space_rule_delete)),
@@ -1691,6 +2051,49 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
             selected = sports.scoreDelaySeconds,
             onDismiss = close,
         ) { v -> SportsRepository.updateSettings { it.copy(scoreDelaySeconds = v) } }
+        LiveDialog.SportsChannelChecks -> SportsChannelChecksDialog(
+            selected = sportsChannelCheckMode(sports.autoCheckChannels, sports.checkChannelsDuringPlayback),
+            onDismiss = close,
+        )
+    }
+}
+
+private enum class SportsChannelCheckMode(val label: StringResource, val description: StringResource) {
+    OFF(Res.string.sports_channel_checks_off, Res.string.sports_channel_checks_off_description),
+    IDLE(Res.string.sports_channel_checks_idle, Res.string.sports_channel_checks_idle_description),
+    WITH_PREVIEW(Res.string.sports_channel_checks_preview, Res.string.sports_channel_checks_preview_description),
+}
+
+private fun sportsChannelCheckMode(enabled: Boolean, withPreview: Boolean): SportsChannelCheckMode = when {
+    !enabled -> SportsChannelCheckMode.OFF
+    withPreview -> SportsChannelCheckMode.WITH_PREVIEW
+    else -> SportsChannelCheckMode.IDLE
+}
+
+@Composable
+private fun SportsChannelChecksDialog(selected: SportsChannelCheckMode, onDismiss: () -> Unit) {
+    DialogSurface(
+        onDismissRequest = onDismiss,
+        title = stringResource(Res.string.sports_channel_checks),
+        message = stringResource(Res.string.sports_channel_checks_description),
+    ) {
+        SportsChannelCheckMode.entries.forEach { mode ->
+            DialogOption(
+                text = stringResource(mode.label),
+                description = stringResource(mode.description),
+                selected = mode == selected,
+                onClick = {
+                    SportsRepository.updateSettings {
+                        it.copy(
+                            autoCheckChannels = mode != SportsChannelCheckMode.OFF,
+                            checkChannelsDuringPlayback = mode == SportsChannelCheckMode.WITH_PREVIEW,
+                        )
+                    }
+                    onDismiss()
+                },
+            )
+        }
+        DialogButtons { DialogButton(text = stringResource(Res.string.action_cancel), onClick = onDismiss) }
     }
 }
 
@@ -1762,6 +2165,31 @@ private fun epgStatus(src: EpgSource): String {
 }
 
 // ---------------------------------------------------------------- dialogs
+
+/** Live TV settings › Add channels from an add-on: the channel lists your installed add-ons offer, one to pick. */
+@Composable
+private fun AddFromAddonDialog(playlists: List<PlaylistSource>, onDismiss: () -> Unit) {
+    val addons by com.nuvio.app.features.addons.AddonRepository.uiState.collectAsStateWithLifecycle()
+    val lists = remember(addons) {
+        com.nuvio.app.features.livetv.data.AddonChannels.channelLists(addons.addons.filter { it.isActive }.distinctBy { it.manifestUrl })
+    }
+    val addedText = stringResource(Res.string.livetv_addon_pick_added)
+    ActionsDialog(
+        title = stringResource(Res.string.livetv_addon_pick_title),
+        subtitle = stringResource(if (lists.isEmpty()) Res.string.livetv_addon_pick_empty else Res.string.livetv_addon_pick_hint),
+        actions = lists.map { choice ->
+            val added = playlists.any {
+                it.isAddon && com.nuvio.app.features.livetv.data.AddonChannels.sameAddon(it.url, choice.addon.manifestUrl) &&
+                    it.addonType == choice.catalog.type && it.addonCatalog == choice.catalog.id
+            }
+            (choice.listName + "  ·  " + choice.addonName + if (added) "  ·  $addedText" else "") to {
+                if (!added) LiveTvRepository.addAddonList(choice.listName, choice.addon.manifestUrl, choice.catalog.type, choice.catalog.id)
+                onDismiss()
+            }
+        },
+        onDismiss = onDismiss,
+    )
+}
 
 @Composable
 private fun ActionsDialog(title: String, subtitle: String?, actions: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
@@ -2416,10 +2844,29 @@ private fun EpgForm(existing: EpgSource?, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
     var url by remember { mutableStateOf(existing?.url.orEmpty()) }
     var ua by remember { mutableStateOf(existing?.userAgent.orEmpty()) }
+    // A guide file picked on this phone instead of a link ("upload:<id>").
+    var fileNote by remember { mutableStateOf<String?>(null) }
+    var fileFailed by remember { mutableStateOf(false) }
+    val readyText = stringResource(Res.string.livetv_epg_file_ready)
+    val failedText = stringResource(Res.string.livetv_epg_file_failed)
+    val pickFile = rememberGuideFilePicker { result ->
+        result.onSuccess { link -> if (link != null) { url = link; fileFailed = false; fileNote = readyText } }
+            .onFailure { fileFailed = true; fileNote = failedText }
+    }
+    val isFile = com.nuvio.app.features.livetv.data.GuideFiles.isUpload(url)
     DialogSurface(onDismissRequest = onDismiss, title = stringResource(if (existing == null) Res.string.livetv_add_epg else Res.string.action_edit)) {
         NuvioInputField(value = name, onValueChange = { name = it }, placeholder = stringResource(Res.string.livetv_field_name))
-        NuvioInputField(value = url, onValueChange = { url = it }, placeholder = stringResource(Res.string.livetv_field_xmltv_url))
-        NuvioInputField(value = ua, onValueChange = { ua = it }, placeholder = stringResource(Res.string.livetv_field_user_agent))
+        if (!isFile) NuvioInputField(value = url, onValueChange = { url = it }, placeholder = stringResource(Res.string.livetv_field_xmltv_url))
+        if (!isFile) NuvioInputField(value = ua, onValueChange = { ua = it }, placeholder = stringResource(Res.string.livetv_field_user_agent))
+        if (existing == null || isFile) {
+            androidx.compose.material3.TextButton(onClick = pickFile) {
+                Text(stringResource(if (isFile) Res.string.livetv_epg_choose_newer_file else Res.string.livetv_epg_choose_file))
+            }
+        }
+        fileNote?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall,
+                color = if (fileFailed) MaterialTheme.nuvio.colors.danger else MaterialTheme.nuvio.colors.textSecondary)
+        }
         DialogButtons {
             DialogButton(text = stringResource(Res.string.action_cancel), onClick = onDismiss)
             DialogButton(
@@ -2478,6 +2925,7 @@ private fun LockedGroupsDialog(onDismiss: () -> Unit) {
     val tokens = MaterialTheme.nuvio
     val state by LiveTvViewState.list.collectAsStateWithLifecycle()
     val user by LiveTvPreferences.userState.collectAsStateWithLifecycle()
+    val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
     val movies by produceState(emptyList<VodCategory>()) { value = runCatching { OnDemandRepository.categories(VodKind.MOVIE) }.getOrDefault(emptyList()) }
     val series by produceState(emptyList<VodCategory>()) { value = runCatching { OnDemandRepository.categories(VodKind.SERIES) }.getOrDefault(emptyList()) }
     val groups = remember(state) { state.sections.map { it.group }.filter { !it.special && it.id != ChannelGroup.ALL } }
@@ -2493,7 +2941,7 @@ private fun LockedGroupsDialog(onDismiss: () -> Unit) {
             items(vod, key = { "v:" + it.uid }) { c ->
                 val id = "vod:" + c.uid
                 val locked = id in user.lockedGroups
-                DialogOption(text = c.name, description = stringResource(if (c.kind == VodKind.MOVIE) Res.string.livetv_ui_movies else Res.string.livetv_ui_series), selected = locked, onClick = { LiveTvPreferences.setGroupLocked(id, !locked); if (locked) ParentalControls.relock() })
+                DialogOption(text = OnDemandGroups.name(c, user, settings), description = stringResource(if (c.kind == VodKind.MOVIE) Res.string.livetv_ui_movies else Res.string.livetv_ui_series), selected = locked, onClick = { LiveTvPreferences.setGroupLocked(id, !locked); if (locked) ParentalControls.relock() })
             }
         }
         DialogButtons { DialogButton(text = stringResource(Res.string.action_close), style = DialogButtonStyle.Primary, onClick = onDismiss) }

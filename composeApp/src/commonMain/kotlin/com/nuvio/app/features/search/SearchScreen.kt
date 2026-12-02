@@ -70,9 +70,7 @@ import com.nuvio.app.features.home.components.HomeSkeletonRow
 import com.nuvio.app.core.ui.posterGridColumnCountForCatalogWidth
 import com.nuvio.app.features.home.components.posterGridColumnCountForWidth
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
-import com.nuvio.app.features.livetv.ui.LiveTvSearchRow
-import com.nuvio.app.features.livetv.ui.OnDemandSearchRows
-import com.nuvio.app.isDesktop
+import com.nuvio.app.features.livetv.ui.liveTvSearchSections
 import com.nuvio.app.features.watched.WatchedRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -376,14 +374,7 @@ fun SearchScreen(
             } else {
                 val normalizedQuery = query.trim()
                 val isWaitingForSearch = normalizedQuery.isNotBlank() && lastRequestedQuery != normalizedQuery
-                if (liveTvSettings.showInSidebar) {
-                    item(key = "live_tv_search_row") {
-                        LiveTvSearchRow(query = normalizedQuery, modifier = Modifier.padding(bottom = 12.dp))
-                    }
-                    item(key = "on_demand_search_rows") {
-                        OnDemandSearchRows(query = normalizedQuery)
-                    }
-                }
+                liveTvSearchSections(normalizedQuery, liveTvSettings, beforeCatalog = true)
                 when {
                     isWaitingForSearch -> {
                         items(2) {
@@ -450,6 +441,7 @@ fun SearchScreen(
                         }
                     }
                 }
+                liveTvSearchSections(normalizedQuery, liveTvSettings, beforeCatalog = false)
             }
         }
     }

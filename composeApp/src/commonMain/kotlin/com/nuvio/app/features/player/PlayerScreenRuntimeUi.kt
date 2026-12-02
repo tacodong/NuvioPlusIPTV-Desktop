@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioStatusModal
+import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.core.ui.LocalFold
 import com.nuvio.app.features.p2p.P2pStreamingState
 import com.nuvio.app.features.party.PartyRepository
@@ -641,12 +643,21 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     externalSubtitles = surfaceSource?.externalSubtitles.orEmpty(),
                     streamType = surfaceSource?.streamType,
                     continuousLive = sourceAvailable && isContinuousLivePlayback,
+                    movieOrEpisode = !isLiveTv && (parentMetaType == "movie" || isSeries),
+                    correctIptvPixelAspect = com.nuvio.app.features.livetv.player.iptvPictureAspectQualified(
+                        ownsLiveTv = isLiveTv,
+                        routeProfile = profileId,
+                        currentProfile = LiveTvPreferences.activeProfile.value,
+                        channelKey = activeVideoId,
+                        registeredChannelKey = com.nuvio.app.features.livetv.player.LiveTvPlayback.bufferChannel(activeSourceUrl)?.key,
+                    ),
                     modifier = videoModifier,
                     playWhenReady = shouldPlay && sourceAvailable,
                     initialPositionMs = surfaceSource?.initialPositionMs,
                     initialPositionRequestKey = surfaceSource?.initialPositionRequestKey,
                     resizeMode = if (partyPanelInset > 0.dp) PlayerResizeMode.Fit else resizeMode,
-                    playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
+                    playbackEngine = if (playingSavedPlaylistDocument) AndroidPlaybackEngine.ExoPlayer
+                        else playbackEngineOverride ?: resolvedAutoEngine,
                     playerControlsState = playerControlsState,
                     onPlayerControlsAction = { action -> handlePlayerControlsAction(action) },
                     onPlayerControlsEvent = { type, value -> handlePlayerControlsEvent(type, value) },
@@ -674,6 +685,13 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         refreshAudioTracksIfChanged()
                         if (!snapshot.isLoading) initialLoadCompleted = true
                         handleLivePlaybackEnd(snapshot, playbackKey, liveGeneration)
+                        val owner = playerController
+                        owner?.takeAdaptiveLiveBackupRequest()?.let { stillNeeded ->
+                            tryAdaptiveLiveBackup {
+                                active.value && playbackKey == activePlaybackKey && liveGeneration == livePlaybackGeneration &&
+                                    playerController === owner && stillNeeded()
+                            }
+                        }
                     },
                     onError = { message ->
                         if (!sourceAvailable || !isCurrentSurface()) return@PlatformPlayerSurface
@@ -684,7 +702,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         if (message != null && tryFallbackToNextSourceAfterError(message)) {
                             return@PlatformPlayerSurface
                         }
-                        if (message != null && !isDesktop && maybeFailoverPlaybackEngine(resolvedAutoEngine)) {
+                        // Engine failover is decided here, driven by its own player setting;
+                        // the engine's own decoder/MIME retries have already been tried.
+                        if (message != null && !isDesktop && !playingSavedPlaylistDocument && maybeFailoverPlaybackEngine(resolvedAutoEngine)) {
                             return@PlatformPlayerSurface
                         }
                         errorMessage = message
@@ -904,7 +924,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             } else {
                 null
             },
-            onSwitchEngineClick = if (playerController?.playbackEngine != null) {
+            onSwitchEngineClick = if (playerController?.playbackEngine != null && !playingSavedPlaylistDocument) {
                 { showSwitchEngineConfirm = true }
             } else {
                 null
@@ -1980,6 +2000,7 @@ private fun BoxScope.RenderPlaybackOverlays(
     suppressOpeningOverlay: Boolean,
     folded: Boolean,
 ) {
+    RecordingCommercialSkipOverlay(runtime)
     runtime.run {
         PlayerPlaybackOverlays(
             playerControlsLocked = playerControlsLocked,
@@ -2106,6 +2127,12 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         selectedAddonSubtitleId = selectedAddonSubtitleId,
         isLoadingAddonSubtitles = isLoadingAddonSubtitles,
         subtitleStyle = activeSubtitleStyle,
+        liveSubtitleAppearance = liveSubtitleAppearance,
+        onLiveSubtitleAppearanceChanged = { change ->
+            LiveTvPreferences.updateSettings {
+                it.copy(subtitleAppearance = change(it.subtitleAppearance))
+            }
+        },
         subtitleDelayMs = subtitleDelayMs,
         selectedAddonSubtitle = selectedAddonSubtitle,
         subtitleAutoSyncState = subtitleAutoSyncState,

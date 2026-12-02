@@ -8,6 +8,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.readAvailable
 import io.ktor.http.Url
@@ -54,7 +55,8 @@ internal data class XtreamLiveStream(
     val categoryId: String?,
     val num: String?,
     val tvArchive: Boolean,
-    val tvArchiveDays: String?
+    val tvArchiveDays: String?,
+    val guideLanguage: String? = null,
 )
 
 /** One title from get_vod_streams (a movie) or get_series. */
@@ -82,10 +84,7 @@ internal class XtreamLoginError(message: String) : Exception(message)
  * playlist), the movie and series lists for On Demand, and the provider's guide (xmltv.php).
  */
 internal class XtreamClient(
-    // Follows redirects (panels move servers or hand out a load-balancer address with a 302); the
-    // app's shared client doesn't, which showed up as "HTTP 302" here.
-    // Its own lookup on Android: the DNS setting, and a retry when a provider's server isn't found.
-    private val client: HttpClient = createXtreamHttpClient()
+    private val client: HttpClient? = null,
 ) {
 
     // ---------- account ----------
@@ -152,14 +151,7 @@ internal class XtreamClient(
     /** The start of the provider's own guide (xmltv.php on the same server), as text: enough to read its first times. */
     suspend fun guideStart(host: String, user: String, pass: String, userAgent: String, maxBytes: Int): String {
         val url = "$host/xmltv.php?username=" + user.encodeURLParameter() + "&password=" + pass.encodeURLParameter()
-        return client.prepareGet(url) {
-            header("User-Agent", userAgent.ifBlank { DEFAULT_UA })
-            header("Accept", "*/*")
-            timeout {
-                requestTimeoutMillis = 30_000
-                socketTimeoutMillis = 15_000
-            }
-        }.execute { response ->
+        return get(url, userAgent, requestTimeoutMs = 30_000, socketTimeoutMs = 15_000) { response ->
             val code = response.status.value
             if (code !in 200..299) error(httpError(code))
             val channel = response.bodyAsChannel()
@@ -209,7 +201,10 @@ internal class XtreamClient(
                 categoryId = f["category_id"],
                 num = f["num"],
                 tvArchive = f["tv_archive"] == "1",
-                tvArchiveDays = f["tv_archive_duration"]?.takeIf { it != "0" }
+                tvArchiveDays = f["tv_archive_duration"]?.takeIf { it != "0" },
+                guideLanguage = sequenceOf("audio_language", "tvg_language", "language")
+                    .mapNotNull(f::get).firstOrNull { it.isNotBlank() }
+                    ?.take(256)?.replace('\n', ' ')?.replace('\r', ' '),
             )
         }
         return out
@@ -242,6 +237,7 @@ internal class XtreamClient(
                 attr("tvg-id", s.epgChannelId)
                 attr("tvg-name", s.name)
                 attr("tvg-logo", s.icon)
+                attr("tvg-language", s.guideLanguage)
                 attr("group-title", categories[s.categoryId] ?: "Uncategorized")
                 attr("tvg-chno", s.num)
                 if (s.tvArchive) {
@@ -378,14 +374,7 @@ internal class XtreamClient(
 
     /** GETs [url] with the playlist's user agent (or the default one) and returns the body. */
     suspend fun getText(url: String, userAgent: String, maxBytes: Int = API_MAX_BYTES): String =
-        client.prepareGet(url) {
-            header("User-Agent", userAgent.ifBlank { DEFAULT_UA })
-            header("Accept", "*/*")
-            timeout {
-                requestTimeoutMillis = 120_000
-                socketTimeoutMillis = 60_000
-            }
-        }.execute { response ->
+        get(url, userAgent) { response ->
             val code = response.status.value
             if (code !in 200..299) error(httpError(code))
             val text = readBoundedResponseBody(response.bodyAsChannel(), response.contentLength(), maxBytes)
@@ -395,14 +384,7 @@ internal class XtreamClient(
 
     /** A list from the panel, read a piece at a time; [onObject] gets each item's simple fields. */
     private suspend fun streamFlatObjects(url: String, userAgent: String, onObject: (Map<String, String>) -> Unit) {
-        client.prepareGet(url) {
-            header("User-Agent", userAgent.ifBlank { DEFAULT_UA })
-            header("Accept", "*/*")
-            timeout {
-                requestTimeoutMillis = 120_000
-                socketTimeoutMillis = 60_000
-            }
-        }.execute { response ->
+        get(url, userAgent) { response ->
             val code = response.status.value
             if (code !in 200..299) error(httpError(code))
             val channel = response.bodyAsChannel()
@@ -420,6 +402,26 @@ internal class XtreamClient(
             if (total == 0L) error("Empty response")
             scanner.finish()
         }
+    }
+
+    private suspend fun <T> get(
+        url: String,
+        userAgent: String,
+        requestTimeoutMs: Long = 120_000,
+        socketTimeoutMs: Long = 60_000,
+        read: suspend (HttpResponse) -> T,
+    ): T {
+        val request: suspend (HttpClient) -> T = { http ->
+            http.prepareGet(url) {
+                header("User-Agent", userAgent.ifBlank { DEFAULT_UA })
+                header("Accept", "*/*")
+                timeout {
+                    requestTimeoutMillis = requestTimeoutMs
+                    socketTimeoutMillis = socketTimeoutMs
+                }
+            }.execute(read)
+        }
+        return if (client != null) request(client) else withXtreamHttpClient(request)
     }
 
     companion object {

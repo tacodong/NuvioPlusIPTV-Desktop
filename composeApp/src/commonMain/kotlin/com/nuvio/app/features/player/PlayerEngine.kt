@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.nuvio.app.features.streams.StreamBadge
 
+/** Available only while the Android built-in Live TV engine owns a local, usable buffer. */
+data class LiveTimeshiftState(val starting: Boolean, val canSeek: Boolean, val canGoLive: Boolean)
+
 interface PlayerEngineController {
     val playbackEngine: AndroidPlaybackEngine? get() = null
     fun play()
@@ -13,9 +16,19 @@ interface PlayerEngineController {
         seekTo(positionMs)
         return true
     }
+    /** Fresh native position on the engine UI thread; null preserves unsupported/loading controls. */
+    fun currentSeekPositionMs(requirePlaying: Boolean = false): Long? = null
     fun seekBy(offsetMs: Long)
     fun retry()
     fun setPlaybackSpeed(speed: Float)
+    /** The speed chosen by the viewer, excluding temporary buffer recovery. */
+    fun userPlaybackSpeed(currentSpeed: Float): Float = currentSpeed
+    /** One recovery signal from the active engine; the predicate expires as soon as playback recovers. */
+    fun takeAdaptiveLiveBackupRequest(): (() -> Boolean)? = null
+    fun liveTimeshiftState(): LiveTimeshiftState? = null
+    fun goToLive(): Boolean = false
+    /** Navigation to another playback owner must not turn a pause into a capture request. */
+    fun discardLiveTimeshift() {}
     fun setMuted(muted: Boolean) {}
     /** Adjusts output volume by [deltaFraction] on a 0..1 scale; true when the platform applied it. */
     fun adjustVolumeBy(deltaFraction: Float): Boolean = false
@@ -460,6 +473,9 @@ expect fun PlatformPlayerSurface(
     streamType: String? = null,
     /** Current source intent; URLs remembered from an earlier live launch are insufficient. */
     continuousLive: Boolean = false,
+    movieOrEpisode: Boolean = false,
+    /** Brian IPTV's current channel/replay only; generic movies retain their stream's shape. */
+    correctIptvPixelAspect: Boolean = false,
     useYoutubeChunkedPlayback: Boolean = false,
     modifier: Modifier = Modifier,
     playWhenReady: Boolean = true,

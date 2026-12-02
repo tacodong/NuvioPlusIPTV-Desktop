@@ -1,8 +1,5 @@
 package com.nuvio.app.features.livetv.ondemand
 
-import com.nuvio.app.features.livetv.data.LiveTvPreferences
-import com.nuvio.app.features.livetv.model.LiveTvSettings
-import com.nuvio.app.features.livetv.model.LiveUserState
 import com.nuvio.app.features.player.PlayerLaunch
 import com.nuvio.app.features.livetv.stalker.StalkerGateway
 import com.nuvio.app.features.livetv.player.LivePlayRequest
@@ -18,6 +15,10 @@ import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import com.nuvio.app.features.streams.StreamLaunch
+import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.livetv.data.LiveTvPreferences
+import com.nuvio.app.features.livetv.parental.ParentalControls
 
 /** Builds what the app's player (and the watched list) needs for an On Demand title. */
 internal object OnDemandPlayback {
@@ -103,6 +104,31 @@ internal object OnDemandPlayback {
     fun videoId(item: VodItem, episode: VodEpisode?): String =
         if (episode == null) "$PROVIDER_ID:${item.uid}" else "$PROVIDER_ID:${item.uid}:${episode.season}:${episode.episode}"
 
+    /** Source selection uses catalog identity only; it never opens the provider stream first. */
+    fun streamSelection(item: VodItem, episode: VodEpisode?, match: VodMatch?, profileId: Int): StreamLaunch? {
+        if (profileId != ProfileRepository.activeProfileId || profileId != LiveTvPreferences.activeProfile.value) return null
+        if (OnDemandRepository.playlist(item.playlistId)?.let { it.enabled && it.importVod } != true) return null
+        val category = "${item.kind.key}:${item.playlistId}:${item.categoryId}"
+        val user = LiveTvPreferences.currentUserState()
+        if (user.hidesVodCategory(category)) return null
+        if (ParentalControls.isLocked("vod:$category", item.genre.orEmpty(), LiveTvPreferences.currentSettings(), user.lockedGroups)) return null
+        val tmdbId = (match?.tmdbId ?: item.tmdbId)?.takeIf { it.isNotBlank() }
+        val parentId = tmdbId?.let { "tmdb:$it" } ?: metaId(item, match)
+        val selectedVideoId = if (episode == null) parentId else "$parentId:${episode.season}:${episode.episode}"
+        val title = match?.title ?: item.displayTitle
+        OnDemandStreams.rememberTitle(parentId, selectedVideoId, title)
+        val resume = WatchProgressRepository.progressForVideo(videoId(item, episode))?.takeIf { it.isResumable }
+        val poster = match?.poster?.takeIf { it.isNotBlank() } ?: item.icon
+        return StreamLaunch(
+            profileId = profileId, type = item.kind.key, videoId = selectedVideoId,
+            parentMetaId = parentId, parentMetaType = item.kind.key, title = title, poster = poster, background = poster,
+            seasonNumber = episode?.season, episodeNumber = episode?.episode, episodeTitle = episode?.title,
+            episodeThumbnail = episode?.image, pauseDescription = item.plot,
+            resumePositionMs = resume?.lastPositionMs, resumeProgressFraction = resume?.progressFraction,
+            manualSelection = true,
+        )
+    }
+
     /**
      * The player launch for a movie, or for one [episode] of a series. Null when the title has no link.
      * An [adult] title plays under its provider id only (not its TMDB match) and is never saved.
@@ -147,25 +173,4 @@ internal object OnDemandPlayback {
             sourceFilename = if (portalStream != null) null else url.substringBefore('?').substringAfterLast('/'),
         )
     }
-}
-
-/** How On Demand's groups are shown: your order, your names, hidden ones left out, and each group's sort. */
-internal object OnDemandGroups {
-    /** [categories] as the page lists them for this profile. */
-    fun visible(categories: List<VodCategory>, user: LiveUserState): List<VodCategory> {
-        val order = user.vodGroupOrder.withIndex().associate { (i, uid) -> uid to i }
-        return categories
-            .filter { !user.hidesVodCategory(it.uid) }
-            .map { c -> user.vodGroupNames[c.uid]?.takeIf { it.isNotBlank() }?.let { c.copy(name = it) } ?: c }
-            .withIndex()
-            .sortedWith(compareBy<IndexedValue<VodCategory>>({ order[it.value.uid] ?: Int.MAX_VALUE }, { it.index }))
-            .map { it.value }
-    }
-
-    /** The sort for a group (or for "all" with [uid] null): yours for that group, else the default sort. */
-    fun sortFor(uid: String?, user: LiveUserState, settings: LiveTvSettings): VodSort =
-        uid?.let { VodSort.parse(user.vodSorts[it]) } ?: VodSort.parse(settings.vodDefaultSort) ?: VodSort.DEFAULT
-
-    fun hide(uid: String) = LiveTvPreferences.updateVodHiddenCategories(show = emptySet(), hide = setOf(uid))
-    fun show(uid: String) = LiveTvPreferences.updateVodHiddenCategories(show = setOf(uid), hide = emptySet())
 }

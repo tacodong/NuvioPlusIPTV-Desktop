@@ -8,7 +8,7 @@ internal enum class DnsChoice { SYSTEM, CLOUDFLARE, GOOGLE }
 
 /**
  * The Live TV DNS setting (Android only; [supported] is false where the system's lookup can't be
- * swapped). Per device, not synced: which lookup works depends on the network the device is on.
+ * swapped). Android phones can share their selected resolver through Setup Sync.
  */
 internal expect object LiveTvDns {
     val supported: Boolean
@@ -18,5 +18,5 @@ internal expect object LiveTvDns {
     fun noteChannels(channels: List<LiveChannel>)
 }
 
-/** The client for Xtream logins (player_api.php): follows redirects, uses the provider lookup. */
-internal expect fun createXtreamHttpClient(): HttpClient
+/** Uses the provider HTTP client for the whole request, including streaming its response. */
+internal expect suspend fun <T> withXtreamHttpClient(request: suspend (HttpClient) -> T): T

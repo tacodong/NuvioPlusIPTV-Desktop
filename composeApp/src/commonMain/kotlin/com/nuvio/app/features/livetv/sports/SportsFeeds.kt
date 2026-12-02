@@ -410,6 +410,8 @@ internal class SportsFeeds {
         fun tsdbSummary(raw: String, ev: SportsEvent): JSONObject {
             val g = JSONObject(raw)
             val out = JSONObject()
+                .put(SportsMatchIncidents.SOURCE_FIELD, MatchIncidentSource.THE_SPORTS_DB.name)
+                .put(SportsMatchIncidents.MOMENTS_FIELD, g.optJSONArray("moments"))
             val homeAbbr = ev.home?.team?.abbr ?: "HOME"
             val awayAbbr = ev.away?.team?.abbr ?: "AWAY"
             var hs = 0
@@ -640,7 +642,7 @@ internal class SportsFeeds {
             return out
         }
 
-        fun parseScoreboard(league: League, raw: String): List<SportsEvent> {
+        fun parseScoreboard(league: League, raw: String, regularSeasonYear: Int? = null): List<SportsEvent> {
             val root = JSONObject(raw)
             if (!leagueLogos.containsKey(league.id)) runCatching {
                 val logos = root.optJSONArray("leagues")?.optJSONObject(0)?.optJSONArray("logos")
@@ -660,6 +662,12 @@ internal class SportsFeeds {
             val out = ArrayList<SportsEvent>()
             for (i in 0 until events.length()) {
                 val ev = events.optJSONObject(i) ?: continue
+                if (regularSeasonYear != null) {
+                    val season = ev.optJSONObject("season") ?: continue
+                    if (season.optInt("year") != regularSeasonYear) continue
+                    // ESPN's Eredivisie feed also includes European qualification playoffs.
+                    if (league.id == "soccer/ned.1" && season.str("slug") != "regular-season") continue
+                }
                 runCatching { parseEvent(league, ev) }.getOrNull()?.let { out += it }
             }
             return out
@@ -764,6 +772,7 @@ internal class SportsFeeds {
             }
 
             val competitors = comp?.optJSONArray("competitors") ?: return null
+            val offense = offenseTeamId(league.sport, state, type, comp, competitors)
             var home: Side? = null
             var away: Side? = null
             for (c in 0 until competitors.length()) {
@@ -785,10 +794,14 @@ internal class SportsFeeds {
                 val side = Side(
                     team = team,
                     score = score,
-                    record = co.optJSONArray("records")?.optJSONObject(0)?.str("summary"),
+                    record = if (league.sport == Sport.AMERICAN_FOOTBALL) overallRecord(co)
+                             else co.optJSONArray("records")?.optJSONObject(0)?.str("summary"),
                     winner = co.optBoolean("winner", false),
                     home = co.str("homeAway") == "home",
-                    periods = periods
+                    periods = periods,
+                    collegeRank = if (league.id == "football/college-football")
+                        co.optJSONObject("curatedRank")?.optInt("current")?.takeIf { it in 1..25 } else null,
+                    onOffense = offense != null && offense == team.id
                 )
                 if (side.home && home == null) home = side else if (away == null) away = side else if (home == null) home = side
             }
@@ -797,8 +810,8 @@ internal class SportsFeeds {
 
             val situation = comp?.optJSONObject("situation")?.let { s ->
                 val dd = s.str("downDistanceText") ?: s.str("shortDownDistanceText")
-                val pos = s.str("possession")
-                val who = listOf(h, a).firstOrNull { it.team.id == pos }?.team?.abbr
+                val who = if (league.sport == Sport.AMERICAN_FOOTBALL)
+                    listOf(h, a).firstOrNull { it.onOffense }?.team?.let { it.abbr.ifBlank { it.name } } else null
                 when {
                     dd != null && who != null -> "$who ball · $dd"
                     dd != null -> dd
@@ -824,6 +837,59 @@ internal class SportsFeeds {
                 progress = progress,
                 espnId = espnId
             )
+        }
+
+        private fun overallRecord(competitor: JSONObject): String? {
+            val records = competitor.optJSONArray("records") ?: return null
+            for (i in 0 until records.length()) {
+                val row = records.optJSONObject(i) ?: continue
+                if (row.str("type").equals("total", true) || row.str("name").equals("overall", true) ||
+                    row.str("name").equals("total", true)) row.str("summary")?.let { return it }
+                if (records.length() == 1 && row.str("type") == null && row.str("name") == null)
+                    return row.str("summary")
+            }
+            return null
+        }
+
+        private val inningHalf = Regex("""(top|bot|bottom)\.?\s+(?:of\s+(?:the\s+)?)?\d+(?:st|nd|rd|th)?""", RegexOption.IGNORE_CASE)
+
+        private fun offenseTeamId(sport: Sport, state: GameState, type: JSONObject?, competition: JSONObject, teams: JSONArray): String? {
+            if (state != GameState.LIVE || type == null) return null
+            val phase = type.str("name")
+            val detail = type.str("shortDetail") ?: type.str("detail")
+            if (sport == Sport.AMERICAN_FOOTBALL) {
+                val description = type.str("description")
+                if (phase != "STATUS_IN_PROGRESS" || (description != null && !description.equals("In Progress", true)) ||
+                    detail.equals("Halftime", true)) return null
+                val teamId = competition.optJSONObject("situation")?.str("possession") ?: return null
+                return teamId.takeIf { (0 until teams.length()).count { teams.optJSONObject(it)?.optJSONObject("team")?.str("id") == teamId } == 1 }
+            }
+            val battingSide = when (sport) {
+                Sport.BASEBALL -> {
+                    if (!phase.isNullOrEmpty() && phase != "STATUS_IN_PROGRESS") return null
+                    val half = inningHalf.matchEntire(detail.orEmpty())?.groupValues?.get(1) ?: return null
+                    if (half.equals("top", true)) "away" else "home"
+                }
+                Sport.CRICKET -> {
+                    val desc = type.str("description")
+                    if (!desc.equals("Live", true) && !desc.equals("In Progress", true)) return null
+                    null
+                }
+                else -> return null
+            }
+            val matches = (0 until teams.length()).mapNotNull { i ->
+                val side = teams.optJSONObject(i) ?: return@mapNotNull null
+                val batting = if (battingSide != null) side.str("homeAway") == battingSide else {
+                    val innings = side.optJSONArray("linescores") ?: return@mapNotNull null
+                    (0 until innings.length()).any { index ->
+                        val entry = innings.optJSONObject(index)
+                        entry != null && (entry.optInt("isCurrent") == 1 || entry.optBoolean("isCurrent", false)) &&
+                            entry.optBoolean("isBatting", false)
+                    }
+                }
+                if (batting) side.optJSONObject("team")?.str("id") else null
+            }
+            return matches.singleOrNull()
         }
 
         private class RaceSession(val label: String, val start: Long, val state: String, val minutes: Int, val race: Boolean)
@@ -1633,7 +1699,7 @@ internal object OtherFeeds {
         val visId = vis.optString("id").ifBlank { vis.optString("team_id") }
         val homeCode = home.optString("code").ifBlank { home.optString("team_code") }
         val visCode = vis.optString("code").ifBlank { vis.optString("team_code") }
-        val out = JSONObject()
+        val out = JSONObject().put(SportsMatchIncidents.SOURCE_FIELD, MatchIncidentSource.HOCKEYTECH.name)
 
         // Goals, in order, with the score after each.
         var hs = 0
@@ -1793,7 +1859,7 @@ internal object OtherFeeds {
         val pk = eventId.removePrefix("milb-")
         val box = JSONObject(get("${MLB}game/$pk/boxscore"))
         val pbp = runCatching { JSONObject(get("${MLB}game/$pk/playByPlay")) }.getOrNull()
-        val out = JSONObject()
+        val out = JSONObject().put(SportsMatchIncidents.SOURCE_FIELD, MatchIncidentSource.MILB.name)
         val teams = box.optJSONObject("teams") ?: JSONObject()
         val home = teams.optJSONObject("home") ?: JSONObject()
         val away = teams.optJSONObject("away") ?: JSONObject()

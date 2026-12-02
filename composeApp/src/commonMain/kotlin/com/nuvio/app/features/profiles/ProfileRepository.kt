@@ -1,5 +1,9 @@
 package com.nuvio.app.features.profiles
 
+import com.nuvio.app.features.livetv.data.LiveTvPreferences
+import com.nuvio.app.features.livetv.data.MobileSetupSettings
+import com.nuvio.app.features.livetv.data.PrefValue
+
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
@@ -92,8 +96,8 @@ object ProfileRepository {
 
     fun setRememberLastProfileEnabled(enabled: Boolean) {
         if (_state.value.rememberLastProfileEnabled == enabled) return
-
         _state.value = _state.value.copy(rememberLastProfileEnabled = enabled)
+        LiveTvPreferences.edit { it[MobileSetupSettings.REMEMBER_PROFILE] = PrefValue.Bool(enabled) }
         persist()
     }
 
@@ -143,7 +147,7 @@ object ProfileRepository {
             val profiles = result.decodeList<NuvioProfile>()
             val retainedIds = profiles.mapTo(mutableSetOf()) { it.profileIndex }
             _state.value.profiles.filter { it.profileIndex !in retainedIds }
-                .forEach { ProfileStorage.onProfileRemoved(it.profileIndex) }
+                .forEach { onProfileRemoved(it.profileIndex) }
             _state.value = _state.value.copy(
                 profiles = profiles.sortedBy { it.profileIndex },
                 isLoaded = true,
@@ -312,7 +316,7 @@ object ProfileRepository {
         if (AuthRepository.state.value.isAnonymous) {
             val remaining = _state.value.profiles.filter { it.profileIndex != profileIndex }
             ProfilePinCacheStorage.removePayload(profileIndex)
-            ProfileStorage.onProfileRemoved(profileIndex)
+            onProfileRemoved(profileIndex)
             ServerRepository.removeProfile(profileIndex)
             _state.value = _state.value.copy(
                 profiles = remaining,
@@ -330,13 +334,18 @@ object ProfileRepository {
                 putSyncOriginClientId()
             }
             SupabaseProvider.client.postgrest.rpc("sync_delete_profile_data", params)
-            ProfileStorage.onProfileRemoved(profileIndex)
+            onProfileRemoved(profileIndex)
             ServerRepository.removeProfile(profileIndex)
             pullProfiles()
         } catch (e: Throwable) {
             if (AuthRepository.signOutIfSessionInvalid(e, "Profile delete")) return
             log.e(e) { "Failed to delete profile $profileIndex" }
         }
+    }
+
+    private suspend fun onProfileRemoved(profileIndex: Int) {
+        com.nuvio.app.features.watchstats.WatchStatsRepository.clear(profileIndex)
+        ProfileStorage.onProfileRemoved(profileIndex)
     }
 
     suspend fun verifyPin(profileIndex: Int, pin: String): PinVerifyResult {

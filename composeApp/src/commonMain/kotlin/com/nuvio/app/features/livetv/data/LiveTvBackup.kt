@@ -27,7 +27,7 @@ internal object LiveTvBackup {
      * and download status (last updated, errors, counts), which differs per device and changes
      * constantly.
      */
-    fun exportForSync(data: Map<String, PrefValue>): JsonObject = buildJsonObject {
+    fun exportForSync(data: Map<String, PrefValue>): JsonObject = DeviceLocalSettingsBackup.forSync(buildJsonObject {
         data.forEach { (name, value) ->
             if (name in LiveTvKeys.SYNC_EXCLUDED) return@forEach
             val entry = when (value) {
@@ -59,7 +59,12 @@ internal object LiveTvBackup {
             }
             put(name, entry)
         }
-    }
+        // Carry the untouched default too, so an explicit settings restore can turn off an
+        // option that was enabled on the receiving device, just as a TV export does.
+        if (LiveTvKeys.cleanVodGroupNames !in data) {
+            put(LiveTvKeys.cleanVodGroupNames, buildJsonObject { put("t", "b"); put("v", false) })
+        }
+    })
 
     /** Whether a setup from [exportForSync] has any playlist or guide in it. */
     fun syncHasSources(data: JsonObject?): Boolean {
@@ -79,7 +84,7 @@ internal object LiveTvBackup {
      * state: excluded keys stay as they are, and each source this device already had keeps its
      * download status. [Imported.changed] lists playlists whose address or login changed.
      */
-    fun importInto(local: Map<String, PrefValue>, data: JsonObject): Imported {
+    fun importInto(local: Map<String, PrefValue>, data: JsonObject, restoreDeviceSettings: Boolean = false): Imported {
         UsenetBackupCompatibility.validate(data)
         val changed = HashSet<String>()
         val p = local.toMutableMap()
@@ -87,7 +92,8 @@ internal object LiveTvBackup {
         val localEpgs = LiveTvCodec.decodeEpgs(local.str(LiveTvKeys.epgs)).associateBy { it.id }
         // Remove synced keys the other device doesn't have, then write everything it does.
         local.keys.filter {
-            it !in LiveTvKeys.SYNC_EXCLUDED && !data.containsKey(it) && local[it] !is PrefValue.UnavailableBackupSecret
+            it !in LiveTvKeys.SYNC_EXCLUDED && !data.containsKey(it) && !MobileSetupSettings.isPortableKey(it) &&
+                local[it] !is PrefValue.UnavailableBackupSecret
         }.forEach { p.remove(it) }
         data.forEach { (name, element) ->
             if (name in LiveTvKeys.SYNC_EXCLUDED) return@forEach
@@ -131,6 +137,7 @@ internal object LiveTvBackup {
                 }
             }
         }
+        if (restoreDeviceSettings) p.putAll(DeviceLocalSettingsBackup.values(data))
         return Imported(p, changed)
     }
 
@@ -172,7 +179,12 @@ internal object LiveTvBackup {
 
 /** This device's Live TV setup for sync (see [LiveTvBackup.exportForSync]). */
 internal fun LiveTvPreferencesStore.exportForSync(): JsonObject {
-    val data = LiveTvBackup.exportForSync(rawData.value).toMutableMap()
+    val combined = rawData.value.toMutableMap()
+    val mobile = readPlatformSettings()
+    combined.putAll(mobile.entries.sortedBy { it.key }.associate { it.toPair() })
+    // Export defaults once, after combining actual owners. A platform-only export
+    // must not replace a saved Live TV choice with an injected untouched default.
+    val data = LiveTvBackup.exportForSync(combined).toMutableMap()
     if (usesPlatformVpnBackup) exportVpnBackup(data["vpn_profiles_v1"]?.let { (it as? JsonObject)?.optString("v") })?.let { native ->
         // Android owns the encrypted native copy; migrate then remove any older plaintext preference.
         if (rawData.value.containsKey("vpn_profiles_v1")) edit { it.remove("vpn_profiles_v1") }
@@ -185,23 +197,59 @@ internal fun LiveTvPreferencesStore.exportForSync(): JsonObject {
  * Replaces this device's Live TV setup with [data] from [exportForSync], keeping per-device
  * state. Returns the playlists whose address or login changed: they need downloading again.
  */
-internal fun LiveTvPreferencesStore.importFromSync(data: JsonObject, applyVpnBackup: Boolean = true): Set<String> {
+internal fun LiveTvPreferencesStore.importFromSync(
+    data: JsonObject,
+    applyVpnBackup: Boolean = true,
+    restoreDeviceSettings: Boolean = false,
+): Set<String> {
+    val portable = DeviceLocalSettingsBackup.forSync(data)
     // Validate before native VPN restore or any preference changes.
     UsenetBackupCompatibility.validate(data)
+    portable.forEach { (key, entry) ->
+        if (key == LiveTvKeys.onDemandArtworkSource || key in MobileSetupSettings.seekKeys || key.startsWith(MobileSetupSettings.PREFIX)) {
+            require(entry is JsonObject && MobileSetupSettings.validEntry(key, entry)) { "Invalid mobile setup preference" }
+        }
+    }
     val nativeVpnRestored = applyVpnBackup && usesPlatformVpnBackup &&
-        data.optJSONObject("vpn_profiles_v1")?.optString("v")?.let { restoreVpnBackup(it) } == true
+        portable.optJSONObject("vpn_profiles_v1")?.optString("v")?.let { restoreVpnBackup(it) } == true
     val preferences = if (usesPlatformVpnBackup && (nativeVpnRestored || !applyVpnBackup)) {
-        JsonObject(data.filterKeys { it != "vpn_profiles_v1" })
-    } else data
+        JsonObject(portable.filterKeys { it != "vpn_profiles_v1" })
+    } else portable
+    val incoming = if (restoreDeviceSettings) JsonObject(preferences + DeviceLocalSettingsBackup.entries(data)) else preferences
+    val fullSetup = LiveTvBackup.syncHasSources(preferences)
     var changed: Set<String> = emptySet()
-    edit { p ->
-        val imported = LiveTvBackup.importInto(p, preferences)
+    var nativeChoices = emptyMap<String, PrefValue>()
+    editImported { p ->
+        val imported = LiveTvBackup.importInto(p, incoming, restoreDeviceSettings)
         changed = imported.changed
+        val restored = imported.data.toMutableMap()
+        for ((key, value) in imported.data) {
+            if (!key.startsWith(MobileSetupSettings.LAYOUT)) continue
+            val raw = key.removePrefix(MobileSetupSettings.LAYOUT)
+            if (MobileSetupSettings.isLocalLayout(raw, settingDefaults) &&
+                settingDefaults[raw.replace(LiveTvKeys.PROFILE_SUFFIX, "")]?.let { it::class == value::class } == true
+            ) {
+                // A complete legacy backup resets absent raw options to their original
+                // defaults. A source-free settings patch only changes entries it carries.
+                if (key in preferences || (raw !in preferences && !fullSetup)) restored[raw] = value
+                else if (restored[raw] != value) restored.remove(key)
+            }
+        }
+        // A missing entry in an older backup is not a reset. Device-native preferences have
+        // one owner; a platform that does not implement them can carry them opaquely.
+        nativeChoices = restored.filterKeys { it in preferences && !LiveTvKeys.isDeviceLocalSettingKey(it) && ownsPlatformSetting(it) }
+        restored.keys.removeAll { !LiveTvKeys.isDeviceLocalSettingKey(it) && ownsPlatformSetting(it) }
         p.clear()
-        p.putAll(imported.data)
+        p.putAll(restored)
         // A setup from an older version: its one-for-everything time shifts onto each source.
         moveTimeShifts(p)
     }
+    if (restoreDeviceSettings) {
+        (DeviceLocalSettingsBackup.values(data)[LiveTvKeys.recordingKeepDays] as? PrefValue.Int)?.let { restored ->
+            editDevice { it["recording_retention_confirmed_days"] = restored }
+        }
+    }
+    restorePlatformSettings(nativeChoices)
     return changed
 }
 
