@@ -44,7 +44,7 @@ internal object PlayerPlaybackNetworking {
         }
     }
 
-    private val playbackHttpClient: OkHttpClient by lazy {
+    internal val playbackHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .dns(IPv4FirstDns(com.nuvio.app.features.livetv.data.ForkDns.playback))
             .sslSocketFactory(sslContext.socketFactory, trustAllManager)
