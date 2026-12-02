@@ -2,6 +2,7 @@ package com.nuvio.app.features.livetv.record
 
 import platform.Foundation.NSString
 import platform.Foundation.create
+import platform.Foundation.precomposedStringWithCanonicalMapping
 
 /** Recordings aren't built for iOS yet: nothing is written, nothing is scheduled. */
 internal actual object RecordingPlatform {
