@@ -74,6 +74,7 @@ const nextEpisodeStatus = document.getElementById("nextEpisodeStatus");
 const nextEpisodeAction = document.getElementById("nextEpisodeAction");
 const sourcesButton = document.getElementById("sourcesButton");
 const episodesButton = document.getElementById("episodesButton");
+const externalPlayerButton = document.getElementById("externalPlayerButton");
 const chaptersButton = document.getElementById("chaptersButton");
 const chaptersLabel = document.getElementById("chaptersLabel");
 const chapterTitle = document.getElementById("chapterTitle");
@@ -2898,6 +2899,8 @@ const renderChrome = () => {
   setVisible(videoSettingsButton, Boolean(state.showVideoSettings));
   setVisible(sourcesButton, Boolean(state.showSources));
   setVisible(episodesButton, Boolean(state.showEpisodes));
+  setVisible(externalPlayerButton, Boolean(state.showExternalPlayer));
+  setActionButtonLabel("external", state.externalPlayerLabel || "Open in external player");
   const hasChapters = Array.isArray(state.chapters) && state.chapters.length > 0;
   setVisible(chaptersButton, hasChapters);
   setTextContent(chaptersLabel, state.chaptersLabel || "Chapters");
