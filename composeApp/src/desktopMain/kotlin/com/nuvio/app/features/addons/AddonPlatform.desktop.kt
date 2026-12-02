@@ -241,3 +241,9 @@ private fun readResponseBody(body: ResponseBody?): String {
         String(bytes, Charsets.UTF_8)
     }
 }
+
+internal actual suspend fun httpGetRawForPlaylistRefresh(
+    url: String,
+    headers: Map<String, String>,
+    maxResponseBodyBytes: Int,
+): RawHttpResponse = httpRequestRaw("GET", url, headers, "", maxResponseBodyBytes = maxResponseBodyBytes)

@@ -79,6 +79,11 @@ internal object DesktopStorage {
         private val properties = Properties()
         private var loaded = false
 
+        fun keys(): Set<String> = synchronized(lock) {
+            ensureLoaded()
+            properties.stringPropertyNames()
+        }
+
         fun contains(key: String): Boolean = synchronized(lock) {
             ensureLoaded()
             properties.containsKey(key)

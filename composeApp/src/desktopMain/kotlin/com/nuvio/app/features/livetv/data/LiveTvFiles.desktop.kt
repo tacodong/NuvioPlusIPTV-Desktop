@@ -105,6 +105,34 @@ internal actual object LiveTvFiles {
 
     actual fun list(dir: String): List<String> = dir(dir).listFiles()?.filter { it.isFile && !it.name.startsWith(".livetv-") }?.map { it.name }.orEmpty()
 
+    fun storeGuideFile(input: InputStream, dir: String, name: String, maxBytes: Long): Boolean = runCatching {
+        val target = file(dir, name)
+        val tmp = temporary(target)
+        try {
+            unzipIfNeeded(BufferedInputStream(input, 64 * 1024)).use { decoded ->
+                val head = decoded.readNBytes(8 * 1024)
+                if (!head.decodeToString().contains("<tv", ignoreCase = true)) return false
+                var bytes = head.size.toLong()
+                require(bytes <= maxBytes)
+                GZIPOutputStream(tmp.outputStream().buffered(64 * 1024)).use { out ->
+                    out.write(head)
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val size = decoded.read(buffer)
+                        if (size < 0) break
+                        bytes += size
+                        require(bytes <= maxBytes) { "Guide file is too large" }
+                        out.write(buffer, 0, size)
+                    }
+                }
+            }
+            publish(tmp, target)
+            true
+        } finally {
+            tmp.delete()
+        }
+    }.getOrDefault(false)
+
     actual suspend fun download(
         url: String,
         dir: String,
