@@ -9,6 +9,7 @@ This branch follows both projects. homelessbrian's `dev` and Nuvio Desktop's `De
 - **Live TV guide:** the Android TV app's layout. A two-hour window that fills the width, channel numbers and logos, an info panel with the show's poster, and Recordings and Guide display buttons.
 - **Live preview (off by default):** click a channel to preview it, muted, in the info panel; click it again for full screen. Turn it on under ⚙ Guide display. It uses noticeably more CPU, memory and battery while a preview plays.
 - **Sports:** league cards in a grid, and a Pick your teams picker (sport, league, teams, search).
+- **External players:** open streams in IINA, VLC, mpv or Infuse. Choose it under Settings → Playback → Player, or hand off a stream that's already playing with the **External** button in the player bar.
 - **Mouse and trackpad:** right-click for channel options, scroll the guide sideways, and swipe or use the arrows on the Home hero.
 - **Lighter on resources:** the guide is kept on disk rather than in memory, and normal (SDR) video is drawn without HDR compositing.
 
@@ -16,9 +17,9 @@ Phones and tablets keep their own layouts: the wide ones only switch on in the d
 
 ## Install
 
-1. Download `Nuvio+IPTV-macOS-arm64.zip` from the latest release (Apple silicon).
-2. Unzip it and move **Nuvio+IPTV** to Applications.
-3. The app isn't signed by Apple yet, so macOS blocks it the first time. In Terminal, run:
+1. Download `Nuvio+IPTV-macOS-arm64.dmg` from the [latest release](https://github.com/tacodong/NuvioPlusIPTV-Desktop/releases) (Apple silicon: Apple menu → About This Mac shows an "Apple M…" chip).
+2. Open the .dmg and drag **Nuvio+IPTV** to Applications.
+3. The app isn't signed by Apple yet, so macOS blocks it the first time. Open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**. Or, in Terminal:
 
    ```bash
    xattr -dr com.apple.quarantine "/Applications/Nuvio+IPTV.app"
@@ -37,4 +38,4 @@ Nuvio+IPTV keeps its own data separate from the regular Nuvio app, so you can ha
 
 ## Building it yourself
 
-The same as Nuvio Desktop: JDK 17, then `./gradlew :composeApp:createDistributable`. The app is in `composeApp/build/compose/binaries/main/app/`. Sign-in needs `NUVIO_SUPABASE_URL` and `NUVIO_SUPABASE_ANON_KEY` in `local.properties`.
+The same as Nuvio Desktop: JDK 17, then `./gradlew :composeApp:createDistributable` (the app lands in `composeApp/build/compose/binaries/main/app/`) or `./gradlew :composeApp:packageDmg`. Sign-in needs `NUVIO_SUPABASE_URL` and `NUVIO_SUPABASE_ANON_KEY` in `local.properties`.
