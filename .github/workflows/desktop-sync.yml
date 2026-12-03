@@ -135,6 +135,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
           NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
+          # homelessbrian's livetv-cloud key, for Setup Sync. Unset, the app falls back to /v1 sync,
+          # which his service has retired, so sync shows "Couldn't reach sync".
+          LIVETV_APP_KEY: ${{ secrets.LIVETV_APP_KEY }}
         shell: bash # with pipefail, so a failed build stops here
         run: |
           # The build expects local.properties; write it on the runner from the repo secrets.

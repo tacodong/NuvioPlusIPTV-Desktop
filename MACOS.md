@@ -39,6 +39,7 @@ Nuvio+IPTV keeps its own data separate from the regular Nuvio app, so you can ha
 - Multiview
 - Intel Macs (Apple silicon only for now)
 - Signed, notarised builds
+- Setup Sync: homelessbrian's sync service only accepts builds with his app key. Once he provides one, it goes in the `LIVETV_APP_KEY` repo secret (or `local.properties` for your own builds) and sync works. Until then, use Live TV backup export and import.
 - Portal (Stalker) channels that need the provider's own authenticated player
 
 ## Building it yourself
