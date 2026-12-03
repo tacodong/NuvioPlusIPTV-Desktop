@@ -79,6 +79,8 @@ import nuvio.composeapp.generated.resources.livetv_sports_following
 import nuvio.composeapp.generated.resources.livetv_sports_pick_teams
 import nuvio.composeapp.generated.resources.livetv_sports_picker_help
 import nuvio.composeapp.generated.resources.livetv_sports_picker_no_leagues
+import nuvio.composeapp.generated.resources.livetv_sports_follow_league
+import nuvio.composeapp.generated.resources.livetv_sports_following_league
 import nuvio.composeapp.generated.resources.livetv_sports_picker_no_matches
 import nuvio.composeapp.generated.resources.livetv_sports_picker_no_teams
 import nuvio.composeapp.generated.resources.livetv_sports_picker_results
@@ -96,7 +98,7 @@ internal fun PickYourTeamsSheet(settings: SportsSettings, follows: SportsFollows
             .sortedByDescending { it.id in active }
     }
     LaunchedEffect(Unit) { if (!follows.setUp) repo.markSetUp() }
-    PickYourTeamsSheet(leagues, follows, repo::teams, repo::toggleTeam, onDismiss)
+    PickYourTeamsSheet(leagues, follows, repo::teams, repo::toggleTeam, onDismiss, onToggleLeague = { repo.togglePin(it.id) })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,6 +109,8 @@ internal fun PickYourTeamsSheet(
     teamsFor: suspend (League) -> List<TeamInfo>,
     onToggle: (TeamInfo) -> Unit,
     onDismiss: () -> Unit,
+    // Following a league (as on TV): its schedule gets a row on My Sports, teams or not.
+    onToggleLeague: (League) -> Unit = {},
 ) {
     val tokens = MaterialTheme.nuvio
     val wide = isWideLiveTvWindow()
@@ -186,9 +190,19 @@ internal fun PickYourTeamsSheet(
                         key(sport) {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(sportLeagues, key = { it.id }) { item ->
-                                    Chip(item.name, selected = item == league, onClick = { leagueId = item.id })
+                                    val label = if (item.id in follows.pins) "★  ${item.name}" else item.name
+                                    Chip(label, selected = item == league, onClick = { leagueId = item.id })
                                 }
                             }
+                        }
+                        if (league != null) {
+                            val leagueFollowed = league.id in follows.pins
+                            Chip(
+                                if (leagueFollowed) "★  " + stringResource(Res.string.livetv_sports_following_league, league.name)
+                                else "☆  " + stringResource(Res.string.livetv_sports_follow_league, league.name),
+                                selected = leagueFollowed,
+                                onClick = { onToggleLeague(league) },
+                            )
                         }
                     }
                     if (!searching && loading) {

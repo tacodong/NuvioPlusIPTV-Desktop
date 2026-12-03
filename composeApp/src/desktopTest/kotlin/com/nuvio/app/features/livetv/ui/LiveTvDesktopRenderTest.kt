@@ -357,7 +357,9 @@ class LiveTvDesktopRenderTest {
                 }, onToggle = { team ->
                     val old = follows.followedTeam(team)
                     follows = follows.copy(teams = if (old == null) follows.teams + team.asFollow() else follows.teams - old)
-                }, onDismiss = { open = false })
+                }, onDismiss = { open = false }, onToggleLeague = { league ->
+                    follows = follows.copy(pins = if (league.id in follows.pins) follows.pins - league.id else follows.pins + league.id)
+                })
             }.withScene {
                 text("Pick your teams")
                 text("Search teams across all leagues")
@@ -382,6 +384,12 @@ class LiveTvDesktopRenderTest {
                 assertEquals(ToggleableState.On, toggle)
                 click(second.boundsInWindow.center)
                 assertEquals(null, follows.followedTeam(proTeams[1]))
+                // The whole league can be followed too, as on TV.
+                click(text("☆  Follow ${leagues[0].name}").boundsInWindow.center)
+                assertTrue(leagues[0].id in follows.pins)
+                text("★  ${leagues[0].name}")
+                click(text("★  Following ${leagues[0].name}").boundsInWindow.center)
+                assertTrue(leagues[0].id !in follows.pins)
                 click(text(leagues[1].name).boundsInWindow.center)
                 text(collegeTeam.fullName)
                 click(text("🏒  Hockey").boundsInWindow.center)
