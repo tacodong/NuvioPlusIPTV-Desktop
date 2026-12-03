@@ -5,8 +5,8 @@ compatibility_date = "2026-11-01"
 [vars]
 AUTH_URL = "https://api.nuvio.tv"
 
-# database_id is filled in by `wrangler d1 create livetv-sync-standin` (see README.md).
+# Created with `wrangler d1 create livetv-sync-standin` (see README.md).
 [[d1_databases]]
 binding = "DB"
 database_name = "livetv-sync-standin"
-database_id = "REPLACE_ON_FIRST_DEPLOY"
+database_id = "a0bdd995-dd4f-4c3e-8b73-0e7076920544"
