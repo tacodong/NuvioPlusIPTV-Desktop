@@ -157,7 +157,7 @@ jobs:
           1. Open the .dmg and drag **Nuvio+IPTV** to Applications.
           2. Open it once. macOS will block it; go to **System Settings → Privacy & Security** and click **Open Anyway**. (Or in Terminal: \`xattr -dr com.apple.quarantine "/Applications/Nuvio+IPTV.app"\`.)
 
-          Already installed? With **Update channel** set to Beta in Settings, the app offers this update itself.
+          Already installed? The app offers this update itself.
 
           What changed: [his release notes](https://github.com/homelessbrian/NuvioPlusIPTV-Mobile/releases/tag/$base). Details: [MACOS.md](https://github.com/${{ github.repository }}/blob/desktop/MACOS.md)
 

@@ -17,7 +17,7 @@ Phones and tablets keep their own layouts: the wide ones only switch on in the d
 
 ## Versions
 
-Each Mac build is homelessbrian's release plus a Mac build number: **1.1.0-beta.3-iptv.3.mac.2** is his 1.1.0-beta.3-iptv.3 with the second Mac build on top. New Mac builds are published automatically: when the daily sync brings in a new release of his, a GitHub Mac runner builds and publishes its `.mac.1`. The app checks this repo's releases and offers the next one in-app when **Update channel** is set to **Beta** in Settings (every build counts as a beta, so the Stable channel never sees one).
+Each Mac build is homelessbrian's release plus a Mac build number: **1.1.0-beta.3-iptv.3.mac.2** is his 1.1.0-beta.3-iptv.3 with the second Mac build on top. New Mac builds are published automatically: when the daily sync brings in a new release of his, a GitHub Mac runner builds and publishes its `.mac.1`. The app checks this repo's releases and offers the next one in-app.
 
 ## Install
 
