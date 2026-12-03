@@ -135,7 +135,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
           NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
-        run: scripts/build-mac-release.sh | tee build.txt
+        shell: bash # with pipefail, so a failed build stops here
+        run: |
+          # The build expects local.properties; write it on the runner from the repo secrets.
+          printf 'NUVIO_SUPABASE_URL=%s\nNUVIO_SUPABASE_ANON_KEY=%s\n' "$NUVIO_SUPABASE_URL" "$NUVIO_SUPABASE_ANON_KEY" > local.properties
+          scripts/build-mac-release.sh | tee build.txt
 
       - name: Publish the release
         env:
