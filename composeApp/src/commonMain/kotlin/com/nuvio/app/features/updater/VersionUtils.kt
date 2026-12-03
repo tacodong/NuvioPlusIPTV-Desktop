@@ -79,6 +79,10 @@ internal object VersionUtils {
     // Desktop historically compares numeric version components and falls back to
     // treating a changed, non-empty release label as a new release.
     fun isRemoteNewerLegacy(remote: String?, local: String?): Boolean {
+        val remoteIptv = parseIptvVersion(remote)
+        val localIptv = parseIptvVersion(local)
+        if (remoteIptv != null && localIptv != null) return compareIptvVersions(remoteIptv, localIptv) > 0
+
         val remoteParts = parseLegacyVersionParts(remote)
         val localParts = parseLegacyVersionParts(local)
 
@@ -105,5 +109,40 @@ internal object VersionUtils {
             .filter { it.isNotBlank() }
             .mapNotNull { token -> token.takeWhile(Char::isDigit).toIntOrNull() }
         return parts.takeIf { it.isNotEmpty() }
+    }
+
+    // Nuvio + IPTV tags are <version>[-alpha|beta|rc.N]-iptv.N[.mac.N]. Digits alone would rank
+    // 1.1.0-iptv.1 (a stable release) below 1.1.0-beta.3-iptv.3, so these tags are compared by
+    // their parts: version, then pre-release stage (none = final), then iptv build, then mac build.
+    private val iptvVersionPattern = Regex(
+        "^(\\d+)\\.(\\d+)\\.(\\d+)(?:-(alpha|beta|rc)(?:\\.?(\\d+))?)?-iptv\\.(\\d+)(?:\\.mac\\.(\\d+))?$",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun parseIptvVersion(raw: String?): List<Long>? {
+        val match = iptvVersionPattern.matchEntire(normalize(raw)) ?: return null
+        val groups = match.groupValues
+        val stage = when (groups[4].lowercase()) {
+            "alpha" -> 0L
+            "beta" -> 1L
+            "rc" -> 2L
+            else -> 3L
+        }
+        return listOf(
+            groups[1].toLongOrNull() ?: return null,
+            groups[2].toLongOrNull() ?: return null,
+            groups[3].toLongOrNull() ?: return null,
+            stage,
+            groups[5].toLongOrNull() ?: 0L,
+            groups[6].toLongOrNull() ?: return null,
+            groups[7].toLongOrNull() ?: 0L,
+        )
+    }
+
+    private fun compareIptvVersions(left: List<Long>, right: List<Long>): Int {
+        for (index in left.indices) {
+            compareValues(left[index], right[index]).takeIf { it != 0 }?.let { return it }
+        }
+        return 0
     }
 }

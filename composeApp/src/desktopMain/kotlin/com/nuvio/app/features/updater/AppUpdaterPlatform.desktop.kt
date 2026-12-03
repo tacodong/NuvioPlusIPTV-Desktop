@@ -174,7 +174,11 @@ actual object AppUpdaterPlatform {
     private fun launchInstaller(updateFile: File) {
         val command = when (currentOs) {
             DesktopUpdaterOs.WINDOWS -> windowsInstallerCommand(updateFile)
-            DesktopUpdaterOs.MACOS -> listOf("open", updateFile.absolutePath)
+            DesktopUpdaterOs.MACOS -> macInstallerCommand(
+                updateFile = updateFile,
+                appBundlePath = macAppBundlePath(System.getProperty(jpackageAppPathProperty)),
+                currentPid = ProcessHandle.current().pid(),
+            )
             DesktopUpdaterOs.LINUX -> linuxInstallerCommand(
                 method = linuxInstallMethod,
                 updateFile = updateFile,
@@ -183,7 +187,13 @@ actual object AppUpdaterPlatform {
             )
             DesktopUpdaterOs.UNKNOWN -> error("Desktop updates are not supported on this operating system.")
         }
-        ProcessBuilder(command).start()
+        // The installer outlives this process, so its output goes to a file rather than a pipe
+        // that would close (and kill a script writing to it) when the app exits.
+        val log = File(updatesDir(), "install.log")
+        ProcessBuilder(command)
+            .redirectOutput(ProcessBuilder.Redirect.to(log))
+            .redirectErrorStream(true)
+            .start()
     }
 
     private fun scheduleAppExit() {
@@ -379,3 +389,48 @@ internal fun appImageReplaceScript(
 }
 
 private fun singleQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+// jpackage's launcher lives at <bundle>.app/Contents/MacOS/<name>; the bundle is what gets replaced.
+internal fun macAppBundlePath(jpackageAppPath: String?): String? {
+    var file: File? = jpackageAppPath?.takeIf { it.isNotBlank() }?.let(::File) ?: return null
+    while (file != null) {
+        if (file.name.endsWith(".app")) return file.absolutePath
+        file = file.parentFile
+    }
+    return null
+}
+
+// Opening the .dmg leaves the user to drag the app over the old one. Instead, once this process
+// has exited, copy the new app out of the image into the running app's place and start it.
+// The download came from this app, not a browser, so it carries no quarantine flag and macOS
+// opens it without the Privacy & Security step. Any failure falls back to opening the .dmg.
+internal fun macInstallerCommand(
+    updateFile: File,
+    appBundlePath: String?,
+    currentPid: Long,
+): List<String> {
+    if (appBundlePath.isNullOrBlank() || !updateFile.extension.equals("dmg", ignoreCase = true)) {
+        return listOf("open", updateFile.absolutePath)
+    }
+    val dmg = singleQuote(updateFile.absolutePath)
+    val target = singleQuote(appBundlePath)
+    val staged = singleQuote("$appBundlePath.updating")
+    val old = singleQuote("$appBundlePath.previous")
+    val script = buildString {
+        append("i=0; ")
+        append("while [ \$i -lt $macExitWaitTicks ] && kill -0 $currentPid 2>/dev/null; do sleep 0.1; i=\$((i+1)); done; ")
+        append("mnt=\$(mktemp -d) || { open $dmg; exit 1; }; ")
+        append("if ! hdiutil attach -nobrowse -noautoopen -readonly -mountpoint \"\$mnt\" $dmg; then open $dmg; exit 1; fi; ")
+        append("src=\$(find \"\$mnt\" -maxdepth 1 -name '*.app' -type d | head -n 1); ")
+        append("rm -rf -- $staged $old; ")
+        append("if [ -n \"\$src\" ] && ditto \"\$src\" $staged && mv -- $target $old && mv -- $staged $target; then ")
+        append("rm -rf -- $old; xattr -dr com.apple.quarantine $target 2>/dev/null; ")
+        append("hdiutil detach -quiet \"\$mnt\"; rmdir \"\$mnt\" 2>/dev/null; rm -f -- $dmg; open $target; ")
+        append("else ")
+        append("[ -d $old ] && [ ! -d $target ] && mv -- $old $target; rm -rf -- $staged; ")
+        append("hdiutil detach -quiet \"\$mnt\"; rmdir \"\$mnt\" 2>/dev/null; open $dmg; fi")
+    }
+    return listOf("sh", "-c", script)
+}
+
+private const val macExitWaitTicks = 100

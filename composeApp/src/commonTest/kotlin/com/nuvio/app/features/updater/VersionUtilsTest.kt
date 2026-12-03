@@ -46,4 +46,25 @@ class VersionUtilsTest {
     fun `current beta naming is recognized as prerelease`() {
         assertTrue(VersionUtils.isPrerelease("0.8.12-beta"))
     }
+
+    @Test
+    fun `iptv mac builds are ordered by mac build number`() {
+        assertTrue(VersionUtils.isRemoteNewerLegacy("1.1.0-beta.3-iptv.3.mac.2", "1.1.0-beta.3-iptv.3.mac.1"))
+        assertFalse(VersionUtils.isRemoteNewerLegacy("1.1.0-beta.3-iptv.3.mac.1", "1.1.0-beta.3-iptv.3.mac.2"))
+        assertFalse(VersionUtils.isRemoteNewerLegacy("1.1.0-beta.3-iptv.3.mac.2", "1.1.0-beta.3-iptv.3.mac.2"))
+    }
+
+    @Test
+    fun `next iptv release is newer than a mac build of the previous one`() {
+        assertTrue(VersionUtils.isRemoteNewerLegacy("1.1.0-beta.3-iptv.4.mac.1", "1.1.0-beta.3-iptv.3.mac.9"))
+        assertTrue(VersionUtils.isRemoteNewerLegacy("1.1.0-beta.10-iptv.1.mac.1", "1.1.0-beta.9-iptv.7.mac.2"))
+    }
+
+    @Test
+    fun `final iptv release is newer than its betas`() {
+        assertTrue(VersionUtils.isRemoteNewerLegacy("1.1.0-iptv.1.mac.1", "1.1.0-beta.3-iptv.3.mac.2"))
+        assertFalse(VersionUtils.isRemoteNewerLegacy("1.1.0-beta.3-iptv.3.mac.2", "1.1.0-iptv.1.mac.1"))
+        assertTrue(VersionUtils.isRemoteNewerLegacy("1.1.0-rc.1-iptv.1.mac.1", "1.1.0-beta.3-iptv.3.mac.2"))
+        assertTrue(VersionUtils.isRemoteNewerLegacy("1.2.0-beta.1-iptv.1.mac.1", "1.1.0-iptv.5.mac.3"))
+    }
 }

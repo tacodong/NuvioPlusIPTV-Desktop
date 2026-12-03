@@ -17,7 +17,7 @@ Phones and tablets keep their own layouts: the wide ones only switch on in the d
 
 ## Versions
 
-Each Mac build is homelessbrian's release plus a Mac build number: **1.1.0-beta.3-iptv.3.mac.2** is his 1.1.0-beta.3-iptv.3 with the second Mac build on top. New Mac builds are published automatically: when the daily sync brings in a new release of his, a GitHub Mac runner builds and publishes its `.mac.1`. The app checks this repo's releases and offers the next one in-app.
+Each Mac build is homelessbrian's release plus a Mac build number: **1.1.0-beta.3-iptv.3.mac.2** is his 1.1.0-beta.3-iptv.3 with the second Mac build on top. New Mac builds are published automatically: when the daily sync brings in a new release of his, a GitHub Mac runner builds and publishes its `.mac.1`. The app checks this repo's releases each time it starts (and from Settings → Check for updates); accept the update and it installs itself and reopens.
 
 ## Install
 
@@ -29,6 +29,7 @@ Each Mac build is homelessbrian's release plus a Mac build number: **1.1.0-beta.
    xattr -dr com.apple.quarantine "/Applications/Nuvio+IPTV.app"
    ```
 
+   You only do this once: updates installed from inside the app replace it in place and open without the prompt. A `.dmg` downloaded again in a browser is blocked again, so repeat this step if you reinstall that way.
 4. Open it and sign in to your Nuvio account. Your Live TV setup follows your account, like on TV and phone.
 
 Nuvio+IPTV keeps its own data separate from the regular Nuvio app, so you can have both installed.
