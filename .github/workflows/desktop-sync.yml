@@ -2,14 +2,24 @@
 # (dev) and Nuvio Desktop (Dev). Each is merged in on its own; a clean merge is pushed, and a
 # conflicting one is left alone and reported as an issue listing the files both sides changed.
 #
+# Then, if the branch now contains a homelessbrian release that has no Mac build yet, the release
+# job builds the .dmg on a GitHub Mac runner (scripts/build-mac-release.sh) and publishes it as
+# <his release>.mac.N. Run it by hand with "Build a Mac release" ticked to publish the next .mac.N
+# of the current base anyway, e.g. after a Mac-only fix.
+#
 # automation-workflow:v1
-# {"owner":"tacodong","outcome":"Vikunja #189 (macOS Live TV and Sports)","source":".github/workflows/desktop-sync.yml on the fork's desktop branch","scheduler":"github-actions","schedule":"0 9 * * *","timezone":"UTC","failure":"GitHub Actions failure email to the repo owner, plus a 'sync-conflict' issue on the fork","missed_run":{"reason":"no external heartbeat; GitHub pauses schedules after 60 days without repo activity","owner":"tacodong","expires":"2027-01-31T00:00:00Z"},"catalogue":{"reason":"not yet registered in xyOps","owner":"tacodong","expires":"2027-01-31T00:00:00Z"}}
+# {"owner":"tacodong","outcome":"Vikunja #189 (macOS Live TV and Sports)","source":".github/workflows/desktop-sync.yml on the fork's desktop branch","scheduler":"github-actions","schedule":"0 9 * * *","timezone":"UTC","failure":"GitHub Actions failure email to the repo owner, a 'sync-conflict' issue on the fork, and release-watch emails for each published build","missed_run":{"reason":"no external heartbeat; GitHub pauses schedules after 60 days without repo activity","owner":"tacodong","expires":"2027-01-31T00:00:00Z"},"catalogue":{"reason":"not yet registered in xyOps","owner":"tacodong","expires":"2027-01-31T00:00:00Z"}}
 name: Desktop sync
 
 on:
   schedule:
     - cron: "0 9 * * *" # daily, 09:00 UTC
   workflow_dispatch:
+    inputs:
+      release:
+        description: Build a Mac release even if this base already has one
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -22,6 +32,9 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.decide.outputs.release }}
+      sha: ${{ steps.decide.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,3 +88,72 @@ jobs:
             git push origin HEAD:desktop
           fi
           exit $failed
+
+      # Runs even when one source conflicted: whatever did merge is on the branch and can ship.
+      - name: Decide whether to build a Mac release
+        id: decide
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.release || false }}
+        run: |
+          git fetch --quiet --force iptv 'refs/tags/*:refs/tags/*'
+          base=$(git describe --tags --abbrev=0 --match '*-iptv.*' --exclude '*.mac.*' HEAD)
+          built=$(gh release list --limit 100 --json tagName -q '.[].tagName' | grep -cF "$base.mac." || true)
+          if [ "$FORCE" = "true" ] || [ "$built" = "0" ]; then release=true; else release=false; fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Mac release: base $base has $built build(s); building: $release." >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    needs: sync
+    if: ${{ !cancelled() && needs.sync.outputs.release == 'true' }}
+    runs-on: macos-15 # Apple silicon
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.sync.outputs.sha }}
+          fetch-depth: 0
+
+      # After checkout so git-lfs sees .lfsconfig, which points at Nuvio Desktop's LFS store.
+      - name: Fetch LFS files
+        run: git lfs install --local && git lfs pull
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Build the .dmg
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
+          NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
+        run: scripts/build-mac-release.sh | tee build.txt
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.sync.outputs.sha }}
+        run: |
+          version=$(sed -n 's/^version: //p' build.txt)
+          dmg=$(sed -n 's/^dmg: //p' build.txt)
+          sum=$(sed -n 's/^sha256: //p' build.txt)
+          base=${version%.mac.*}
+          cat > notes.md <<EOF
+          Nuvio + IPTV for Mac: homelessbrian's [$base](https://github.com/homelessbrian/NuvioPlusIPTV-Mobile/releases/tag/$base) with Mac build ${version##*.mac.}, plus the latest Nuvio Desktop. Built automatically by the daily desktop sync.
+
+          **Install (Apple silicon only, not signed by Apple)**
+          1. Open the .dmg and drag **Nuvio+IPTV** to Applications.
+          2. Open it once. macOS will block it; go to **System Settings → Privacy & Security** and click **Open Anyway**. (Or in Terminal: \`xattr -dr com.apple.quarantine "/Applications/Nuvio+IPTV.app"\`.)
+
+          Already installed? With **Update channel** set to Beta in Settings, the app offers this update itself.
+
+          What changed: [his release notes](https://github.com/homelessbrian/NuvioPlusIPTV-Mobile/releases/tag/$base). Details: [MACOS.md](https://github.com/${{ github.repository }}/blob/desktop/MACOS.md)
+
+          SHA-256: \`$sum\`
+          EOF
+          gh release create "$version" "$dmg" --target "$SHA" --prerelease --title "$version" --notes-file notes.md
+          echo "Published [$version](https://github.com/${{ github.repository }}/releases/tag/$version)." >> "$GITHUB_STEP_SUMMARY"
