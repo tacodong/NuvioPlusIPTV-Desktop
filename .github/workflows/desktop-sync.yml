@@ -112,7 +112,7 @@ jobs:
   release:
     needs: sync
     if: ${{ !cancelled() && needs.sync.outputs.release == 'true' }}
-    runs-on: macos-14 # Apple silicon (macos-15 queues were timing out)
+    runs-on: macos-26 # Apple silicon
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
