@@ -85,7 +85,9 @@ jobs:
           merge_source refs/remotes/desktop/Dev "Nuvio Desktop Dev"
 
           if [ "$(git rev-parse HEAD)" != "$before" ]; then
-            git push origin HEAD:desktop
+            # .lfsconfig points LFS at Nuvio Desktop's store, which this token can't push to or
+            # verify locks on; merged LFS files already live there, so skip the LFS pre-push hook.
+            git push --no-verify origin HEAD:desktop
           fi
           exit $failed
 
@@ -98,11 +100,13 @@ jobs:
           FORCE: ${{ inputs.release || false }}
         run: |
           git fetch --quiet --force iptv 'refs/tags/*:refs/tags/*'
-          base=$(git describe --tags --abbrev=0 --match '*-iptv.*' --exclude '*.mac.*' HEAD)
+          git fetch --quiet origin desktop
+          base=$(git describe --tags --abbrev=0 --match '*-iptv.*' --exclude '*.mac.*' FETCH_HEAD)
           built=$(gh release list --limit 100 --json tagName -q '.[].tagName' | grep -cF "$base.mac." || true)
           if [ "$FORCE" = "true" ] || [ "$built" = "0" ]; then release=true; else release=false; fi
           echo "release=$release" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # Build what is actually on the branch, even if this run's push failed.
+          echo "sha=$(git ls-remote origin refs/heads/desktop | cut -f1)" >> "$GITHUB_OUTPUT"
           echo "Mac release: base $base has $built build(s); building: $release." >> "$GITHUB_STEP_SUMMARY"
 
   release:
