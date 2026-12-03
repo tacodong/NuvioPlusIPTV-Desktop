@@ -79,6 +79,9 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
     @get:Input
     abstract val appKey: Property<String>
 
+    @get:Input
+    abstract val syncUrl: Property<String>
+
     @TaskAction
     fun generate() {
         val props = Properties()
@@ -265,6 +268,7 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
                 |    const val TEST_UPDATES_URL = "https://livetv-cloud.nuvioplusiptv.workers.dev"
                 |    const val TESTER_KEY = "${testerKey.get()}"
                 |    const val APP_KEY = "${appKey.get()}"
+                |    const val SYNC_URL = "${syncUrl.get()}"
                 |}
                 """.trimMargin()
             )
@@ -623,6 +627,9 @@ val generateRuntimeConfigs = tasks.register<GenerateRuntimeConfigsTask>("generat
     testerKey.set(if (isTestBuild) runtimeConfigValue("LIVETV_TESTER_KEY") else "")
     // Our own builds carry the app key (secret LIVETV_APP_KEY) for cloud sync and the sports files.
     appKey.set(runtimeConfigValue("LIVETV_APP_KEY"))
+    // Where Live TV Setup Sync goes; empty means homelessbrian's livetv-cloud. The Mac build points it at
+    // a stand-in until his service accepts that build (see sync-standin/).
+    syncUrl.set(runtimeConfigValue("LIVETV_SYNC_URL"))
     sentryEnvironment.set(
         when {
             requestedGradleTasks.any { "benchmark" in it } -> "benchmark"

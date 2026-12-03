@@ -138,6 +138,8 @@ jobs:
           # homelessbrian's livetv-cloud key, for Setup Sync. Unset, the app falls back to /v1 sync,
           # which his service has retired, so sync shows "Couldn't reach sync".
           LIVETV_APP_KEY: ${{ secrets.LIVETV_APP_KEY }}
+          # Until then, Setup Sync goes to our stand-in (sync-standin/). Delete this secret at cutover.
+          LIVETV_SYNC_URL: ${{ secrets.LIVETV_SYNC_URL }}
         shell: bash # with pipefail, so a failed build stops here
         run: |
           # The build expects local.properties; write it on the runner from the repo secrets.

@@ -1,0 +1,12 @@
+name = "livetv-sync-standin"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+AUTH_URL = "https://api.nuvio.tv"
+
+# database_id is filled in by `wrangler d1 create livetv-sync-standin` (see README.md).
+[[d1_databases]]
+binding = "DB"
+database_name = "livetv-sync-standin"
+database_id = "REPLACE_ON_FIRST_DEPLOY"

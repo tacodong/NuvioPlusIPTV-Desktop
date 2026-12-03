@@ -671,7 +671,8 @@ internal object LiveTvCloudSync {
     }
 
     /** Our own small service (the livetv-cloud Worker), the same one the TV app uses. */
-    const val CLOUD_URL = "https://livetv-cloud.nuvioplusiptv.workers.dev"
+    val CLOUD_URL: String = com.nuvio.app.features.updater.UpdateConfig.SYNC_URL.trim().trimEnd('/')
+        .ifEmpty { "https://livetv-cloud.nuvioplusiptv.workers.dev" }
     private const val UPDATED_TEXT = "Updated from your other device."
     private const val LOCAL_SETTINGS_TEXT = "Couldn't prepare this phone's Live TV settings for sync. Try again."
     private const val NETWORK_TEXT = "Couldn't reach sync. Will try again."
