@@ -100,7 +100,7 @@ internal fun rememberPlaybackAvailability(): PlaybackAvailability {
         UsenetRepository.ensureLoaded()
         UsenetRepository.uiState
     }.collectAsStateWithLifecycle()
-    return remember(addons, plugins, downloads, servers.revision, usenet.sources.ready, onDemandHasContent, onDemandOn) {
+    return remember(addons, plugins, downloads, servers.revision, onDemandHasContent, onDemandOn, usenet.sources.ready) {
         PlaybackAvailability(addons.addons, plugins)
     }
 }

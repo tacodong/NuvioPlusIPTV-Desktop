@@ -230,7 +230,7 @@ fun SportsScreen(
         } else when (tab) {
             SportsTab.MINE -> MySportsTab(known, follows, settings, matches, now, use24h, actions, onHighlights, onPick = { showTeamPicker = true })
             SportsTab.ALL -> AllEventsTab(events, known, follows, settings, matches, now, use24h, loading, actions, onHighlights)
-            SportsTab.FOLLOWING -> SportsFollowingTab(follows, settings, actions, onPickTeams = { showTeamPicker = true })
+            SportsTab.FOLLOWING -> SportsFollowingTab(follows, actions, onPickTeams = { showTeamPicker = true })
             SportsTab.NETWORKS -> SportsNetworksTab(actions)
         }
     }

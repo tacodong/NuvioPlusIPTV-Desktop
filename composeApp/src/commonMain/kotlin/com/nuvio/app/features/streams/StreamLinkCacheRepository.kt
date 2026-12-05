@@ -25,6 +25,7 @@ data class CachedStreamLink(
     val streamDescription: String? = null,
     val stalkerSourceId: String? = null,
     val stalkerStreamJson: String? = null,
+    val clearKeys: String? = null,
     /** A built-in Usenet release's NZB, kept without its indexer's API key; [url] is then blank. */
     val nzbUrl: String? = null,
     /** The kept release's name, which its binge group and outcome are found by. */
@@ -76,6 +77,7 @@ object StreamLinkCacheRepository {
         streamDescription: String? = null,
         stalkerSourceId: String? = null,
         stalkerStreamJson: String? = null,
+        clearKeys: String? = null,
         nzbUrl: String? = null,
         releaseTitle: String? = null,
         publishedAt: Long? = null,
@@ -110,6 +112,7 @@ object StreamLinkCacheRepository {
             streamDescription = streamDescription,
             stalkerSourceId = stalkerSourceId.takeIf { isPortal },
             stalkerStreamJson = portalRef?.encode(),
+            clearKeys = clearKeys,
             nzbUrl = nzbUrl,
             releaseTitle = releaseTitle,
             publishedAt = publishedAt,

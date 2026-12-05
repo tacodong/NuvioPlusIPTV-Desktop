@@ -196,6 +196,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             sourceAudioUrl = activeSourceAudioUrl,
             sourceHeaders = activeSourceHeaders,
             sourceResponseHeaders = activeSourceResponseHeaders,
+            clearKeys = activeStream?.behaviorHints?.clearKeys,
             externalSubtitles = externalSubtitles,
             streamType = activeStreamType,
             initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
@@ -648,6 +649,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                             ?.endsWith("googlevideo.com", ignoreCase = true) == true,
                     sourceHeaders = surfaceSource?.sourceHeaders.orEmpty(),
                     sourceResponseHeaders = surfaceSource?.sourceResponseHeaders.orEmpty(),
+                    clearKeys = surfaceSource?.clearKeys,
                     externalSubtitles = surfaceSource?.externalSubtitles.orEmpty(),
                     streamType = surfaceSource?.streamType,
                     continuousLive = sourceAvailable && isContinuousLivePlayback,
@@ -894,7 +896,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             chapters = chapters,
             onChaptersClick = if (chapters.isNotEmpty()) { { openChaptersPanel() } } else null,
             onOpenInExternalPlayer = args.onOpenInExternalPlayer
-                ?.takeUnless { activeStalkerMediaPolicy != null || ServerStreams.isServerSourceId(activeProviderAddonId) }
+                // External players cannot be handed ClearKey keys (or a portal's single-use links).
+                ?.takeUnless { activeStalkerMediaPolicy != null || ServerStreams.isServerSourceId(activeProviderAddonId) || activeStream?.behaviorHints?.clearKeys != null }
                 ?.let { openExternal ->
                 {
                     val loadedSubtitles = addonSubtitles
@@ -2088,6 +2091,9 @@ private fun BoxScope.RenderPlaybackOverlays(
                 nextEpisodeCardDismissed = true
                 showNextEpisodeCard = false
             },
+            stillWatchingCountdown = stillWatchingCountdown,
+            onContinueStillWatching = { if (!partyBlocksControl()) onStillWatchingContinue() },
+            onExitStillWatching = { exitFromStillWatching() },
             errorMessage = errorMessage,
             onDismissError = { requestBack() },
         )
@@ -2198,7 +2204,6 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             attachSelectedAddonSubtitleWithAutoSync(addon.url) // AutoSync hook
             if (hasBurnedInServerSubtitle) clearServerSubtitleTrack()
         },
-        onFetchAddonSubtitles = { fetchAddonSubtitlesForActiveItem() },
         onSubtitleStyleChanged = { style ->
             if (isAssSubtitleStyleActive) {
                 PlayerSettingsRepository.setAssSubtitleStyle(style)

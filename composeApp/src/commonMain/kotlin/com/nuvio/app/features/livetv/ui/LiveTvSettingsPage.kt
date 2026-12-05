@@ -8,6 +8,8 @@ import nuvio.composeapp.generated.resources.livetv_subtitle_position
 import nuvio.composeapp.generated.resources.livetv_subtitle_position_description
 import nuvio.composeapp.generated.resources.livetv_subtitle_size
 import nuvio.composeapp.generated.resources.livetv_subtitle_size_description
+import nuvio.composeapp.generated.resources.livetv_24_hour_clock
+import nuvio.composeapp.generated.resources.livetv_24_hour_clock_description
 
 import androidx.compose.foundation.rememberScrollState
 import com.nuvio.app.features.livetv.record.RecordingOptimizationPlatform
@@ -176,6 +178,8 @@ import nuvio.composeapp.generated.resources.livetv_logos_prefer_playlist
 import nuvio.composeapp.generated.resources.livetv_calendar_country_description
 import nuvio.composeapp.generated.resources.livetv_calendar_country
 import nuvio.composeapp.generated.resources.livetv_section_help
+import nuvio.composeapp.generated.resources.livetv_crash_report_title
+import nuvio.composeapp.generated.resources.livetv_crash_report_description
 import nuvio.composeapp.generated.resources.livetv_report_title
 import nuvio.composeapp.generated.resources.livetv_report_description
 import nuvio.composeapp.generated.resources.action_cancel
@@ -638,6 +642,7 @@ private sealed interface LiveDialog {
     data class ConfirmImportFile(val text: String, val info: BackupFileInfo) : LiveDialog
     data object ConfirmSignOut : LiveDialog
     data object StartUpReport : LiveDialog
+    data object CrashReport : LiveDialog
     data object ParentalMenu : LiveDialog
     data object ParentalSetPin : LiveDialog
     /** Asks the current PIN, then [then]. */
@@ -925,6 +930,14 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
                     onCheckedChange = { on -> update { it.copy(showNowLine = on) } },
                 )
                 SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.livetv_24_hour_clock),
+                    description = stringResource(Res.string.livetv_24_hour_clock_description),
+                    checked = settings.use24HourClock,
+                    isTablet = isTablet,
+                    onCheckedChange = { on -> update { it.copy(use24HourClock = on) } },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
                 // Channel Name Cleanup's words (set on the TV app, synced) taken off group names too.
                 SettingsSwitchRow(
                     title = stringResource(Res.string.livetv_clean_group_names),
@@ -1198,7 +1211,7 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
                     description = stringResource(Res.string.livetv_sports_show_description),
                     checked = sports.showInSidebar,
                     isTablet = isTablet,
-                    onCheckedChange = { on -> SportsRepository.updateSettings { it.copy(showInSidebar = on) } },
+                    onCheckedChange = { on -> SportsRepository.setShowInSidebar(on) },
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
@@ -1643,6 +1656,16 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
                     isTablet = isTablet,
                     onClick = { dialog = LiveDialog.StartUpReport },
                 )
+                if (CrashReportPlatform.supported) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.livetv_crash_report_title),
+                        description = stringResource(Res.string.livetv_crash_report_description),
+                        icon = Icons.Filled.Info,
+                        isTablet = isTablet,
+                        onClick = { dialog = LiveDialog.CrashReport },
+                    )
+                }
             }
         }
         }
@@ -1659,6 +1682,7 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
         LiveDialog.AddFromAddon -> AddFromAddonDialog(playlists, onDismiss = close)
         LiveDialog.AddEpg -> EpgForm(null, onDismiss = close)
         LiveDialog.StartUpReport -> StartUpReportDialog(onDismiss = close)
+        LiveDialog.CrashReport -> CrashReportDialog(onDismiss = close)
         is LiveDialog.EditPlaylist -> when {
             d.source.isStalker -> StalkerForm(d.source, onDismiss = close)
             d.source.isXtream -> XtreamForm(d.source, onDismiss = close)
@@ -1891,7 +1915,7 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
             selected = playlists.firstOrNull { it.isXtream }?.streamFormat ?: "auto",
             onDismiss = close,
         ) { v ->
-            playlists.filter { it.isXtream && it.streamFormat != v }.forEach { LiveTvRepository.updatePlaylist(it.copy(streamFormat = v)) }
+            LiveTvRepository.setXtreamStreamFormat(v)
         }
         LiveDialog.VodTabPosition -> ChoiceDialog(
             title = stringResource(Res.string.livetv_vod_tab_position),
@@ -2194,8 +2218,12 @@ private fun AddFromAddonDialog(playlists: List<PlaylistSource>, onDismiss: () ->
 @Composable
 private fun ActionsDialog(title: String, subtitle: String?, actions: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
     DialogSurface(onDismissRequest = onDismiss, title = title, message = subtitle) {
-        Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6)) {
-            actions.forEach { (label, act) -> DialogOption(text = label, selected = false, onClick = act) }
+        // Long lists (add-on channel lists) scroll inside the dialog, capped like ChoiceDialog's.
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
+            modifier = Modifier.weight(1f, fill = false).heightIn(max = 420.dp),
+        ) {
+            items(actions) { (label, act) -> DialogOption(text = label, selected = false, onClick = act) }
         }
         DialogButtons { DialogButton(text = stringResource(Res.string.action_cancel), onClick = onDismiss) }
     }

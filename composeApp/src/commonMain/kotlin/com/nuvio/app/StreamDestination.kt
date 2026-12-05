@@ -488,7 +488,7 @@ internal fun StreamDestination(
                     stalkerSourceId = cached.stalkerSourceId,
                     stalkerStream = cached.stalkerStreamJson?.let(com.nuvio.stalker.StalkerStreamRef::decode),
                     behaviorHints = StreamBehaviorHints(filename = cached.filename, videoSize = cached.videoSize,
-                        bingeGroup = cached.bingeGroup, proxyHeaders = com.nuvio.app.features.streams.StreamProxyHeaders(request = cached.requestHeaders, response = cached.responseHeaders)),
+                        bingeGroup = cached.bingeGroup, clearKeys = cached.clearKeys, proxyHeaders = com.nuvio.app.features.streams.StreamProxyHeaders(request = cached.requestHeaders, response = cached.responseHeaders)),
                 ), effectiveVideoId)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
@@ -533,7 +533,7 @@ internal fun StreamDestination(
                 sourceFromLinkCache = true,
                 sourceAutoSelected = true,
             )
-            if (externalPlayerSupported && playerSettings.externalPlayerEnabled) {
+            if (externalPlayerSupported && playerSettings.externalPlayerEnabled && cached.clearKeys == null) {
                 openExternalPlayback(playerLaunch)
                 StreamsRepository.cancelLoading()
                 StreamsRepository.setOverlayVisible(false)
@@ -726,6 +726,7 @@ internal fun StreamDestination(
                 streamDescription = stream.streamSubtitle,
                 stalkerSourceId = stream.stalkerSourceId,
                 stalkerStreamJson = stream.stalkerStream?.encode(),
+                clearKeys = stream.behaviorHints.clearKeys,
             )
         }
         val playerLaunch = PlayerLaunch(
@@ -762,7 +763,7 @@ internal fun StreamDestination(
             stream = stream,
             sourceAutoSelected = true,
         )
-        if (externalPlayerSupported && playerSettings.externalPlayerEnabled && stream.serverTarget == null) {
+        if (externalPlayerSupported && playerSettings.externalPlayerEnabled && stream.serverTarget == null && stream.behaviorHints.clearKeys == null) {
             openExternalPlayback(playerLaunch)
             StreamsRepository.consumeAutoPlay()
             StreamsRepository.cancelLoading()
@@ -991,6 +992,7 @@ internal fun StreamDestination(
                 streamDescription = stream.streamSubtitle,
                 stalkerSourceId = stream.stalkerSourceId,
                 stalkerStreamJson = stream.stalkerStream?.encode(),
+                clearKeys = stream.behaviorHints.clearKeys,
             )
         }
         val playerLaunch = PlayerLaunch(
@@ -1027,7 +1029,8 @@ internal fun StreamDestination(
             stream = stream,
         )
 
-        if (!forceInternal && externalPlayerSupported && (forceExternal || playerSettings.externalPlayerEnabled)) {
+        // External players cannot be handed ClearKey keys.
+        if (!forceInternal && externalPlayerSupported && stream.behaviorHints.clearKeys == null && (forceExternal || playerSettings.externalPlayerEnabled)) {
             streamRouteScope.launch {
                 openExternalPlayback(playerLaunch)
                 StreamsRepository.cancelLoading()

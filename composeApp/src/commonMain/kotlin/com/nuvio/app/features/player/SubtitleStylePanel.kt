@@ -69,8 +69,8 @@ fun SubtitleStylePanel(
     onAutoSyncCapture: () -> Unit,
     onAutoSyncCueSelected: (SubtitleSyncCue) -> Unit,
     onAutoSyncReload: () -> Unit,
-    supportsAssStyleCustomization: Boolean = false,
     showPlacement: Boolean = true,
+    supportsAssStyleCustomization: Boolean = false,
 ) {
     val sectionGap = if (isCompact) 12.dp else 16.dp
 
@@ -109,8 +109,8 @@ fun SubtitleStylePanel(
         SubtitleAppearanceControls(
             style = style,
             spacing = sectionGap,
-            supportsAssStyleCustomization = supportsAssStyleCustomization,
             showPlacement = showPlacement,
+            supportsAssStyleCustomization = supportsAssStyleCustomization,
             onStyleChanged = onStyleChanged,
         )
 

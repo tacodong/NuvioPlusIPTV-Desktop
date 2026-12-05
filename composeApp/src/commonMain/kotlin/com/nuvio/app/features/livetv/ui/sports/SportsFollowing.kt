@@ -110,6 +110,7 @@ import nuvio.composeapp.generated.resources.livetv_sports_channels_from
 import nuvio.composeapp.generated.resources.livetv_sports_clear_fixes
 import nuvio.composeapp.generated.resources.livetv_sports_clear_fixes_description
 import kotlinx.coroutines.flow.collect
+import nuvio.composeapp.generated.resources.livetv_sports_nothing_followed
 import nuvio.composeapp.generated.resources.livetv_sports_pick_teams
 import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableItem
@@ -327,7 +328,7 @@ private enum class NameAction { Follow, Exclude }
 
 /** Everything you follow, in My Sports' order (drag to arrange), with unfollow, plus a name to add. */
 @Composable
-internal fun SportsFollowingTab(follows: SportsFollows, settings: SportsSettings, actions: SportsActions, onPickTeams: () -> Unit) {
+internal fun SportsFollowingTab(follows: SportsFollows, actions: SportsActions, onPickTeams: () -> Unit) {
     val tokens = MaterialTheme.nuvio
     val repo = SportsRepository
     val scheduledLeagues by repo.scheduledGuideLeagues.collectAsStateWithLifecycle()
@@ -358,7 +359,9 @@ internal fun SportsFollowingTab(follows: SportsFollows, settings: SportsSettings
             }
         }
         if (keys.isEmpty() && follows.excludedGuideTitles.isEmpty()) {
-            item(key = "empty") { Text("Follow teams, leagues and names from Search; their games then show under My Sports.", style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textMuted) }
+            item(key = "empty") {
+                Text(stringResource(Res.string.livetv_sports_nothing_followed), style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textMuted)
+            }
         }
         items(keys, key = { it }) { key ->
             ReorderableItem(reorderState, key = key) {

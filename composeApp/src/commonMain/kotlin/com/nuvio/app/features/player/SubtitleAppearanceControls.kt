@@ -46,8 +46,8 @@ import kotlin.math.roundToInt
 internal fun SubtitleAppearanceControls(
     style: SubtitleStyleState,
     spacing: Dp,
-    supportsAssStyleCustomization: Boolean = false,
     showPlacement: Boolean = true,
+    supportsAssStyleCustomization: Boolean = false,
     onStyleChanged: (SubtitleStyleState) -> Unit,
 ) {
     var showFonts by remember { mutableStateOf(false) }

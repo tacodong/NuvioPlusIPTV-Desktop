@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
-import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.profiles.NuvioProfile
@@ -53,32 +52,30 @@ internal fun LaunchScreen(
             currentOnLoadingShown()
         }
     }
-    NuvioTheme {
-        Box(modifier = modifier) {
-            AnimatedVisibility(
-                visible = backdropVisible,
-                enter = fadeIn(tween(NuvioTokens.Motion.cinematicMillis)),
-                exit = fadeOut(tween(NuvioTokens.Motion.slowMillis)),
+    Box(modifier = modifier) {
+        AnimatedVisibility(
+            visible = backdropVisible,
+            enter = fadeIn(tween(NuvioTokens.Motion.cinematicMillis)),
+            exit = fadeOut(tween(NuvioTokens.Motion.slowMillis)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            ProfileBackgroundBackdrop(
+                profile = profile,
                 modifier = Modifier.fillMaxSize(),
-            ) {
-                ProfileBackgroundBackdrop(
-                    profile = profile,
-                    colorOverride = backdropColor,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            contentTransition.AnimatedContent(
-                modifier = Modifier.fillMaxSize(),
-                transitionSpec = {
-                    fadeIn(tween(NuvioTokens.Motion.slowMillis))
-                        .togetherWith(fadeOut(tween(NuvioTokens.Motion.fastMillis)))
-                },
-            ) { profilesVisible ->
-                if (profilesVisible) {
-                    profiles()
-                } else {
-                    LoadingContent()
-                }
+                colorOverride = backdropColor,
+            )
+        }
+        contentTransition.AnimatedContent(
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                fadeIn(tween(NuvioTokens.Motion.slowMillis))
+                    .togetherWith(fadeOut(tween(NuvioTokens.Motion.fastMillis)))
+            },
+        ) { profilesVisible ->
+            if (profilesVisible) {
+                profiles()
+            } else {
+                LoadingContent()
             }
         }
     }
@@ -92,12 +89,13 @@ private fun LoadingContent() {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Live TV fork: "Nuvio + IPTV" in the theme's colours, and what the app does (as on the TV app).
             AppBrandWordmark(
                 contentDescription = "Nuvio + IPTV",
                 iptv = true,
                 modifier = Modifier.fillMaxWidth(0.72f).widthIn(max = 420.dp).aspectRatio(1700f / 344f),
             )
-            Spacer(modifier = Modifier.height(NuvioTokens.Space.s14))
+            Spacer(modifier = Modifier.height(MaterialTheme.nuvio.spacing.sectionGap))
             androidx.compose.material3.Text(
                 text = "Live TV  ·  On Demand  ·  Streaming",
                 style = MaterialTheme.typography.bodyMedium,
