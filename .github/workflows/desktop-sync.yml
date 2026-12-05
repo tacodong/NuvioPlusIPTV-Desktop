@@ -2,6 +2,11 @@
 # (dev) and Nuvio Desktop (Dev). Each is merged in on its own; a clean merge is pushed, and a
 # conflicting one is left alone and reported as an issue listing the files both sides changed.
 #
+# On a conflict, the resolve job has Claude Code merge both on a sync/resolve-<run> branch following
+# .github/desktop-sync-merge-guide.md, checks that it builds, and opens a draft pull request for a
+# person to review. It needs the CLAUDE_CODE_OAUTH_TOKEN secret (from `claude setup-token`); without
+# it conflicts stay as issues. While one resolution PR is open, later runs don't start another.
+#
 # Then, if the branch now contains a homelessbrian release that has no Mac build yet, the release
 # job builds the .dmg on a GitHub Mac runner (scripts/build-mac-release.sh) and publishes it as
 # <his release>.mac.N. Run it by hand with "Build a Mac release" ticked to publish the next .mac.N
@@ -24,6 +29,7 @@ on:
 permissions:
   contents: write
   issues: write
+  pull-requests: write
 
 concurrency:
   group: desktop-sync
@@ -35,6 +41,7 @@ jobs:
     outputs:
       release: ${{ steps.decide.outputs.release }}
       sha: ${{ steps.decide.outputs.sha }}
+      conflicts: ${{ steps.merge.outputs.conflicts }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,6 +49,7 @@ jobs:
           fetch-depth: 0
 
       - name: Merge both projects
+        id: merge
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -70,7 +78,7 @@ jobs:
             git merge --abort
             local title="Desktop sync: $name conflicts"
             local body
-            body=$(printf 'The daily sync could not merge **%s** into `desktop` because both changed these files:\n\n%s\n\nMerge it by hand, keeping both sides, then the sync carries on.' \
+            body=$(printf 'The daily sync could not merge **%s** into `desktop` because both changed these files:\n\n%s\n\nIf the resolve job is set up, a draft pull request with a proposed merge follows; otherwise merge it by hand following .github/desktop-sync-merge-guide.md, then the sync carries on.' \
               "$name" "$(echo "$files" | sed 's/^/- `/; s/$/`/')")
             existing=$(gh issue list --label sync-conflict --state open --search "$title in:title" --json number -q '.[0].number')
             if [ -n "$existing" ]; then
@@ -89,6 +97,7 @@ jobs:
             # verify locks on; merged LFS files already live there, so skip the LFS pre-push hook.
             git push --no-verify origin HEAD:desktop
           fi
+          echo "conflicts=$failed" >> "$GITHUB_OUTPUT"
           exit $failed
 
       # Runs even when one source conflicted: whatever did merge is on the branch and can ship.
@@ -170,3 +179,117 @@ jobs:
           EOF
           gh release create "$version" "$dmg" --target "$SHA" --prerelease --title "$version" --notes-file notes.md
           echo "Published [$version](https://github.com/${{ github.repository }}/releases/tag/$version)." >> "$GITHUB_STEP_SUMMARY"
+
+  resolve:
+    needs: sync
+    if: ${{ !cancelled() && needs.sync.outputs.conflicts == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: sync/resolve-${{ github.run_id }}
+    steps:
+      - name: Check the agent token and for a resolution awaiting review
+        id: gate
+        env:
+          AGENT_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -z "$AGENT_TOKEN" ]; then
+            echo "No CLAUDE_CODE_OAUTH_TOKEN secret, so the conflicts stay as issues." >> "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          open=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --base desktop --json headRefName,url \
+            -q '[.[] | select(.headRefName | startswith("sync/resolve-"))][0].url')
+          if [ -n "$open" ]; then
+            echo "A proposed merge is waiting for review: $open" >> "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          ref: desktop
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      # Resolutions recorded by earlier runs (git rerere), so a conflict seen before is resolved the same way.
+      - uses: actions/cache@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          path: .git/rr-cache
+          key: rerere-${{ github.run_id }}
+          restore-keys: rerere-
+
+      - name: Prepare the branch
+        if: steps.gate.outputs.run == 'true'
+        env:
+          NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
+          NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git config rerere.enabled true
+          git config rerere.autoupdate true
+          git remote add iptv https://github.com/homelessbrian/NuvioPlusIPTV-Mobile.git
+          git remote add desktop https://github.com/NuvioMedia/NuvioDesktop.git
+          git fetch --no-tags iptv dev
+          git fetch --no-tags desktop Dev
+          echo "IPTV_SHA=$(git rev-parse refs/remotes/iptv/dev)" >> "$GITHUB_ENV"
+          echo "DESKTOP_SHA=$(git rev-parse refs/remotes/desktop/Dev)" >> "$GITHUB_ENV"
+          git switch -c "$BRANCH"
+          printf 'NUVIO_SUPABASE_URL=%s\nNUVIO_SUPABASE_ANON_KEY=%s\n' "$NUVIO_SUPABASE_URL" "$NUVIO_SUPABASE_ANON_KEY" > local.properties
+
+      - name: Merge both projects with Claude Code
+        if: steps.gate.outputs.run == 'true'
+        uses: anthropics/claude-code-action@v1.0.284
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          claude_args: >-
+            --max-turns 300
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git merge:*),Bash(git merge-base:*),Bash(git add:*),Bash(git rm:*),Bash(git commit:*),Bash(git rerere:*),Bash(git ls-files:*),Bash(git rev-parse:*),Bash(git grep:*),Bash(./gradlew:*)"
+          prompt: |
+            You are on branch ${{ env.BRANCH }}, made from `desktop` in this repository. Read
+            .github/desktop-sync-merge-guide.md and follow it to merge, in this order:
+            1. `git merge ${{ env.IPTV_SHA }}` with the message "Merge Nuvio + IPTV dev into desktop"
+            2. `git merge ${{ env.DESKTOP_SHA }}` with the message "Merge Nuvio Desktop Dev into desktop"
+            Some conflicts may already be resolved from recorded resolutions (git rerere); check them too.
+            Resolve every conflict keeping both sides as the guide says, commit each merge, and make sure
+            `./gradlew :composeApp:compileKotlinDesktop` succeeds, fixing what the merge broke.
+            Do not push, change branches, rewrite history, or edit local.properties or .github/.
+            Finally write a short report to .sync-resolution.md (do not commit it): one line per
+            conflicted file saying how you resolved it, then anything a reviewer should look at closely.
+
+      - name: Check the result
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          git merge-base --is-ancestor "$IPTV_SHA" HEAD || { echo "Nuvio + IPTV dev is not merged."; exit 1; }
+          git merge-base --is-ancestor "$DESKTOP_SHA" HEAD || { echo "Nuvio Desktop Dev is not merged."; exit 1; }
+          [ -z "$(git status --porcelain --untracked-files=no)" ] || { git status; echo "Uncommitted changes left."; exit 1; }
+          if git diff --name-only origin/desktop HEAD | xargs -r grep -lE '^(<<<<<<<|>>>>>>>) ' 2>/dev/null; then
+            echo "Conflict markers left in the files above."; exit 1
+          fi
+          git ls-files --error-unmatch local.properties 2>/dev/null && { echo "local.properties was committed."; exit 1; }
+          ./gradlew :composeApp:compileKotlinDesktop
+
+      - name: Open the draft pull request
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          git push --no-verify origin "HEAD:refs/heads/$BRANCH"
+          {
+            echo "The daily sync could not merge both projects into \`desktop\` on its own. Claude Code merged them here following [the merge guide]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/desktop/.github/desktop-sync-merge-guide.md); it builds (\`compileKotlinDesktop\`). Review it, especially the files below, then merge it and the sync carries on."
+            echo
+            if [ -f .sync-resolution.md ]; then cat .sync-resolution.md; else echo "(No report was written.)"; fi
+          } > pr.md
+          url=$(gh pr create --draft --base desktop --head "$BRANCH" --title "Desktop sync: proposed merge of both projects" --body-file pr.md)
+          for n in $(gh issue list --label sync-conflict --state open --json number -q '.[].number'); do
+            gh issue comment "$n" --body "Proposed merge for review: $url"
+          done
+          echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
