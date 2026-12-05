@@ -127,7 +127,12 @@ internal fun LiveTvPreferencesStore.withDeviceSettingsBackup(data: JsonObject): 
 
 internal fun LiveTvPreferencesStore.exportForBackup():JsonObject {
     val stamp=com.nuvio.app.features.sharing.SharingTransactions.snapshot()
-    val result=withDeviceSettingsBackup(JsonObject(exportForSync()+ (com.nuvio.app.features.sharing.SharingBackup.KEY to com.nuvio.app.features.sharing.SharingBackup.encode(com.nuvio.app.features.sharing.SharingPlatform.export(true)))))
+    val portable = exportForSync()
+    val backup = if (com.nuvio.app.features.sharing.SharingPlatform.available) {
+        val metadata = com.nuvio.app.features.sharing.SharingBackup.encode(com.nuvio.app.features.sharing.SharingPlatform.export(true))
+        JsonObject(portable + (com.nuvio.app.features.sharing.SharingBackup.KEY to metadata))
+    } else portable
+    val result = withDeviceSettingsBackup(backup)
     com.nuvio.app.features.sharing.SharingTransactions.verify(stamp)
     return result
 }

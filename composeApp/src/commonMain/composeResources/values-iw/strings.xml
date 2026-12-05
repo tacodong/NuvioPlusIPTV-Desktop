@@ -2799,4 +2799,12 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="livetv_calendar_phone_plans_waiting">ממתין למדריך</string>
     <string name="livetv_calendar_phone_plans_write_failed">לא ניתן לשמור את המשימה; התוכנית נשמרה</string>
     <string name="livetv_playlist_rename_error">לא ניתן לשנות את שם הפלייליסט. נסו שוב.</string>
+    <string name="addons_move_down">הזזת התוסף למטה</string>
+    <string name="addons_move_up">הזזת התוסף למעלה</string>
+    <string name="compose_player_fetch_subtitles">יש להקיש כדי להביא כתוביות</string>
+    <string name="downloads_empty_episodes">אין פרקים שהושלמו</string>
+    <string name="downloads_episode_count">%1$d פרקים שהורדו</string>
+    <string name="downloads_section_movies">סרטים</string>
+    <string name="downloads_section_shows">סדרות</string>
+    <string name="downloads_status_completed">הושלם • %1$s</string>
 </resources>

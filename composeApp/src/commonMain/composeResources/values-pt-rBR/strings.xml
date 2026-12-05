@@ -2799,4 +2799,12 @@
     <string name="livetv_calendar_phone_plans_waiting">Aguardando o guia</string>
     <string name="livetv_calendar_phone_plans_write_failed">Não foi possível salvar a tarefa; plano mantido</string>
     <string name="livetv_playlist_rename_error">Não foi possível renomear esta playlist. Tente de novo.</string>
+    <string name="downloads_empty_episodes">Nenhum episódio concluído</string>
+    <string name="downloads_episode_count">%1$d episódio(s) baixado(s)</string>
+    <string name="downloads_section_movies">Filmes</string>
+    <string name="downloads_section_shows">Séries</string>
+    <string name="downloads_status_completed">Concluído • %1$s</string>
+    <string name="addons_move_down">Mover addon para baixo</string>
+    <string name="addons_move_up">Mover addon para cima</string>
+    <string name="compose_player_fetch_subtitles">Toque para buscar legendas</string>
 </resources>

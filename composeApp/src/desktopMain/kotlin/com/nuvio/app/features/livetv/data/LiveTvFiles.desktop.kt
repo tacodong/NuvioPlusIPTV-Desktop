@@ -76,6 +76,11 @@ internal actual object LiveTvFiles {
 
     actual fun size(dir: String, name: String): Long = file(dir, name).takeIf { it.isFile }?.length() ?: 0L
 
+    actual fun contentStamp(dir: String, name: String): String {
+        val target = file(dir, name)
+        return if (target.isFile) decodedDigest(target).toHexString() else "missing"
+    }
+
     actual fun delete(dir: String, name: String) {
         file(dir, name).delete()
     }
@@ -244,20 +249,21 @@ internal actual object LiveTvFiles {
         return if (b1 == 0x1f && b2 == 0x8b) GZIPInputStream(input, 64 * 1024) else input
     }
 
-    private fun sameDecoded(a: File, b: File): Boolean = runCatching {
-        fun digest(f: File): ByteArray {
-            val md = MessageDigest.getInstance("SHA-1")
-            open(f).use { s ->
-                val buf = ByteArray(64 * 1024)
-                while (true) {
-                    val n = s.read(buf)
-                    if (n < 0) break
-                    md.update(buf, 0, n)
-                }
+    private fun decodedDigest(file: File): ByteArray {
+        val digest = MessageDigest.getInstance("SHA-1")
+        open(file).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
             }
-            return md.digest()
         }
-        digest(a).contentEquals(digest(b))
+        return digest.digest()
+    }
+
+    private fun sameDecoded(a: File, b: File): Boolean = runCatching {
+        decodedDigest(a).contentEquals(decodedDigest(b))
     }.getOrDefault(false)
 
     private fun open(f: File): InputStream {

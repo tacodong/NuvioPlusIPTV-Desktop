@@ -2806,4 +2806,7 @@
     <string name="livetv_calendar_phone_plans_waiting">Várakozás a műsorújságra</string>
     <string name="livetv_calendar_phone_plans_write_failed">A feladat nem menthető; terv megtartva</string>
     <string name="livetv_playlist_rename_error">A lejátszási lista nem nevezhető át. Próbálja újra.</string>
+    <string name="addons_move_down">Kiegészítő mozgatása lefelé</string>
+    <string name="addons_move_up">Kiegészítő mozgatása felfelé</string>
+    <string name="compose_player_fetch_subtitles">Koppints a feliratok lekéréséhez</string>
 </resources>

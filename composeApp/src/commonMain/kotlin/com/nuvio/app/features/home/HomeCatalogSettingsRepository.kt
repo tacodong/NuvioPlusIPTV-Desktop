@@ -167,9 +167,9 @@ object HomeCatalogSettingsRepository {
         heroEnabled = true
         showCatalogType = true
         hideUnreleasedContent = false
+        followAddonsOrder = false
         snapshotRef.value = emptySnapshot
         lastPersistedPayload = null
-        followAddonsOrder = false
         _uiState.value = HomeCatalogSettingsUiState()
     }
 
@@ -482,7 +482,6 @@ object HomeCatalogSettingsRepository {
     }
 
     private fun publish() {
-        val collectionMap = collectionDefinitions.associateBy { it.key }
         val effectiveOrder = effectiveOrderIndex()
         snapshotRef.value = HomeCatalogSettingsSnapshot(
             heroEnabled = heroEnabled,

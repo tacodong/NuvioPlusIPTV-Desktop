@@ -2586,4 +2586,7 @@
     <string name="livetv_calendar_phone_plans_waiting">گائیڈ کا انتظار</string>
     <string name="livetv_calendar_phone_plans_write_failed">کام محفوظ نہیں ہو سکا؛ منصوبہ رکھا گیا</string>
     <string name="livetv_playlist_rename_error">اس پلے لسٹ کا نام نہیں بدلا جا سکا۔ دوبارہ کوشش کریں۔</string>
+    <string name="addons_move_down">Addon کو نیچے منتقل کریں</string>
+    <string name="addons_move_up">Addon کو اوپر منتقل کریں</string>
+    <string name="compose_player_fetch_subtitles">سب ٹائٹلز حاصل کرنے کے لیے ٹیپ کریں</string>
 </resources>

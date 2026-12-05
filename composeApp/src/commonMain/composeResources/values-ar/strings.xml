@@ -2723,4 +2723,7 @@
     <string name="livetv_calendar_phone_plans_waiting">بانتظار الدليل</string>
     <string name="livetv_calendar_phone_plans_write_failed">تعذّر حفظ المهمة؛ تم الاحتفاظ بالخطة</string>
     <string name="livetv_playlist_rename_error">تعذّرت إعادة تسمية قائمة التشغيل هذه. يُرجى المحاولة مرة أخرى.</string>
+    <string name="addons_move_down">نقل الإضافة إلى أسفل</string>
+    <string name="addons_move_up">نقل الإضافة إلى أعلى</string>
+    <string name="compose_player_fetch_subtitles">اضغط لجلب الترجمات</string>
 </resources>

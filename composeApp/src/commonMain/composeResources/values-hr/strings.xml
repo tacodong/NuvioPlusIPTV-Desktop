@@ -2675,4 +2675,7 @@
     <string name="livetv_calendar_phone_plans_waiting">Čeka se vodič</string>
     <string name="livetv_calendar_phone_plans_write_failed">Zadatak nije moguće spremiti; plan zadržan</string>
     <string name="livetv_playlist_rename_error">Ovaj popis za reprodukciju nije moguće preimenovati. Pokušajte ponovno.</string>
+    <string name="addons_move_down">Pomakni dodatak dolje</string>
+    <string name="addons_move_up">Pomakni dodatak gore</string>
+    <string name="compose_player_fetch_subtitles">Dodirnite za dohvaćanje titlova</string>
 </resources>

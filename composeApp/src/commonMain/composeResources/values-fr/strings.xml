@@ -2823,4 +2823,7 @@
     <string name="livetv_calendar_phone_plans_waiting">En attente du guide</string>
     <string name="livetv_calendar_phone_plans_write_failed">Impossible d'enregistrer la tâche ; plan conservé</string>
     <string name="livetv_playlist_rename_error">Impossible de renommer cette playlist. Veuillez réessayer.</string>
+    <string name="addons_move_down">Déplacer l’addon vers le bas</string>
+    <string name="addons_move_up">Déplacer l’addon vers le haut</string>
+    <string name="compose_player_fetch_subtitles">Appuyez pour récupérer les sous-titres</string>
 </resources>

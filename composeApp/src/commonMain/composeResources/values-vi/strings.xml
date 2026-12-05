@@ -2820,4 +2820,6 @@
     <string name="addons_move_down">Chuyển tiện ích xuống</string>
     <string name="addons_move_up">Chuyển tiện ích lên</string>
     <string name="compose_player_fetch_subtitles">Tải phụ đề</string>
+    <string name="entity_browse_title_count_one">%1$d tiêu đề</string>
+    <string name="entity_browse_title_count_other">%1$d tiêu đề</string>
 </resources>

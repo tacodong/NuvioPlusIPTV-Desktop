@@ -2718,4 +2718,7 @@
     <string name="livetv_calendar_phone_plans_waiting">গাইডের অপেক্ষা</string>
     <string name="livetv_calendar_phone_plans_write_failed">কাজ সংরক্ষণ করা যায়নি; পরিকল্পনা রাখা হয়েছে</string>
     <string name="livetv_playlist_rename_error">এই প্লেলিস্টের নাম বদলানো যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="addons_move_down">অ্যাডন নিচে সরান</string>
+    <string name="addons_move_up">অ্যাডন উপরে সরান</string>
+    <string name="compose_player_fetch_subtitles">সাবটাইটেল আনতে ট্যাপ করুন</string>
 </resources>

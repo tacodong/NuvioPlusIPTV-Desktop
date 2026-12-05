@@ -288,6 +288,7 @@ class LiveTvBackupFileTest {
             put(LiveTvKeys.epgOffset, int(0))
             put(LiveTvKeys.catchupShift, int(0))
             put(LiveTvKeys.cleanVodGroupNames, bool(false))
+            put(LiveTvKeys.onDemandArtworkSource, str("TMDB"))
             // Explicit backups also capture untouched device defaults; legacy TV keys above
             // remain portable metadata and must not activate storage work on this phone.
             put("device_settings_v1", str(buildJsonObject {

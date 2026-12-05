@@ -1281,7 +1281,7 @@ private fun TabletSettingsScreen(
                         SettingsPage.UsenetSorting -> usenetSortingContent(isTablet = true)
                         SettingsPage.UsenetDiagnostics -> usenetDiagnosticsContent(isTablet = true)
                         SettingsPage.UsenetStats -> usenetStatsContent(isTablet = true)
-                        SettingsPage.Addons -> addonsSettingsContent()
+                        SettingsPage.Addons -> addonsSettingsContent(addonListRows)
                         SettingsPage.MediaServers -> mediaServersSettingsContent(
                             isTablet = true,
                             onServerClick = { openInlinePage(SettingsPage.MediaServer) },
@@ -1290,7 +1290,7 @@ private fun TabletSettingsScreen(
                             isTablet = true,
                             onBack = onNavigateBack,
                         )
-                        SettingsPage.Plugins -> if (AppFeaturePolicy.pluginsEnabled) pluginsSettingsContent() else addonsSettingsContent()
+                        SettingsPage.Plugins -> if (AppFeaturePolicy.pluginsEnabled) pluginsSettingsContent() else addonsSettingsContent(addonListRows)
                         SettingsPage.Homescreen -> homescreenSettingsContent(
                             isTablet = true,
                             heroEnabled = homescreenHeroEnabled,

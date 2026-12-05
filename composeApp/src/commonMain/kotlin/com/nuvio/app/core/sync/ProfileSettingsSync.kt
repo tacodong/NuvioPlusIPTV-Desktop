@@ -251,8 +251,8 @@ object ProfileSettingsSync {
                             put("p_source_profile_id", sourceProfileId)
                             put("p_target_profile_id", targetProfileId)
                             put("p_copy_tv", false)
-                            put("p_copy_mobile", true)
-                            put("p_copy_desktop", false)
+                            put("p_copy_mobile", profileSettingsPlatform == MOBILE_SYNC_PLATFORM)
+                            put("p_copy_desktop", profileSettingsPlatform == DESKTOP_SYNC_PLATFORM)
                             put("p_copy_provider_credentials", copyProviderCredentials)
                             put("p_replace_provider_credentials", false)
                             putSyncOriginClientId()
@@ -262,7 +262,12 @@ object ProfileSettingsSync {
                             ?: error("Profile settings copy returned no result")
                         check(copyResult.sourceProfileId == sourceProfileId)
                         check(copyResult.targetProfileId == targetProfileId)
-                        check(copyResult.mobileStatus == "copied" || copyResult.mobileStatus == "unchanged")
+                        val platformStatus = if (profileSettingsPlatform == DESKTOP_SYNC_PLATFORM) {
+                            copyResult.desktopStatus
+                        } else {
+                            copyResult.mobileStatus
+                        }
+                        check(platformStatus == "copied" || platformStatus == "unchanged")
                         if (copyProviderCredentials) {
                             check(
                                 copyResult.providerCredentialsStatus in setOf(

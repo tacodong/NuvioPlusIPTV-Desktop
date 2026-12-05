@@ -1,0 +1,23 @@
+package com.nuvio.app.features.sharing
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
+/** Granular sharing currently targets Android's native settings stores. */
+internal actual object SharingPlatform {
+    actual val available = false
+    actual val changes: StateFlow<Long> = MutableStateFlow(0L)
+
+    actual fun read(profile: Int, fields: List<SharingField>): Map<String, JsonElement> =
+        error("Sharing controls are not available on this platform yet.")
+
+    actual fun write(profile: Int, fields: List<SharingField>, values: Map<String, JsonElement>, guard: () -> Unit, shared: Boolean) {
+        error("Sharing controls are not available on this platform yet.")
+    }
+
+    actual fun export(backup: Boolean) = JsonObject(emptyMap())
+
+    actual fun restore(data: JsonObject, backup: Boolean) = Unit
+}

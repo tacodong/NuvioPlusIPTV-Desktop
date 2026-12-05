@@ -2670,4 +2670,7 @@
     <string name="livetv_calendar_phone_plans_waiting">Изчакване на справочника</string>
     <string name="livetv_calendar_phone_plans_write_failed">Задачата не може да бъде запазена; планът е запазен</string>
     <string name="livetv_playlist_rename_error">Този плейлист не може да бъде преименуван. Опитайте отново.</string>
+    <string name="addons_move_down">Премести добавката надолу</string>
+    <string name="addons_move_up">Премести добавката нагоре</string>
+    <string name="compose_player_fetch_subtitles">Докоснете, за да заредите субтитри</string>
 </resources>

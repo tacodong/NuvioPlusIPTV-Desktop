@@ -1473,4 +1473,7 @@
     <string name="livetv_calendar_phone_plans_waiting">Wartet auf den Guide</string>
     <string name="livetv_calendar_phone_plans_write_failed">Auftrag konnte nicht gespeichert werden; Plan behalten</string>
     <string name="livetv_playlist_rename_error">Diese Playlist konnte nicht umbenannt werden. Bitte versuche es erneut.</string>
+    <string name="addons_move_down">Addon nach unten verschieben</string>
+    <string name="addons_move_up">Addon nach oben verschieben</string>
+    <string name="compose_player_fetch_subtitles">Tippen, um Untertitel zu laden</string>
 </resources>

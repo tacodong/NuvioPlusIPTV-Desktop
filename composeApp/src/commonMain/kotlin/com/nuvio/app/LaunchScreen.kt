@@ -61,8 +61,8 @@ internal fun LaunchScreen(
         ) {
             ProfileBackgroundBackdrop(
                 profile = profile,
-                modifier = Modifier.fillMaxSize(),
                 colorOverride = backdropColor,
+                modifier = Modifier.fillMaxSize(),
             )
         }
         contentTransition.AnimatedContent(
