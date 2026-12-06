@@ -12,12 +12,25 @@ import resolve
 
 class PureTests(unittest.TestCase):
     def test_codex_argv(self):
-        self.assertEqual(resolve.codex_argv(Path("/bin/codex"), Path("/work tree"), Path("/git common"),
+        self.assertEqual(resolve.codex_argv(Path("/bin/codex"), Path("/work tree"),
                                             Path("/gradle"), Path("/tools"), Path("/last message")),
                          ["/bin/codex", "exec", "--cd", "/work tree", "--sandbox", "workspace-write",
-                          "-c", "sandbox_workspace_write.network_access=true", "--add-dir", "/git common",
+                          "-c", "sandbox_workspace_write.network_access=true",
                           "--add-dir", "/gradle", "--add-dir", "/tools", "-c", 'model_reasoning_effort="high"',
                           "-c", 'approval_policy="never"', "--output-last-message", "/last message", "-"])
+
+    def test_edit_only_prompts(self):
+        merge = resolve.merge_prompt("Nuvio + IPTV dev", "abc123", ["edited path", "deleted"])
+        fix = resolve.fix_prompt("compileAndroidMain", "compiler failure line")
+        for prompt in (merge, fix):
+            for rule in ("Edit files only", "Git metadata is read-only", "do not run Git commands that write",
+                         "status, diff, log, show, ls-files, merge-base and grep"):
+                self.assertIn(rule, prompt)
+        for detail in ("Nuvio + IPTV dev", "abc123", "merge is in progress", '"edited path"', '"deleted"',
+                       "filesystem rm", resolve.REPORT):
+            self.assertIn(detail, merge)
+        self.assertIn("compileAndroidMain", fix)
+        self.assertIn("compiler failure line", fix)
 
     def test_branch_uses_utc_date(self):
         local = datetime(2026, 12, 5, 19, 4, 58, tzinfo=timezone(timedelta(hours=-8)))
@@ -111,6 +124,107 @@ class GitTests(unittest.TestCase):
         self.git("commit", "-m", "remove closing")
         self.assertCountEqual(resolve.marker_files(self.git, base, self.head), ["opening", "odd: name\n.txt"])
 
+    def job(self):
+        job = resolve.Run(argparse.Namespace(root=self.root))
+        job.log_dir = self.root
+        return job
+
+    def conflicted_sources(self):
+        for path in ("shared", "modify-delete", "delete-modify"):
+            self.commit(path, "original\n")
+        common = self.head
+        self.git("switch", "-c", "iptv")
+        self.commit("shared", "IPTV\n")
+        self.commit("delete-modify", "IPTV restored this\n")
+        self.git("rm", "--", "modify-delete")
+        self.git("commit", "-m", "upstream deleted a modified file")
+        iptv = self.head
+        self.git("switch", "-c", "desktop", common)
+        desktop = self.commit("desktop source", "Desktop\n")
+        self.git("switch", "-c", "proposal", common)
+        self.commit("shared", "local\n")
+        self.git("rm", "--", "delete-modify")
+        self.git("commit", "-m", "local deletion")
+        base = self.commit("modify-delete", "local kept this\n")
+        return base, iptv, desktop
+
+    def test_wrapper_commits_conflicted_then_clean_source(self):
+        base, iptv, desktop = self.conflicted_sources()
+        job = self.job()
+        def edit(worktree, env, step, prompt):
+            self.assertEqual(step, "codex-resolve-iptv")
+            self.assertCountEqual(resolve.conflict_paths(self.git), ["shared", "modify-delete", "delete-modify"])
+            for path in ("shared", "modify-delete", "delete-modify"):
+                self.assertIn(f'"{path}"', prompt)
+            (worktree / "shared").write_text("local and IPTV\n=======\n")
+            (worktree / "modify-delete").unlink()
+            (worktree / resolve.REPORT).write_text("Resolution notes\n")
+        with patch.object(job, "edit_with_codex", side_effect=edit) as codex:
+            job.merge_sources(self.repo, {}, iptv, desktop)
+            job.merge_sources(self.repo, {}, iptv, desktop)  # Both now ancestors.
+        codex.assert_called_once()
+        self.assertEqual(resolve.output(self.git("log", "--reverse", "--first-parent", "--format=%s", f"{base}..HEAD")),
+                         "Merge Nuvio + IPTV dev into desktop\nMerge Nuvio Desktop Dev into desktop")
+        self.assertEqual(resolve.verify(self.git, base, iptv, desktop, "proposal"), self.head)
+        self.assertFalse((self.repo / "modify-delete").exists())
+
+    def test_conflict_markers_block_staging_and_commit(self):
+        base, iptv, desktop = self.conflicted_sources()
+        job = self.job()
+        with patch.object(job, "edit_with_codex") as codex:
+            with self.assertRaisesRegex(resolve.JobError, "Conflict markers remain.*shared"):
+                job.merge_sources(self.repo, {}, iptv, desktop)
+        codex.assert_called_once()
+        self.assertEqual(job.status["step"], "resolve-iptv")
+        self.assertEqual(self.head, base)
+        self.assertIn("shared", resolve.conflict_paths(self.git))
+
+    def test_rerere_autoupdated_paths_still_get_review(self):
+        base, iptv, desktop = self.conflicted_sources()
+        self.git("config", "rerere.enabled", "true")
+        self.git("config", "rerere.autoupdate", "true")
+        self.git("merge", "--no-ff", "--no-commit", iptv, allowed=(1,))
+        (self.repo / "shared").write_text("reused resolution\n")
+        self.git("rerere")
+        self.git("merge", "--abort")
+        self.git("merge", "--no-ff", "--no-commit", iptv, allowed=(1,))
+        self.assertNotIn(b"shared\0", self.git("diff", "--name-only", "--diff-filter=U", "-z").stdout)
+        self.assertIn("shared", resolve.conflict_paths(self.git))
+
+    def test_fix_round_limit_restarts_checks_and_commits(self):
+        job = self.job()
+        cwd = self.repo
+        git_command = resolve.command
+        events = []
+        def fake_runner(argv, worktree, log, **kwargs):
+            if argv[0] == "git":
+                return git_command(argv, worktree, log, **kwargs)
+            if argv[0] == "./gradlew":
+                task = argv[-1].split(":")[-1]
+                events.append(task)
+                log.write_text("old-line\n" * 201 + f"latest failure in {task}\n")
+                if task == "desktopTest":
+                    if kwargs.get("allowed", ()) is None:
+                        return subprocess.CompletedProcess(argv, -11)
+                    raise resolve.JobError("desktop tests failed again")
+                return subprocess.CompletedProcess(argv, 0)
+            self.assertEqual(Path(argv[0]).name, "codex")
+            events.append("fix")
+            prompt = kwargs["input_text"]
+            self.assertIn("latest failure in desktopTest", prompt)
+            self.assertEqual(prompt.count("old-line"), 199)
+            self.assertEqual(kwargs["env"]["GIT_OPTIONAL_LOCKS"], "0")
+            (cwd / "build-repair").write_text(str(events.count("fix")))
+        with patch.object(resolve, "command", side_effect=fake_runner), patch("builtins.print"):
+            with self.assertRaisesRegex(resolve.CheckFailed, "desktop tests failed again"):
+                job.check_and_repair(cwd, {}, self.origin, self.origin, self.origin, "base")
+        checks = [*resolve.CHECKS[:3], "desktopTest"]
+        self.assertEqual(events, checks + ["fix"] + checks + ["fix"] + checks)
+        self.assertEqual(job.status["step"], "desktopTest")
+        self.assertTrue(job.status["desktop_test_retried"])
+        self.assertEqual(resolve.output(self.git("log", "--format=%s", f"{self.origin}..HEAD")).splitlines(),
+                         [resolve.FIX_MESSAGE, resolve.FIX_MESSAGE])
+
     def test_verify_tracked_changes_and_local_properties(self):
         head = self.commit("source", "committed\n")
         (self.repo / "source").write_text("dirty\n")
@@ -151,23 +265,21 @@ class RunTests(unittest.TestCase):
     def mock_resolution(self, codex_error=None):
         base, iptv, desktop = (letter * 40 for letter in "abd")
         git = Mock()
-        git.return_value.stdout = b"/git-common\n"
-        def fake_command(argv, cwd, *args, **kwargs):
-            self.assertEqual(Path(argv[0]).name, "codex")
+        def merge_sources(job, worktree, env, *shas):
+            job.status["step"] = "resolve-iptv"
             if codex_error:
                 raise codex_error
-            (cwd / resolve.REPORT).write_text("Resolution details.\n")
+            (worktree / resolve.REPORT).write_text("Resolution details.\n")
         def worktree(*args, **kwargs):
             if args[:2] == ("worktree", "add"):
                 Path(args[4]).mkdir()
             return git.return_value
         git.side_effect = worktree
         for mock in (patch.object(resolve.Run, "fetch_refs", return_value=(git, base, iptv, desktop)),
-                     patch.object(resolve.Run, "gradle_checks"),
+                     patch.object(resolve.Run, "check_and_repair", return_value="verified-head"),
+                     patch.object(resolve.Run, "merge_sources", autospec=True, side_effect=merge_sources),
                      patch.object(resolve, "is_ancestor", return_value=False),
-                     patch.object(resolve, "git_command", return_value=git),
-                     patch.object(resolve, "command", side_effect=fake_command),
-                     patch.object(resolve, "verify", return_value="verified-head"), patch("builtins.print")):
+                     patch.object(resolve, "git_command", return_value=git), patch("builtins.print")):
             mock.start()
             self.addCleanup(mock.stop)
         return git
@@ -179,7 +291,7 @@ class RunTests(unittest.TestCase):
         with patch.object(self.job, "gh") as gh:
             self.assertEqual(self.job.apply(), 0)
         gh.assert_not_called()
-        self.job.gradle_checks.assert_called_once()
+        self.job.check_and_repair.assert_called_once()
         self.assertFalse(any(call.args[0] == "push" for call in git.call_args_list))
         self.assertEqual(resolve.read_json(self.root / "state/status.json")["outcome"], "no_publish_ok")
 
@@ -216,10 +328,10 @@ class RunTests(unittest.TestCase):
             with patch.object(resolve, "utc_now", return_value=resolve.utc_now() + timedelta(minutes=1)):
                 self.assertEqual(resolve.Run(self.args).apply(), 1)
         gh.assert_called_once_with("issue", "comment", "19", "--repo", resolve.FORK, "--body",
-                                   "The automatic merge on the DX Mac mini failed at codex; it needs a person. "
-                                   "Details are in its log on DX.")
+                                   "The automatic merge on the DX Mac mini failed at resolve-iptv; it needs a person."
+                                   " Details are in its log on DX.")
         self.assertFalse(any(call.args[:2] == ("worktree", "remove") for call in git.call_args_list))
-        self.job.gradle_checks.assert_not_called()
+        self.job.check_and_repair.assert_not_called()
 
     def test_failed_pair_is_not_retried_or_notified_again(self):
         self.args.base = "old-desktop"
@@ -244,15 +356,16 @@ class RunTests(unittest.TestCase):
         def fake_command(argv, *args, **kwargs):
             return subprocess.CompletedProcess(argv, next(codes))
         with patch.object(resolve, "command", side_effect=fake_command) as command, patch("builtins.print"):
-            self.job.gradle_checks(self.root, {})
+            self.job.gradle_checks(self.root, {}, 0)
         self.assertEqual([call.args[0][-1] for call in command.call_args_list],
                          [f":composeApp:{task}" for task in (*resolve.CHECKS[:3], "desktopTest", resolve.CHECKS[3])])
         self.assertTrue(self.job.status["desktop_test_retried"])
+        self.assertTrue(self.job.status["desktop_test_passed_on_retry"])
 
     def test_gradle_stops_at_first_non_retryable_failure(self):
         with patch.object(resolve, "command", side_effect=resolve.JobError("failure")) as command:
             with self.assertRaisesRegex(resolve.JobError, "failure"):
-                self.job.gradle_checks(self.root, {})
+                self.job.gradle_checks(self.root, {}, 0)
         command.assert_called_once()
         self.assertEqual(self.job.status["step"], "checkDuplicateStrings")
 

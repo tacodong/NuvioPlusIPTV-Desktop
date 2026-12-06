@@ -1,6 +1,8 @@
 # Desktop sync resolver
 
-The GitHub workflow syncs `desktop` daily at 09:00 UTC (01:00 or 02:00 on DX). If it opens a `sync-conflict` issue, a logged-in user LaunchAgent on the DX Mac mini runs at 03:30 local time (`America/Los_Angeles`). Codex, via DX's configured Codex-LB provider and model, follows the [merge guide](../../.github/desktop-sync-merge-guide.md). The job independently verifies the merge and runs the Gradle checks before it pushes a proposal branch, opens a **draft** PR and links it on the open issues. It does not merge the PR. Normal runs leave an existing proposal alone.
+The GitHub workflow syncs `desktop` daily at 09:00 UTC (01:00 or 02:00 on DX). A logged-in user LaunchAgent on the DX Mac mini runs at 03:30 local time (`America/Los_Angeles`) and looks for open `sync-conflict` issues. The Python wrapper starts and commits each merge (IPTV first, Desktop second). For conflicts, Codex follows the [merge guide](../../.github/desktop-sync-merge-guide.md), edits files only, and appends an untracked resolution report. The wrapper checks for conflict markers before staging. It verifies the result and runs the Gradle checks before it opens a **draft** PR and links it on the open issues. It does not merge the PR. Normal runs leave an existing proposal alone.
+
+The wrapper allows one retry of `desktopTest` per check pass. If a check still fails, Codex gets the last 200 lines of that check's log and can edit files to repair the build. The wrapper commits any repair and restarts the checks from the beginning, with at most two repair rounds.
 
 ## Setup and replay
 
@@ -16,7 +18,7 @@ From this script directory, use `/usr/bin/python3 resolve.py install --root R` t
 
 Add `--desktop <sha>` to pin the second upstream too. The replay still fetches all three branches; it leaves its worktree for inspection. Failed worktrees before push are also retained. A failed upstream pair is not tried again without `--force`; replay failures are recorded separately from scheduled failures. `--force` also bypasses the issue/PR gate, so use `--no-publish` for testing.
 
-The Codex 0.163 invocation assumes `exec --cd WORKTREE --sandbox workspace-write -c sandbox_workspace_write.network_access=true --add-dir COMMON_GIT_DIR --add-dir GRADLE_HOME --add-dir TOOLCHAINS -c 'model_reasoning_effort="high"' -c 'approval_policy="never"' --output-last-message FILE -`. The prompt is on stdin. A linked Git worktree should not need `--skip-git-repo-check`. Check these flags and sandbox write access on DX before enabling the job; the argv lives in `codex_argv()`.
+The Codex 0.163 invocation assumes `exec --cd WORKTREE --sandbox workspace-write -c sandbox_workspace_write.network_access=true --add-dir GRADLE_HOME --add-dir TOOLCHAINS -c 'model_reasoning_effort="high"' -c 'approval_policy="never"' --output-last-message FILE -`. It uses DX's existing Codex-LB configuration and reads the prompt on stdin. Git metadata stays out of the writable roots: Codex can inspect Git history and status, but the wrapper owns Git writes. A linked Git worktree should not need `--skip-git-repo-check`. Confirm these flags and the file-only workflow with a replay on DX; the argv lives in `codex_argv()`.
 
 ## Monitoring and retirement
 
