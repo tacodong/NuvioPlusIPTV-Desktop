@@ -73,7 +73,7 @@ class PureTests(unittest.TestCase):
         self.assertIn(resolve.INSTALL_MARKER, data)
         self.assertEqual(plist["Label"], resolve.LABEL)
         self.assertEqual(plist["StartCalendarInterval"], {"Hour": 3, "Minute": 30})
-        self.assertEqual(plist["ProgramArguments"], ["/usr/bin/python3", str(root / "bin/resolve.py"),
+        self.assertEqual(plist["ProgramArguments"], [resolve.PYTHON, str(root / "bin/resolve.py"),
                                                    "run", "--root", str(root), "--apply"])
         self.assertEqual(plist["WorkingDirectory"], str(root))
         self.assertEqual(plist["StandardOutPath"], str(root / "logs/launchd.log"))

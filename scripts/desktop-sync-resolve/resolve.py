@@ -32,6 +32,11 @@ LFS_POINTER_VERSION = "version https://git-lfs.github.com/spec/v1"
 HOMEBREW_BIN = "/opt/homebrew/bin"
 MAX_FIX_ROUNDS = 2
 CHECKS = ("checkDuplicateStrings", "compileKotlinDesktop", "desktopTest", "compileAndroidMain")
+# The player tests load the native player library from the app resources, which only these
+# tasks produce; a clean checkout has none, so they run before desktopTest.
+# Homebrew Python: macOS lets launchd jobs run by it reach the external drive (DX's other jobs use it).
+PYTHON = "/opt/homebrew/bin/python3"
+PRE_TASKS = {"desktopTest": (":composeApp:prepareMacosPlayerAppResources", ":composeApp:prepareAppResources")}
 GRADLE_JVM = "-Xmx3g -XX:MaxMetaspaceSize=1g"
 GRADLE_ARGS = ("--max-workers=2", f"-Dorg.gradle.jvmargs={GRADLE_JVM}")
 
@@ -429,7 +434,7 @@ class Run:
         for task in CHECKS:
             self.status["step"] = task
             log = self.log(f"{task}{suffix}")
-            argv = ["./gradlew", *GRADLE_ARGS, f":composeApp:{task}"]
+            argv = ["./gradlew", *GRADLE_ARGS, *PRE_TASKS.get(task, ()), f":composeApp:{task}"]
             try:
                 if task == "desktopTest":
                     self.status["desktop_test_passed_on_retry"] = False
@@ -624,7 +629,7 @@ def installed_root(plist):
     config = plistlib.loads(data)
     root = Path(config.get("WorkingDirectory", ""))
     if config.get("Label") != LABEL or not root.is_absolute() or config.get("ProgramArguments") != [
-        "/usr/bin/python3", str(root / "bin/resolve.py"), "run", "--root", str(root), "--apply"
+        PYTHON, str(root / "bin/resolve.py"), "run", "--root", str(root), "--apply"
     ]:
         raise JobError("Existing LaunchAgent does not match the installer definition")
     return root

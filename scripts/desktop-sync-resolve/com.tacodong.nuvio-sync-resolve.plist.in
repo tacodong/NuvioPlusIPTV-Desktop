@@ -7,7 +7,7 @@
     <string>com.tacodong.nuvio-sync-resolve</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/usr/bin/python3</string>
+        <string>/opt/homebrew/bin/python3</string>
         <string>${SCRIPT}</string>
         <string>run</string>
         <string>--root</string>
