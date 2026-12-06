@@ -325,7 +325,6 @@
     <string name="compose_nav_library">Knižnica</string>
     <string name="compose_nav_profile">Profil</string>
     <string name="compose_nav_search">Hľadať</string>
-    <string name="compose_nav_settings">Nastavenia</string>
     <string name="compose_player_audio_tracks">Zvukové stopy</string>
     <string name="compose_player_audio">Zvuk</string>
     <string name="compose_player_auto_sync">Automatická synchronizácia</string>
@@ -2502,8 +2501,6 @@
         <item quantity="many">%d titulov</item>
         <item quantity="other">%d titulov</item>
     </plurals>
-    <string name="entity_browse_title_count_one">%1$d titul</string>
-    <string name="entity_browse_title_count_other">%1$d titulov</string>
     <string name="player_engine_switching_automatic_message">Prehrávanie zlyhalo – prepína sa na %1$s...</string>
     <string name="stream_info_server">Server</string>
     <string name="settings_group_you">Vy</string>
@@ -2796,6 +2793,11 @@
     <string name="livetv_calendar_phone_plans_waiting">Čaká sa na sprievodcu</string>
     <string name="livetv_calendar_phone_plans_write_failed">Úlohu nemožno uložiť; plán ponechaný</string>
     <string name="livetv_playlist_rename_error">Tento playlist nemožno premenovať. Skúste to znova.</string>
+    <string name="streams_notice_addons_retrying">Doplnky neodpovedali, preto je zobrazené len On Demand. Skúšam znova…</string>
+    <string name="streams_notice_addons_failed">Doplnky neodpovedali, preto je zobrazené len On Demand. Stlačte Obnoviť a skúste to znova.</string>
+    <string name="compose_nav_settings">Nastavenia</string>
+    <string name="entity_browse_title_count_one">%1$d titul</string>
+    <string name="entity_browse_title_count_other">%1$d titulov</string>
     <string name="addons_move_down">Presunúť doplnok nadol</string>
     <string name="addons_move_up">Presunúť doplnok nahor</string>
     <string name="compose_player_fetch_subtitles">Klepnutím načítate titulky</string>

@@ -411,7 +411,6 @@
     <string name="compose_nav_library">Библиотека</string>
     <string name="compose_nav_profile">Профил</string>
     <string name="compose_nav_search">Търси</string>
-    <string name="compose_nav_settings">Настройки</string>
     <string name="compose_player_audio_tracks">Аудио записи</string>
     <string name="compose_player_audio">Аудио</string>
     <string name="compose_player_auto_sync">Автоматична синхронизация</string>
@@ -2383,8 +2382,6 @@
         <item quantity="one">%d заглавие</item>
         <item quantity="other">%d заглавия</item>
     </plurals>
-    <string name="entity_browse_title_count_one">%1$d заглавие</string>
-    <string name="entity_browse_title_count_other">%1$d заглавия</string>
     <string name="settings_playback_auto_skip_segments">Автоматично пропускане</string>
     <string name="settings_playback_auto_skip_none">Няма</string>
     <string name="settings_playback_auto_skip_intro">Встъпление / Начало</string>
@@ -2670,6 +2667,11 @@
     <string name="livetv_calendar_phone_plans_waiting">Изчакване на справочника</string>
     <string name="livetv_calendar_phone_plans_write_failed">Задачата не може да бъде запазена; планът е запазен</string>
     <string name="livetv_playlist_rename_error">Този плейлист не може да бъде преименуван. Опитайте отново.</string>
+    <string name="streams_notice_addons_retrying">Добавките не отговориха, затова е показано само On Demand. Нов опит…</string>
+    <string name="streams_notice_addons_failed">Добавките не отговориха, затова е показано само On Demand. Натиснете Опресни, за да опитате отново.</string>
+    <string name="compose_nav_settings">Настройки</string>
+    <string name="entity_browse_title_count_one">%1$d заглавие</string>
+    <string name="entity_browse_title_count_other">%1$d заглавия</string>
     <string name="addons_move_down">Премести добавката надолу</string>
     <string name="addons_move_up">Премести добавката нагоре</string>
     <string name="compose_player_fetch_subtitles">Докоснете, за да заредите субтитри</string>

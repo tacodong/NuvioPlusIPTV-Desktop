@@ -411,7 +411,6 @@
     <string name="compose_nav_library">Медиатека</string>
     <string name="compose_nav_profile">Профиль</string>
     <string name="compose_nav_search">Поиск</string>
-    <string name="compose_nav_settings">Настройки</string>
     <string name="compose_player_audio_tracks">Аудиодорожки</string>
     <string name="compose_player_audio">Аудио</string>
     <string name="compose_player_auto_sync">Автосинхронизация</string>
@@ -2244,8 +2243,6 @@
         <item quantity="many">%d названий</item>
         <item quantity="other">%d названия</item>
     </plurals>
-    <string name="entity_browse_title_count_one">%1$d название</string>
-    <string name="entity_browse_title_count_other">%1$d названия</string>
     <string name="layout_overall_ratings">Общие рейтинги</string>
     <string name="layout_overall_ratings_sub_on">Показываются стандартные рейтинги и рейтинги TMDB.</string>
     <string name="layout_overall_ratings_sub_off">Стандартные рейтинги и рейтинги TMDB скрыты. На страницах с описанием приоритет имеют настройки провайдера MDBList.</string>
@@ -2487,6 +2484,11 @@
     <string name="livetv_calendar_phone_plans_waiting">Ожидание телегида</string>
     <string name="livetv_calendar_phone_plans_write_failed">Не удалось сохранить задание; план сохранён</string>
     <string name="livetv_playlist_rename_error">Не удалось переименовать плейлист. Попробуйте ещё раз.</string>
+    <string name="streams_notice_addons_retrying">Дополнения не ответили, поэтому показан только On Demand. Повторная попытка…</string>
+    <string name="streams_notice_addons_failed">Дополнения не ответили, поэтому показан только On Demand. Нажмите «Обновить», чтобы попробовать снова.</string>
+    <string name="compose_nav_settings">Настройки</string>
+    <string name="entity_browse_title_count_one">%1$d название</string>
+    <string name="entity_browse_title_count_other">%1$d названия</string>
     <string name="addons_move_down">Переместить аддон вниз</string>
     <string name="addons_move_up">Переместить аддон вверх</string>
     <string name="compose_player_fetch_subtitles">Нажмите, чтобы получить субтитры</string>

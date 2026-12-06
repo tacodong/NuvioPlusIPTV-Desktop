@@ -334,7 +334,6 @@
     <string name="compose_nav_library">Bibliotecă</string>
     <string name="compose_nav_profile">Profil</string>
     <string name="compose_nav_search">Caută</string>
-    <string name="compose_nav_settings">Setări</string>
     <string name="compose_player_audio_tracks">Piste audio</string>
     <string name="compose_player_audio">Audio</string>
     <string name="compose_player_auto_sync">Sincronizare automată</string>
@@ -1925,8 +1924,6 @@
         <item quantity="one">%d titlu</item>
         <item quantity="other">%d titluri</item>
     </plurals>
-    <string name="entity_browse_title_count_one">%1$d titlu</string>
-    <string name="entity_browse_title_count_other">%1$d titluri</string>
     <string name="series_status_ended">Încheiat</string>
     <string name="series_status_continuing">În desfășurare</string>
     <string name="series_status_current">Actual</string>
@@ -2141,6 +2138,11 @@
     <string name="livetv_calendar_phone_plans_waiting">Se așteaptă ghidul</string>
     <string name="livetv_calendar_phone_plans_write_failed">Sarcina nu a putut fi salvată; plan păstrat</string>
     <string name="livetv_playlist_rename_error">Playlistul nu a putut fi redenumit. Încearcă din nou.</string>
+    <string name="streams_notice_addons_retrying">Suplimentele nu au răspuns, așa că apare doar On Demand. Se reîncearcă…</string>
+    <string name="streams_notice_addons_failed">Suplimentele nu au răspuns, așa că apare doar On Demand. Apasă Reîmprospătează pentru a încerca din nou.</string>
+    <string name="compose_nav_settings">Setări</string>
+    <string name="entity_browse_title_count_one">%1$d titlu</string>
+    <string name="entity_browse_title_count_other">%1$d titluri</string>
     <string name="addons_move_down">Mută extensia mai jos</string>
     <string name="addons_move_up">Mută extensia mai sus</string>
     <string name="compose_player_fetch_subtitles">Apasă pentru a prelua subtitrările</string>

@@ -315,7 +315,6 @@
     <string name="compose_nav_library">Pustaka</string>
     <string name="compose_nav_profile">Profil</string>
     <string name="compose_nav_search">Pencarian</string>
-    <string name="compose_nav_settings">Pengaturan</string>
     <string name="compose_player_audio_tracks">Trek Audio</string>
     <string name="compose_player_audio">Audio</string>
     <string name="compose_player_auto_sync">Sinkronisasi Otomatis</string>
@@ -1450,14 +1449,12 @@
     <string name="cw_airs_date">Tayang %1$s</string>
     <string name="cw_airs_today">Tayang hari ini</string>
     <string name="cw_airs_tomorrow">Tayang besok</string>
-    <string name="cw_airs_in_days_format">Tayang dalam %1$d hari</string>
     <plurals name="cw_airs_in_days">
         <item quantity="other">Tayang dalam %1$d hari</item>
     </plurals>
     <string name="cw_airs_date_short">%1$s</string>
     <string name="cw_airs_today_short">Hari ini</string>
     <string name="cw_airs_tomorrow_short">Besok</string>
-    <string name="cw_airs_in_days_short_format">%1$d hari lagi</string>
     <plurals name="cw_airs_in_days_short">
         <item quantity="other">%1$d hari lagi</item>
     </plurals>
@@ -1694,6 +1691,11 @@
     <string name="livetv_calendar_phone_plans_waiting">Menunggu panduan</string>
     <string name="livetv_calendar_phone_plans_write_failed">Tidak dapat menyimpan tugas; rencana disimpan</string>
     <string name="livetv_playlist_rename_error">Tidak dapat mengganti nama playlist ini. Silakan coba lagi.</string>
+    <string name="streams_notice_addons_retrying">Add-on tidak merespons, jadi hanya On Demand yang ditampilkan. Mencoba lagi…</string>
+    <string name="streams_notice_addons_failed">Add-on tidak merespons, jadi hanya On Demand yang ditampilkan. Tekan Muat ulang untuk mencoba lagi.</string>
+    <string name="compose_nav_settings">Pengaturan</string>
+    <string name="cw_airs_in_days_format">Tayang dalam %1$d hari</string>
+    <string name="cw_airs_in_days_short_format">%1$d hari lagi</string>
     <string name="addons_move_down">Turunkan addon</string>
     <string name="addons_move_up">Naikkan addon</string>
     <string name="compose_player_fetch_subtitles">Ketuk untuk mengambil subtitle</string>

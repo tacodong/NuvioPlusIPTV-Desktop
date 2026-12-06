@@ -2385,8 +2385,6 @@
         <item quantity="few">%d naslova</item>
         <item quantity="other">%d naslova</item>
     </plurals>
-    <string name="entity_browse_title_count_one">%1$d naslov</string>
-    <string name="entity_browse_title_count_other">%1$d naslova</string>
     <string name="settings_playback_auto_skip_segments">Automatsko preskakanje</string>
     <string name="settings_playback_auto_skip_none">Ništa</string>
     <string name="settings_playback_auto_skip_intro">Uvod / Špica</string>
@@ -2675,6 +2673,10 @@
     <string name="livetv_calendar_phone_plans_waiting">Čeka se vodič</string>
     <string name="livetv_calendar_phone_plans_write_failed">Zadatak nije moguće spremiti; plan zadržan</string>
     <string name="livetv_playlist_rename_error">Ovaj popis za reprodukciju nije moguće preimenovati. Pokušajte ponovno.</string>
+    <string name="streams_notice_addons_retrying">Dodaci nisu odgovorili, pa je prikazan samo On Demand. Ponovni pokušaj…</string>
+    <string name="streams_notice_addons_failed">Dodaci nisu odgovorili, pa je prikazan samo On Demand. Pritisnite Osvježi za ponovni pokušaj.</string>
+    <string name="entity_browse_title_count_one">%1$d naslov</string>
+    <string name="entity_browse_title_count_other">%1$d naslova</string>
     <string name="addons_move_down">Pomakni dodatak dolje</string>
     <string name="addons_move_up">Pomakni dodatak gore</string>
     <string name="compose_player_fetch_subtitles">Dodirnite za dohvaćanje titlova</string>

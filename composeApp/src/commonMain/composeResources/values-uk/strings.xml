@@ -2775,6 +2775,8 @@
     <string name="livetv_calendar_phone_plans_waiting">Очікування телегіда</string>
     <string name="livetv_calendar_phone_plans_write_failed">Не вдалося зберегти завдання; план збережено</string>
     <string name="livetv_playlist_rename_error">Не вдалося перейменувати плейлист. Спробуйте ще раз.</string>
+    <string name="streams_notice_addons_retrying">Доповнення не відповіли, тому показано лише On Demand. Повторна спроба…</string>
+    <string name="streams_notice_addons_failed">Доповнення не відповіли, тому показано лише On Demand. Натисніть «Оновити», щоб спробувати ще раз.</string>
     <string name="addons_move_down">Перемістити аддон нижче</string>
     <string name="addons_move_up">Перемістити аддон вище</string>
     <string name="compose_player_fetch_subtitles">Торкніться, щоб завантажити субтитри</string>

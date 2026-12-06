@@ -2384,7 +2384,6 @@
     <string name="cw_airs_date_short">%1$s</string>
     <string name="cw_airs_today_short">Hoje</string>
     <string name="cw_airs_tomorrow_short">Amanhã</string>
-    <string name="cw_airs_in_days_short_format">Em %1$d dias</string>
     <plurals name="cw_airs_in_days_short">
         <item quantity="one">Daqui a %1$d dia</item>
         <item quantity="other">Daqui a %1$d dias</item>
@@ -2791,6 +2790,9 @@
     <string name="livetv_calendar_phone_plans_waiting">Aguardando o guia</string>
     <string name="livetv_calendar_phone_plans_write_failed">Não foi possível salvar a tarefa; plano mantido</string>
     <string name="livetv_playlist_rename_error">Não foi possível renomear esta playlist. Tente de novo.</string>
+    <string name="streams_notice_addons_retrying">Os add-ons não responderam, por isso só é mostrado On Demand. A tentar novamente…</string>
+    <string name="streams_notice_addons_failed">Os add-ons não responderam, por isso só é mostrado On Demand. Prima Atualizar para tentar novamente.</string>
+    <string name="cw_airs_in_days_short_format">Em %1$d dias</string>
     <string name="compose_nav_settings">Definições</string>
     <string name="compose_player_fetch_subtitles">Toca para procurar legendas</string>
     <string name="cw_airs_in_days_format">Estreia dentro de %1$d dias</string>

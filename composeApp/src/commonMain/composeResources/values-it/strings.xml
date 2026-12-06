@@ -147,7 +147,6 @@
   <string name="compose_nav_library">Libreria</string>
   <string name="compose_nav_profile">Profilo</string>
   <string name="compose_nav_search">Cerca</string>
-  <string name="compose_nav_settings">Impostazioni</string>
   <string name="compose_player_audio_tracks">Tracce audio</string>
   <string name="compose_player_audio">Audio</string>
   <string name="compose_player_auto_sync">Sincronizzazione automatica</string>
@@ -1501,7 +1500,6 @@
   <string name="cw_airs_date">In onda il %1$s</string>
   <string name="cw_airs_today">In onda oggi</string>
   <string name="cw_airs_tomorrow">In onda domani</string>
-  <string name="cw_airs_in_days_format">In onda tra %1$d giorni</string>
   <plurals name="cw_airs_in_days">
     <item quantity="one">In onda tra %1$d giorno</item>
     <item quantity="many">In onda tra %1$d giorni</item>
@@ -1510,7 +1508,6 @@
   <string name="cw_airs_date_short">%1$s</string>
   <string name="cw_airs_today_short">Oggi</string>
   <string name="cw_airs_tomorrow_short">Domani</string>
-  <string name="cw_airs_in_days_short_format">Tra %1$d giorni</string>
   <plurals name="cw_airs_in_days_short">
     <item quantity="one">Tra %1$d giorno</item>
     <item quantity="many">Tra %1$d giorni</item>
@@ -2794,6 +2791,11 @@
     <string name="livetv_calendar_phone_plans_waiting">In attesa della guida</string>
     <string name="livetv_calendar_phone_plans_write_failed">Impossibile salvare l'attività; piano conservato</string>
     <string name="livetv_playlist_rename_error">Impossibile rinominare questa playlist. Riprova.</string>
+    <string name="streams_notice_addons_retrying">Gli add-on non hanno risposto, quindi è mostrato solo On Demand. Nuovo tentativo…</string>
+    <string name="streams_notice_addons_failed">Gli add-on non hanno risposto, quindi è mostrato solo On Demand. Premi Aggiorna per riprovare.</string>
+  <string name="compose_nav_settings">Impostazioni</string>
+  <string name="cw_airs_in_days_format">In onda tra %1$d giorni</string>
+  <string name="cw_airs_in_days_short_format">Tra %1$d giorni</string>
     <string name="addons_move_down">Sposta addon giù</string>
     <string name="addons_move_up">Sposta addon su</string>
     <string name="compose_player_fetch_subtitles">Tocca per scaricare i sottotitoli</string>

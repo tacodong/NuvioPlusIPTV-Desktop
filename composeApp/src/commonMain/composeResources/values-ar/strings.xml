@@ -417,7 +417,6 @@
     <string name="compose_nav_library">المكتبة</string>
     <string name="compose_nav_profile">الملف الشخصي</string>
     <string name="compose_nav_search">بحث</string>
-    <string name="compose_nav_settings">الإعدادات</string>
     <string name="compose_player_audio_tracks">المسارات الصوتية</string>
     <string name="compose_player_audio">الصوت</string>
     <string name="compose_player_auto_sync">مزامنة تلقائية</string>
@@ -2381,8 +2380,6 @@
         <item quantity="many">%d عنوانًا</item>
         <item quantity="other">%d عنوان</item>
     </plurals>
-    <string name="entity_browse_title_count_one">%1$d عنوان</string>
-    <string name="entity_browse_title_count_other">%1$d عنوان</string>
     <string name="settings_playback_auto_skip_segments">التخطي التلقائي</string>
     <string name="settings_playback_auto_skip_none">بلا</string>
     <string name="settings_playback_auto_skip_intro">المقدمة / الافتتاحية</string>
@@ -2723,6 +2720,11 @@
     <string name="livetv_calendar_phone_plans_waiting">بانتظار الدليل</string>
     <string name="livetv_calendar_phone_plans_write_failed">تعذّر حفظ المهمة؛ تم الاحتفاظ بالخطة</string>
     <string name="livetv_playlist_rename_error">تعذّرت إعادة تسمية قائمة التشغيل هذه. يُرجى المحاولة مرة أخرى.</string>
+    <string name="streams_notice_addons_retrying">لم تستجب الإضافات، لذا يظهر المحتوى عند الطلب فقط. تتم إعادة المحاولة…</string>
+    <string name="streams_notice_addons_failed">لم تستجب الإضافات، لذا يظهر المحتوى عند الطلب فقط. اضغط تحديث للمحاولة مرة أخرى.</string>
+    <string name="compose_nav_settings">الإعدادات</string>
+    <string name="entity_browse_title_count_one">%1$d عنوان</string>
+    <string name="entity_browse_title_count_other">%1$d عنوان</string>
     <string name="addons_move_down">نقل الإضافة إلى أسفل</string>
     <string name="addons_move_up">نقل الإضافة إلى أعلى</string>
     <string name="compose_player_fetch_subtitles">اضغط لجلب الترجمات</string>
