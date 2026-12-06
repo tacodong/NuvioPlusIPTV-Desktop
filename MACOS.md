@@ -30,7 +30,7 @@ Each Mac build is homelessbrian's release plus a Mac build number: **1.1.0-beta.
    ```
 
    You only do this once: updates installed from inside the app replace it in place and open without the prompt. A `.dmg` downloaded again in a browser is blocked again, so repeat this step if you reinstall that way.
-4. Open it and sign in to your Nuvio account. Your Live TV setup follows your account, like on TV and phone.
+4. Open it and sign in to your Nuvio account. To bring your Live TV setup over from a TV or phone, use **Export backup file…** there and **Import backup file…** on the Mac (Backup in Live TV settings); Setup Sync isn't available on Mac yet, see below.
 
 Nuvio+IPTV keeps its own data separate from the regular Nuvio app, so you can have both installed.
 
@@ -39,7 +39,7 @@ Nuvio+IPTV keeps its own data separate from the regular Nuvio app, so you can ha
 - Multiview
 - Intel Macs (Apple silicon only for now)
 - Signed, notarised builds
-- Setup Sync with TV and phone: homelessbrian's sync service only accepts builds with his app key. Until he provides one, Macs sync with each other through a temporary stand-in ([sync-standin/](sync-standin/README.md), set by the `LIVETV_SYNC_URL` repo secret); to bring a TV or phone setup over, use Live TV backup export and import. At cutover the key goes in the `LIVETV_APP_KEY` secret, `LIVETV_SYNC_URL` is removed, and the next build syncs with TV and phone.
+- Setup Sync: homelessbrian's sync service only accepts builds with his app key, which the Mac build doesn't have yet, so turning Setup Sync on says it isn't available. Move a setup over with Live TV backup export and import instead. (The maintainer's own Macs sync with each other through a temporary stand-in, [sync-standin/](sync-standin/README.md), set by the `LIVETV_SYNC_URL` repo secret; it only accepts listed accounts.) At cutover the key goes in the `LIVETV_APP_KEY` secret, `LIVETV_SYNC_URL` is removed, and the next build syncs with TV and phone.
 - Portal (Stalker) channels that need the provider's own authenticated player
 
 ## Building it yourself

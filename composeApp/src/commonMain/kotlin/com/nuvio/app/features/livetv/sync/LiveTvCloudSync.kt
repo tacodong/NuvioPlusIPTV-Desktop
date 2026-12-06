@@ -661,6 +661,8 @@ internal object LiveTvCloudSync {
 
     private fun failText(code: Int) = when (code) {
         401 -> "Sign in to Nuvio again to sync."
+        // The service refuses this account or app build: retrying won't help, so say so.
+        403 -> REFUSED_TEXT
         else -> NETWORK_TEXT
     }
 
@@ -678,6 +680,7 @@ internal object LiveTvCloudSync {
     private const val UPDATED_TEXT = "Updated from your other device."
     private const val LOCAL_SETTINGS_TEXT = "Couldn't prepare this phone's Live TV settings for sync. Try again."
     private const val NETWORK_TEXT = "Couldn't reach sync. Will try again."
+    private const val REFUSED_TEXT = "Setup Sync isn't available in this app yet. To bring your setup over, use Export backup file… on the other device and Import backup file… here, under Backup in Live TV settings."
     private const val BASE_FILE = "cloud_base.json"
     private const val KEY_ENABLED = "cloud_enabled_"
     private const val KEY_DECLINED = "cloud_declined_"
