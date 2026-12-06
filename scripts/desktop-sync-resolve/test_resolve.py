@@ -1,4 +1,5 @@
 import argparse
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import plistlib
@@ -31,6 +32,20 @@ class PureTests(unittest.TestCase):
             self.assertIn(detail, merge)
         self.assertIn("compileAndroidMain", fix)
         self.assertIn("compiler failure line", fix)
+        self.assertIn("Only fix breakage caused by combining the two sides", fix)
+        self.assertIn("ENVIRONMENT:", fix)
+        self.assertIn("do not edit anything", fix)
+
+    def test_environment_reply_uses_only_the_first_line(self):
+        self.assertEqual(resolve.environment_reason(" ENVIRONMENT: Go is not installed.\nLocal log goes here."),
+                         "Go is not installed.")
+        self.assertIsNone(resolve.environment_reason("Fixed the mismatched call."))
+
+    def test_homebrew_path_used_with_sparse_launch_environment(self):
+        with patch.dict(os.environ, {"PATH": "/usr/bin:/bin"}, clear=True):
+            env = resolve.build_env(Path("/root"))
+            self.assertEqual(env["PATH"].split(os.pathsep), ["/opt/homebrew/bin", "/usr/bin", "/bin"])
+            self.assertEqual(resolve.job_environment()["PATH"], env["PATH"])
 
     def test_branch_uses_utc_date(self):
         local = datetime(2026, 12, 5, 19, 4, 58, tzinfo=timezone(timedelta(hours=-8)))
@@ -191,6 +206,85 @@ class GitTests(unittest.TestCase):
         self.assertNotIn(b"shared\0", self.git("diff", "--name-only", "--diff-filter=U", "-z").stdout)
         self.assertIn("shared", resolve.conflict_paths(self.git))
 
+    def test_prepare_checks_copies_properties_and_pulls_lfs(self):
+        properties = b"NUVIO_SUPABASE_URL=\nNUVIO_SUPABASE_ANON_KEY=\n"
+        (self.root / "local.properties").write_bytes(properties)
+        self.commit(".gitignore", "local.properties\n")
+        job = self.job()
+        run = resolve.command
+        def fake_runner(argv, cwd, log, **kwargs):
+            if argv == ["git", "lfs", "pull"]:
+                self.assertEqual(cwd, self.repo)
+                self.assertIn("/opt/homebrew/bin", kwargs["env"]["PATH"].split(os.pathsep))
+                self.assertEqual((cwd / "local.properties").read_bytes(), properties)
+                return subprocess.CompletedProcess(argv, 0, b"")
+            return run(argv, cwd, log, **kwargs)
+        with patch.object(resolve, "command", side_effect=fake_runner) as runner:
+            job.prepare_checks(self.repo, resolve.build_env(self.root), lfs_available=True)
+        self.assertEqual(runner.call_args.args[0], ["git", "lfs", "pull"])
+        resolve.stage_edits(self.git)
+        self.assertFalse(self.git("diff", "--cached", "--name-only").stdout)
+
+    def test_lfs_missing_only_fails_for_lfs_tracked_content(self):
+        job = self.job()
+        self.assertFalse(resolve.has_lfs_files(self.git, "HEAD"))
+        job.prepare_checks(self.repo, {}, lfs_available=False)
+        lfs = self.commit("asset", f"{resolve.LFS_POINTER_VERSION}\noid sha256:{'a' * 64}\nsize 123\n")
+        self.assertTrue(resolve.has_lfs_files(self.git, self.origin, lfs, "HEAD"))
+        with self.assertRaisesRegex(resolve.JobError, "install git-lfs on DX"):
+            job.prepare_checks(self.repo, {}, lfs_available=False)
+        self.assertEqual(job.status["step"], "lfs")
+
+    def test_environment_reply_stops_without_staging_or_restarting_checks(self):
+        job = self.job()
+        job.args.no_publish = False
+        job.failure_path = self.root / "state/failed.json"
+        diagnostic = self.root / "android.log"
+        diagnostic.write_text("go: command not found\n")
+        reason = "The Go executable is missing on DX."
+        def checks(cwd, env, round_number):
+            job.status["step"] = "compileAndroidMain"
+            raise resolve.CheckFailed("compileAndroidMain", diagnostic, "check failed")
+        def edit(cwd, env, step, prompt):
+            self.assertIn("go: command not found", prompt)
+            (cwd / "initial").write_text("An unauthorized workaround must not be committed.\n")
+            response = self.root / "response"
+            response.write_text(f"ENVIRONMENT: {reason}\n")
+            return response
+        def run():
+            return job.check_and_repair(self.repo, {}, self.origin, self.origin, self.origin, "base")
+        with patch.object(job, "run", side_effect=run), patch.object(job, "gradle_checks", side_effect=checks) as gradle, \
+                patch.object(job, "edit_with_codex", side_effect=edit) as codex, \
+                patch.object(job, "notify_issues") as notify, patch("builtins.print"):
+            self.assertEqual(job.apply(), 1)
+        self.assertEqual(self.head, self.origin)
+        self.assertFalse(self.git("diff", "--cached", "--name-only").stdout)
+        gradle.assert_called_once()
+        codex.assert_called_once()
+        notify.assert_called_once()
+        self.assertNotIn(reason, notify.call_args.args[0])
+        status = resolve.read_json(self.root / "state/status.json")
+        self.assertEqual((status["step"], status["environment_error"]), ("compileAndroidMain", reason))
+
+    def test_repair_list_includes_files_touched_then_reverted(self):
+        job = self.job()
+        diagnostic = self.root / "check.log"
+        diagnostic.write_text("mismatched call\n")
+        responses = iter(("changed\n", "initial\n"))
+        def checks(cwd, env, round_number):
+            if round_number < 2:
+                raise resolve.CheckFailed("compileKotlinDesktop", diagnostic, "check failed")
+        def edit(cwd, env, step, prompt):
+            (cwd / "initial").write_text(next(responses))
+            response = self.root / "response"
+            response.write_text("Fixed the mismatched call.\n")
+            return response
+        with patch.object(job, "gradle_checks", side_effect=checks), \
+                patch.object(job, "edit_with_codex", side_effect=edit), patch("builtins.print"):
+            _, paths = job.check_and_repair(self.repo, {}, self.origin, self.origin, self.origin, "base")
+        self.assertEqual(resolve.changed_paths(self.git, self.origin, "HEAD"), set())
+        self.assertEqual(paths, ["initial"])
+
     def test_fix_round_limit_restarts_checks_and_commits(self):
         job = self.job()
         cwd = self.repo
@@ -215,6 +309,7 @@ class GitTests(unittest.TestCase):
             self.assertEqual(prompt.count("old-line"), 199)
             self.assertEqual(kwargs["env"]["GIT_OPTIONAL_LOCKS"], "0")
             (cwd / "build-repair").write_text(str(events.count("fix")))
+            Path(argv[-2]).write_text("Fixed a mismatched signature.\n")
         with patch.object(resolve, "command", side_effect=fake_runner), patch("builtins.print"):
             with self.assertRaisesRegex(resolve.CheckFailed, "desktop tests failed again"):
                 job.check_and_repair(cwd, {}, self.origin, self.origin, self.origin, "base")
@@ -276,7 +371,9 @@ class RunTests(unittest.TestCase):
             return git.return_value
         git.side_effect = worktree
         for mock in (patch.object(resolve.Run, "fetch_refs", return_value=(git, base, iptv, desktop)),
-                     patch.object(resolve.Run, "check_and_repair", return_value="verified-head"),
+                     patch.object(resolve.Run, "check_and_repair", return_value=("verified-head", ["fixed.kt"])),
+                     patch.object(resolve.Run, "prepare_checks"),
+                     patch.object(resolve.shutil, "which", return_value="/opt/homebrew/bin/git-lfs"),
                      patch.object(resolve.Run, "merge_sources", autospec=True, side_effect=merge_sources),
                      patch.object(resolve, "is_ancestor", return_value=False),
                      patch.object(resolve, "git_command", return_value=git), patch("builtins.print")):
@@ -314,6 +411,7 @@ class RunTests(unittest.TestCase):
                                   "--head", branch))
         body = Path(pr[-1]).read_text()
         self.assertIn("Resolution details.", body)
+        self.assertIn('### Changed beyond the conflicts\n\n~~~text\n"fixed.kt"', body)
         self.assertTrue(body.rstrip().endswith("Merged by Codex on the DX Mac mini; reviewed by a person before merge."))
         self.assertEqual([(args[2], args[-1]) for args in comments],
                          [(n, f"Proposed merge for review: {url}") for n in ("19", "31")])
