@@ -14,8 +14,6 @@
         <string>${ROOT}</string>
         <string>--apply</string>
     </array>
-    <key>WorkingDirectory</key>
-    <string>${ROOT}</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>

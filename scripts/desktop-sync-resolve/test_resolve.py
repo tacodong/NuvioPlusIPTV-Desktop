@@ -75,8 +75,8 @@ class PureTests(unittest.TestCase):
         self.assertEqual(plist["StartCalendarInterval"], {"Hour": 3, "Minute": 30})
         self.assertEqual(plist["ProgramArguments"], [resolve.PYTHON, str(root / "bin/resolve.py"),
                                                    "run", "--root", str(root), "--apply"])
-        self.assertEqual(plist["WorkingDirectory"], str(root))
-        self.assertEqual(plist["StandardOutPath"], str(root / "logs/launchd.log"))
+        self.assertNotIn("WorkingDirectory", plist)
+        self.assertEqual(plist["StandardOutPath"], "/example/Home & User/Library/Logs/nuvio-sync-resolve/launchd.log")
         self.assertEqual(plist["StandardOutPath"], plist["StandardErrorPath"])
         self.assertEqual(plist["EnvironmentVariables"]["PATH"],
                          "/example/Home & User/.local/bin:/opt/homebrew/bin:/usr/bin:/bin")

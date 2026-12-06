@@ -608,9 +608,15 @@ class Run:
                 write_json(self.state / "status.json", self.status)
 
 
+def launchd_log(home):
+    # launchd opens this itself, before the job runs, and macOS doesn't let it open files on the
+    # external drive for a user agent (EX_CONFIG); the job's own logs stay under the root.
+    return home / "Library/Logs/nuvio-sync-resolve/launchd.log"
+
+
 def render_plist(template, root, home, hour, minute):
     values = {"ROOT": escape(str(root)), "SCRIPT": escape(str(root / "bin/resolve.py")),
-              "LOG": escape(str(root / "logs/launchd.log")), "PATH": escape(
+              "LOG": escape(str(launchd_log(home))), "PATH": escape(
                   f"{home / '.local/bin'}:/opt/homebrew/bin:/usr/bin:/bin"),
               "HOUR": str(hour), "MINUTE": str(minute)}
     # Substitute in one pass: placeholder-looking text in an input path stays literal.
@@ -627,7 +633,8 @@ def installed_root(plist):
     if INSTALL_MARKER not in data:
         raise JobError("Refusing to replace a LaunchAgent not produced by this installer")
     config = plistlib.loads(data)
-    root = Path(config.get("WorkingDirectory", ""))
+    arguments = config.get("ProgramArguments") or []
+    root = Path(arguments[4] if len(arguments) > 4 else "")
     if config.get("Label") != LABEL or not root.is_absolute() or config.get("ProgramArguments") != [
         PYTHON, str(root / "bin/resolve.py"), "run", "--root", str(root), "--apply"
     ]:
@@ -661,6 +668,7 @@ def install(args):
             subprocess.run([launchctl, "bootout", service], check=True)
         (root / "bin").mkdir(exist_ok=True)
         (root / "logs").mkdir(exist_ok=True)
+        launchd_log(home).parent.mkdir(parents=True, exist_ok=True)
         atomic_write(root / "bin/resolve.py", source.read_bytes())
         atomic_write(root / "bin" / TEMPLATE, template.encode("utf-8"))
         plist.parent.mkdir(parents=True, exist_ok=True)
