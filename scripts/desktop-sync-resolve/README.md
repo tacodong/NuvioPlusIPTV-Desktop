@@ -1,0 +1,27 @@
+# Desktop sync resolver
+
+The GitHub workflow syncs `desktop` daily at 09:00 UTC (01:00 or 02:00 on DX). If it opens a `sync-conflict` issue, a logged-in user LaunchAgent on the DX Mac mini runs at 03:30 local time (`America/Los_Angeles`). Codex, via DX's configured Codex-LB provider and model, follows the [merge guide](../../.github/desktop-sync-merge-guide.md). The job independently verifies the merge and runs the Gradle checks before it pushes a proposal branch, opens a **draft** PR and links it on the open issues. It does not merge the PR. Normal runs leave an existing proposal alone.
+
+## Setup and replay
+
+`R` is the job's task-data folder on DX. It contains `repo/`, a clone of the Desktop fork with remotes `origin` (fork), `upstream` (homelessbrian's IPTV repo) and `nuviodesktop` (Nuvio Desktop). It also contains `toolchains/jdk/Contents/Home` and `toolchains/android-sdk`. The job uses a dedicated `gradle-home/`, `worktrees/`, `logs/`, and `state/`. It uses the logged-in user's Git identity, SSH and `~/.local/bin/gh` login, plus `~/.local/bin/codex` and its existing authentication. Do not put credentials or runtime paths in Git. Gradle is limited to two workers and a 3 GiB heap.
+
+From this script directory, use `/usr/bin/python3 resolve.py install --root R` to preview. Add `--apply` to install or update (optional `--hour H --minute M`). It installs the script and template under `R/bin/`, writes its own plist under `~/Library/LaunchAgents/`, and bootstraps it in the user's GUI domain. Checkout edits do not change the installed copy; rerun the installer to update it.
+
+`/usr/bin/python3 resolve.py run --root R` previews a run. To replay a past conflict without GitHub issues, PRs or a push, run:
+
+```sh
+/usr/bin/python3 resolve.py run --root R --apply --base <old-desktop-sha> --iptv <sha> --no-publish
+```
+
+Add `--desktop <sha>` to pin the second upstream too. The replay still fetches all three branches; it leaves its worktree for inspection. Failed worktrees before push are also retained. A failed upstream pair is not tried again without `--force`; replay failures are recorded separately from scheduled failures. `--force` also bypasses the issue/PR gate, so use `--no-publish` for testing.
+
+The Codex 0.163 invocation assumes `exec --cd WORKTREE --sandbox workspace-write -c sandbox_workspace_write.network_access=true --add-dir COMMON_GIT_DIR --add-dir GRADLE_HOME --add-dir TOOLCHAINS -c 'model_reasoning_effort="high"' -c 'approval_policy="never"' --output-last-message FILE -`. The prompt is on stdin. A linked Git worktree should not need `--skip-git-repo-check`. Check these flags and sandbox write access on DX before enabling the job; the argv lives in `codex_argv()`.
+
+## Monitoring and retirement
+
+Use `/usr/bin/python3 R/bin/resolve.py status --root R` for the last applied run, `R/logs/launchd.log` for scheduler output, and the per-branch logs for command output. Preflight commands log to `R/logs/preflight.log`. xyOps's DX native-job report catalogues the LaunchAgent and its last exit code; confirm the entry and a real run after installation. Resolution failures notify open `sync-conflict` issues once per upstream pair and return a non-zero exit. Details stay in local logs. If publication fails after the push, use the pushed branch and logs to recover the draft or issue links manually. To retire, boot out and delete the LaunchAgent plist, then delete `R` after preserving any worktrees or logs still needed.
+
+<!-- automation-workflow:v1
+{"owner":"tacodong","outcome":"Vikunja #189 (macOS Live TV and Sports)","source":"scripts/desktop-sync-resolve/ on the fork's desktop branch","scheduler":"launchd","schedule":"daily 03:30","timezone":"America/Los_Angeles","failure":"sync-conflict issue comment on GitHub plus non-zero launchd exit visible in xyOps","missed_run":{"reason":"no heartbeat; a missed run leaves the conflict issue open without a proposed merge","owner":"tacodong","expires":"2027-01-31T00:00:00Z"},"catalogue":"xyops"}
+-->

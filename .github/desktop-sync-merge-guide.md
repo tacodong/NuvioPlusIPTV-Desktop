@@ -1,6 +1,6 @@
 # Merging the two projects into `desktop`
 
-The `desktop` branch is homelessbrian's Nuvio + IPTV (`dev`) merged with Nuvio Desktop (`Dev`), plus Mac work of our own. The daily sync merges them in that order. When a merge conflicts, it is resolved by hand or by the sync's resolution job, which follows this guide and opens a draft pull request for review.
+The `desktop` branch is homelessbrian's Nuvio + IPTV (`dev`) merged with Nuvio Desktop (`Dev`), plus Mac work of our own. The daily sync merges them in that order. When a merge conflicts, the [DX Mac mini job](../scripts/desktop-sync-resolve/README.md) uses Codex to follow this guide and open a draft pull request for review. You can also follow the guide to resolve a conflict by hand.
 
 ## Resolving
 
