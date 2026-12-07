@@ -87,17 +87,21 @@ actual fun PlatformMultiviewSurface(player: MultiviewPlayer, modifier: Modifier)
                 if (!pane.state.value.hasRenderedVideoFrame) pane.fail()
             }
             request?.let { req ->
-                DesktopGuidePreviewSurface(
-                    sourceUrl = req.url,
-                    sourceHeaders = req.headers,
-                    modifier = Modifier.fillMaxSize().padding(bottom = LABEL_STRIP),
-                    onControllerReady = {},
-                    onNativeControllerReady = pane::bind,
-                    onSnapshot = pane::onSnapshot,
-                    onError = { if (it != null) pane.fail() },
-                    // Until there's a picture the pane shows its spinner; after an error, its message.
-                    hidden = covered || !state.hasRenderedVideoFrame || state.error != null,
-                )
+                // Measure the native viewport on a separate node inside the padded pane.
+                // Measuring a Box that owns the padding can report the full pane bounds.
+                Box(Modifier.fillMaxSize().padding(bottom = LABEL_STRIP)) {
+                    DesktopGuidePreviewSurface(
+                        sourceUrl = req.url,
+                        sourceHeaders = req.headers,
+                        modifier = Modifier.matchParentSize(),
+                        onControllerReady = {},
+                        onNativeControllerReady = pane::bind,
+                        onSnapshot = pane::onSnapshot,
+                        onError = { if (it != null) pane.fail() },
+                        // Until there's a picture the pane shows its spinner; after an error, its message.
+                        hidden = covered || !state.hasRenderedVideoFrame || state.error != null,
+                    )
+                }
             }
         }
     }
