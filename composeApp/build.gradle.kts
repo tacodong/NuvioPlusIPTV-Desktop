@@ -1667,7 +1667,10 @@ fun publishWindowsMsiOutput(release: Boolean) {
     val outputDir = layout.buildDirectory.dir("compose/binaries/$distributionName/msi").get().asFile
     val finalMsi = outputDir.resolve("Nuvio-Windows-$windowsPlayerBridgeArch-$desktopReleaseVersionName.msi")
     val defaultMsi = outputDir.resolve("Nuvio-$desktopReleasePackageVersion.msi")
+    // jpackage names the MSI after packageName ("Nuvio+IPTV" on this branch).
+    val packagedMsi = outputDir.resolve("Nuvio+IPTV-$desktopReleasePackageVersion.msi")
     val sourceMsi = defaultMsi.takeIf { it.exists() }
+        ?: packagedMsi.takeIf { it.exists() }
         ?: finalMsi.takeIf { it.exists() }
         ?: error("Expected Windows MSI output in ${outputDir.absolutePath}")
 

@@ -70,7 +70,7 @@ jobs:
         run: |
           ./gradlew :composeApp:createReleaseDistributable :composeApp:packageReleaseDeb -Pcompose.desktop.packaging.checkJdkVendor=false --no-configuration-cache --no-daemon --stacktrace
       - name: Desktop tests
-        run: xvfb-run -a ./gradlew :composeApp:desktopTest --no-configuration-cache --no-daemon --continue
+        run: dbus-run-session -- xvfb-run -a ./gradlew :composeApp:desktopTest --no-configuration-cache --no-daemon --continue
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
