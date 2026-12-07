@@ -235,7 +235,13 @@ fun MultiviewScreen(
     fun profileIsCurrent(): Boolean = session.isForProfile(
         ProfileRepository.state.value.activeProfile?.profileIndex ?: ProfileRepository.activeProfileId,
     )
-    val playbackActive = active && LocalScreenActive.current && profileIsCurrent() && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val screenIsCurrent = active && LocalScreenActive.current && profileIsCurrent()
+    val playbackActive = screenIsCurrent && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    // The desktop sheet can take focus from its owner, moving the host to STARTED.
+    // Keep the picker mounted without relaxing the focus requirement for playback.
+    val pickerActive = if (multiviewVideoCoversUi) {
+        screenIsCurrent && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    } else playbackActive
     val probeRetired = com.nuvio.app.features.livetv.ui.rememberLiveProbePlaybackAdmission(playbackActive)
     val audio = remember(session) { MultiviewAudioCoordinator() }
     var editingPane by remember(session) { mutableStateOf<Int?>(null) }
@@ -531,12 +537,12 @@ fun MultiviewScreen(
         }
     }
     if (multiviewVideoCoversUi) {
-        val pickerOpen = editingPane != null && playbackActive
+        val pickerOpen = editingPane != null && pickerActive
         LaunchedEffect(pickerOpen) { MultiviewVideoCover.covered.value = pickerOpen }
         DisposableEffect(Unit) { onDispose { MultiviewVideoCover.covered.value = false } }
     }
     editingPane?.let { requestedPane ->
-        if (playbackActive) {
+        if (pickerActive) {
             // Your groups, as the Live TV list shows them (Favorites and Recently watched first).
             val groups = remember(list.sections) {
                 list.sections.filter { !it.group.locked && it.channels.isNotEmpty() }
