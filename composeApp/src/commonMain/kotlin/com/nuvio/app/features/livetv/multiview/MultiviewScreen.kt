@@ -414,6 +414,8 @@ fun MultiviewScreen(
                 expandedLandscape = expandedLandscape,
                 modifier = Modifier.fillMaxSize()
                     .padding(bottom = if (sportsStripOpen) sportsStripHeight else 0.dp)
+                    // Native pane video (Mac) would cover the corner buttons: keep the panes below them.
+                    .padding(top = if (multiviewVideoCoversUi) MULTIVIEW_CORNER_CLEARANCE else 0.dp)
                     .padding(NuvioTokens.Space.s4),
             ) { pane, paneModifier ->
                 val channel = permittedSelection.channels[pane]
@@ -527,6 +529,11 @@ fun MultiviewScreen(
                 }
             }
         }
+    }
+    if (multiviewVideoCoversUi) {
+        val pickerOpen = editingPane != null && playbackActive
+        LaunchedEffect(pickerOpen) { MultiviewVideoCover.covered.value = pickerOpen }
+        DisposableEffect(Unit) { onDispose { MultiviewVideoCover.covered.value = false } }
     }
     editingPane?.let { requestedPane ->
         if (playbackActive) {
@@ -997,3 +1004,5 @@ private const val RECONNECT_MARK_AFTER_MS = 4_000L
 /** How long the top bar, pane names and pane edges stay up after the last touch (same as TV). */
 private const val MULTIVIEW_OVERLAY_MS = 5_000L
 private const val MULTIVIEW_FADE_MS = 450
+
+private val MULTIVIEW_CORNER_CLEARANCE = 56.dp

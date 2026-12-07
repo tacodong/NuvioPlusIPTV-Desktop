@@ -153,3 +153,6 @@ internal class MultiviewVideoView(context: Context) : FrameLayout(context) {
         aspectFrame.setAspectRatio(ratio)
     }
 }
+
+/** Pane video is an ordinary view beneath Compose. */
+actual val multiviewVideoCoversUi: Boolean = false

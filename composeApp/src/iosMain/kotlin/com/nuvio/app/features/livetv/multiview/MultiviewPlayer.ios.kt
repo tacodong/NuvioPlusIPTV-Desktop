@@ -30,3 +30,5 @@ private class UnsupportedIosMultiviewPlayer : MultiviewPlayer {
     override fun setPaused(paused: Boolean) = Unit
     override fun release() = Unit
 }
+
+actual val multiviewVideoCoversUi: Boolean = false

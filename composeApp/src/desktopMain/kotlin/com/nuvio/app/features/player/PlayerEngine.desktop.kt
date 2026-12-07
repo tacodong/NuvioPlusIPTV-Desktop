@@ -138,6 +138,8 @@ internal fun DesktopGuidePreviewSurface(
     onError: (String?) -> Unit,
     /** Hidden but still playing: a menu is open over it (native views draw above Compose). */
     hidden: Boolean = false,
+    /** The native controller itself, for what [PlayerEngineController] doesn't cover (pane sound). */
+    onNativeControllerReady: (com.nuvio.app.features.player.desktop.NativePlayerController) -> Unit = {},
 ) {
     NativePlayerSurface(
         sourceUrl = sourceUrl,
@@ -166,6 +168,7 @@ internal fun DesktopGuidePreviewSurface(
         onError = onError,
         guidePreview = true,
         guidePreviewHidden = hidden,
+        onNativeControllerReady = onNativeControllerReady,
     )
 }
 
@@ -192,6 +195,7 @@ private fun NativePlayerSurface(
     onError: (String?) -> Unit,
     guidePreview: Boolean = false,
     guidePreviewHidden: Boolean = false,
+    onNativeControllerReady: (com.nuvio.app.features.player.desktop.NativePlayerController) -> Unit = {},
 ) {
     val platformDensity = LocalNuvioPlatformDensity.current
     val lastViewport = remember { DoubleArray(4) }
@@ -255,11 +259,16 @@ private fun NativePlayerSurface(
 
     SideEffect {
         onControllerReady(readyController)
+        onNativeControllerReady(controller)
     }
 
     DisposableEffect(host) {
-        DesktopPlayerPictureInPicture.setHost(host)
-        DesktopPlayerPictureInPicture.setController(controller)
+        // Previews and Multiview panes are small extra players: picture in picture stays with the
+        // main player (several panes would otherwise take it from each other).
+        if (!guidePreview) {
+            DesktopPlayerPictureInPicture.setHost(host)
+            DesktopPlayerPictureInPicture.setController(controller)
+        }
         host.onDisplayableChanged = { displayable ->
             if (!displayable) {
                 hostFirstPaintComplete.value = false
@@ -273,7 +282,7 @@ private fun NativePlayerSurface(
             hostFirstFullSizePaintComplete.value = true
         }
         onDispose {
-            DesktopPlayerPictureInPicture.release()
+            if (!guidePreview) DesktopPlayerPictureInPicture.release()
             host.onDisplayableChanged = null
             host.onFirstPaint = null
             host.onFirstFullSizePaint = null
@@ -388,6 +397,7 @@ private fun NativePlayerSurface(
     LaunchedEffect(controller) {
         AppPresenceState.current.collect { snapshot ->
             val player = snapshot as? PresenceSnapshot.Player
+            if (guidePreview) return@collect
             controller.setNowPlayingMetadata(player?.title, player?.episodeLabel, player?.posterUrl)
             mprisPlayer?.setMetadata(player?.title, player?.episodeLabel, player?.posterUrl)
         }
