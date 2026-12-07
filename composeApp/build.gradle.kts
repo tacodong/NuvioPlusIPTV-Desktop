@@ -1520,6 +1520,9 @@ compose.desktop {
             // Skiko's FrameWatcher calls System.gc() every 30 s while frames are
             // being rendered; as a full collection that is a 40-50 ms pause.
             "-XX:+ExplicitGCInvokesConcurrent",
+            // The Live TV guide holds about a million strings, mostly repeats (titles, channel
+            // ids). Sharing their contents cut the live heap from 158 to 100 MB on a Mac.
+            "-XX:+UseStringDeduplication",
             smokePlayerUrl?.takeIf { it.isNotBlank() }?.let { "-Dnuvio.desktop.smokePlayerUrl=$it" },
         )
 
