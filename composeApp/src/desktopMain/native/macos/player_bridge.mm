@@ -1293,14 +1293,18 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
 
     _hostView = hostView;
     _hostView.wantsLayer = YES;
-    _hostView.layer.backgroundColor = NSColor.blackColor.CGColor;
+    _guidePreview = controlsUrl.length == 0;
+    if (!_guidePreview) _hostView.layer.backgroundColor = NSColor.blackColor.CGColor;
     [_hostView setPostsFrameChangedNotifications:YES];
     [_hostView setPostsBoundsChangedNotifications:YES];
 
     _videoView = [[PlayerMetalView alloc] initWithFrame:_hostView.bounds];
-    [_hostView addSubview:_videoView];
-    _guidePreview = controlsUrl.length == 0;
     _videoView.passesMouseThrough = _guidePreview;
+    if (_guidePreview) {
+        _videoView.hidden = YES;
+        _videoView.layer.hidden = YES;
+    }
+    [_hostView addSubview:_videoView];
 
     if (!_guidePreview) {
     _scriptHandler = [PlayerScriptHandler new];
@@ -2279,6 +2283,13 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
 }
 
 - (void)shutdown {
+    if (_guidePreview) {
+        // The preview owns a layer in the window's layer tree. Remove both before mpv teardown.
+        _videoView.hidden = YES;
+        _videoView.layer.hidden = YES;
+        [_videoView.layer removeFromSuperlayer];
+        [_videoView removeFromSuperview];
+    }
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [_timer invalidate];
     _timer = nil;

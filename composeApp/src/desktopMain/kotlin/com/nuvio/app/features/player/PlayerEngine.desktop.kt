@@ -198,7 +198,11 @@ private fun NativePlayerSurface(
     onNativeControllerReady: (com.nuvio.app.features.player.desktop.NativePlayerController) -> Unit = {},
 ) {
     val platformDensity = LocalNuvioPlatformDensity.current
+    // On macOS the preview renders into the window, not into its AWT Canvas.
+    // A pane-size heavyweight Canvas would paint over Compose even with video hidden.
+    val useTinyPreviewPeer = guidePreview && DesktopHostOs.current == DesktopHostOs.MACOS
     val lastViewport = remember { DoubleArray(4) }
+    val latestGuidePreviewHidden = rememberUpdatedState(guidePreviewHidden)
     val host = remember { NativePlayerHost().apply { if (guidePreview) isFocusable = false } }
     val controller = remember(host) { NativePlayerController(host, guidePreview = guidePreview) }
     if (guidePreview) {
@@ -209,6 +213,7 @@ private fun NativePlayerSurface(
     }
     val hostFirstPaintComplete = remember { mutableStateOf(false) }
     val hostFirstFullSizePaintComplete = remember { mutableStateOf(false) }
+    val hostReadyForAttach = if (useTinyPreviewPeer) hostFirstPaintComplete.value else hostFirstFullSizePaintComplete.value
     val playbackHeaders = remember(sourceHeaders) { sanitizePlaybackHeaders(sourceHeaders) }
     val latestExternalSubtitles = rememberUpdatedState(externalSubtitles)
     val autoSyncScope = rememberCoroutineScope()
@@ -324,11 +329,11 @@ private fun NativePlayerSurface(
         decoderPriority,
         nvidiaRtxSuperResolutionEnabled,
         nvidiaRtxHdrEnabled,
-        hostFirstFullSizePaintComplete.value,
+        hostReadyForAttach,
         initialPositionMs,
         initialPositionRequestKey,
     ) {
-        if (!sourceAvailable || !hostFirstFullSizePaintComplete.value) {
+        if (!sourceAvailable || !hostReadyForAttach) {
             return@LaunchedEffect
         }
         delay(16L)
@@ -442,7 +447,7 @@ private fun NativePlayerSurface(
                     val viewport = listOf(r.left / scale, r.top / scale, r.width / scale, r.height / scale)
                     if (viewport[2] > 1.0 && viewport[3] > 1.0) {
                         viewport.forEachIndexed { i, v -> lastViewport[i] = v }
-                        if (!guidePreviewHidden) controller.setGuideViewport(viewport[0], viewport[1], viewport[2], viewport[3])
+                        if (!latestGuidePreviewHidden.value) controller.setGuideViewport(viewport[0], viewport[1], viewport[2], viewport[3])
                     }
                 }
             ),
@@ -453,7 +458,7 @@ private fun NativePlayerSurface(
         CompositionLocalProvider(LocalDensity provides platformDensity) {
             SwingPanel(
                 factory = { host },
-                modifier = if (isInPip) {
+                modifier = if (isInPip || useTinyPreviewPeer) {
                     Modifier
                         .align(Alignment.BottomEnd)
                         .requiredSize(1.dp)
@@ -464,7 +469,7 @@ private fun NativePlayerSurface(
                         .align(Alignment.BottomEnd)
                         .requiredSize(1.dp)
                 },
-                background = Color.Black,
+                background = if (useTinyPreviewPeer) Color.Transparent else Color.Black,
             )
         }
 
