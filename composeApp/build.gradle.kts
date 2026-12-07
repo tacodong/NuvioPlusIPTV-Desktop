@@ -1512,9 +1512,12 @@ compose.desktop {
             // 1 GB initial and a quarter of RAM as maximum) and G1 keeps hundreds
             // of MB committed for a live set of roughly 100 MB.
             "-Xms256m",
-            "-Xmx2g",
-            "-XX:MinHeapFreeRatio=15",
-            "-XX:MaxHeapFreeRatio=50",
+            // 1 GB leaves 2-3x headroom over the largest guide seen (about 400 MB live
+            // without string sharing). With 2 GB and a 50% free ratio, G1 kept about
+            // 800 MB committed on a MacBook; these settings brought it to about 530 MB.
+            "-Xmx1g",
+            "-XX:MinHeapFreeRatio=10",
+            "-XX:MaxHeapFreeRatio=30",
             // Lets an idle app hand unused heap back to the system.
             "-XX:G1PeriodicGCInterval=15000",
             // Skiko's FrameWatcher calls System.gc() every 30 s while frames are
