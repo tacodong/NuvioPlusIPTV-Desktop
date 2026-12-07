@@ -1925,6 +1925,11 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
         setMpvOptionString(_mpv, "mute", "yes");
         setMpvOptionString(_mpv, "demuxer-max-bytes", "16MiB");
         setMpvOptionString(_mpv, "demuxer-max-back-bytes", "0");
+        // Multiview and guide tiles are small: render straight to the screen without the
+        // full-quality intermediate textures, and keep fewer spare decoded frames. With
+        // four panes these two took about 500 MB of GPU memory on an M1 Pro.
+        setMpvOptionString(_mpv, "gpu-dumb-mode", "yes");
+        setMpvOptionString(_mpv, "hwdec-extra-frames", "2");
     }
     setMpvOptionString(
         _mpv,
