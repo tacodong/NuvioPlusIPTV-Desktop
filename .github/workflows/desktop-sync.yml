@@ -5,10 +5,9 @@
 # On a conflict, the DX Mac mini job uses Codex to propose a merge as a draft pull request for a
 # person to review. See scripts/desktop-sync-resolve/README.md for setup and the review gate.
 #
-# Then, if the branch now contains a homelessbrian release that has no Mac build yet, the release
-# job builds the .dmg on a GitHub Mac runner (scripts/build-mac-release.sh) and publishes it as
-# <his release>.mac.N. Run it by hand with "Build a Mac release" ticked to publish the next .mac.N
-# of the current base anyway, e.g. after a Mac-only fix.
+# If desktop contains a homelessbrian release with no desktop build yet, publish all three
+# installers as <his release>.mac.N. A manual release builds desktop as it stood at dispatch,
+# without merging new upstream commits first.
 #
 # automation-workflow:v1
 # {"owner":"tacodong","outcome":"Vikunja #189 (macOS Live TV and Sports)","source":".github/workflows/desktop-sync.yml on the fork's desktop branch","scheduler":"github-actions","schedule":"0 9 * * *","timezone":"UTC","failure":"GitHub Actions failure email to the repo owner, a 'sync-conflict' issue on the fork, and release-watch emails for each published build","missed_run":{"reason":"no external heartbeat; GitHub pauses schedules after 60 days without repo activity","owner":"tacodong","expires":"2027-01-31T00:00:00Z"},"catalogue":{"reason":"not yet registered in xyOps","owner":"tacodong","expires":"2027-01-31T00:00:00Z"}}
@@ -17,26 +16,30 @@ name: Desktop sync
 on:
   schedule:
     - cron: "0 9 * * *" # daily, 09:00 UTC
+  pull_request:
+    branches: [desktop]
   workflow_dispatch:
     inputs:
       release:
-        description: Build a Mac release even if this base already has one
+        description: Release the selected desktop commit without syncing upstream
         type: boolean
         default: false
 
 permissions:
-  contents: write
-  issues: write
+  contents: read
 
 concurrency:
-  group: desktop-sync
+  group: desktop-sync-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
   cancel-in-progress: false
 
 jobs:
   sync:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/desktop' && !inputs.release
+    permissions:
+      contents: write
+      issues: write
     runs-on: ubuntu-latest
     outputs:
-      release: ${{ steps.decide.outputs.release }}
       sha: ${{ steps.decide.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
@@ -95,82 +98,204 @@ jobs:
           fi
           exit $failed
 
-      # Runs even when one source conflicted: whatever did merge is on the branch and can ship.
-      - name: Decide whether to build a Mac release
+      # A conflict on one upstream does not undo a successful merge from the other.
+      - name: Read the resulting desktop commit
         id: decide
         if: ${{ !cancelled() }}
+        run: |
+          sha=$(git ls-remote --exit-code origin refs/heads/desktop | cut -f1)
+          test -n "$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  prepare:
+    needs: sync
+    if: >-
+      !cancelled() && (github.event_name == 'pull_request' ||
+      (github.ref == 'refs/heads/desktop' &&
+      (inputs.release || needs.sync.outputs.sha != '')))
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.version.outputs.build }}
+      sha: ${{ steps.version.outputs.sha }}
+      version: ${{ steps.version.outputs.version }}
+      iteration: ${{ steps.version.outputs.iteration }}
+      package_version: ${{ steps.version.outputs.package_version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.sync.outputs.sha || github.sha }}
+          fetch-depth: 0
+      - name: Select a version for all installers
+        id: version
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.release || false }}
         run: |
-          git fetch --quiet --force iptv 'refs/tags/*:refs/tags/*'
-          git fetch --quiet origin desktop
-          base=$(git describe --tags --abbrev=0 --match '*-iptv.*' --exclude '*.mac.*' FETCH_HEAD)
-          built=$(gh release list --limit 100 --json tagName -q '.[].tagName' | grep -cF "$base.mac." || true)
-          if [ "$FORCE" = "true" ] || [ "$built" = "0" ]; then release=true; else release=false; fi
-          echo "release=$release" >> "$GITHUB_OUTPUT"
-          # Build what is actually on the branch, even if this run's push failed.
-          echo "sha=$(git ls-remote origin refs/heads/desktop | cut -f1)" >> "$GITHUB_OUTPUT"
-          echo "Mac release: base $base has $built build(s); building: $release." >> "$GITHUB_STEP_SUMMARY"
+          git fetch --quiet --tags https://github.com/homelessbrian/NuvioPlusIPTV-Mobile.git
+          base=$(git describe --tags --abbrev=0 --match '*-iptv.*' --exclude '*.mac.*' HEAD)
+          releases=$(gh release list --limit 100 --json tagName -q '.[].tagName')
+          # Match only .mac.N tags, not drafts with other suffixes (e.g. Multiview test).
+          last=$(printf '%s\n' "$releases" | awk -v prefix="$base.mac." 'index($0, prefix) == 1 {
+            n = substr($0, length(prefix) + 1); if (n ~ /^[0-9]+$/) print n
+          }' | sort -n | tail -1)
+          if [[ "$GITHUB_EVENT_NAME" != pull_request && "$FORCE" != true && -n "$last" ]]; then
+            echo "Already released a desktop build for $base." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          iteration=$(( ${last:-0} + 1 ))
+          # Keep the public tag separate from native package ordering. The workflow run number
+          # increases across upstream bases; 1.2.* and above upgrade the 1.1.42 trial MSI/DEB.
+          run=$GITHUB_RUN_NUMBER
+          minor=$((2 + run / 65536))
+          (( minor <= 255 )) || { echo '::error::MSI ProductVersion range exhausted'; exit 1; }
+          {
+            echo 'build=true'
+            echo "sha=$(git rev-parse HEAD)"
+            echo "version=$base.mac.$iteration"
+            echo "iteration=$iteration"
+            echo "package_version=1.$minor.$((run % 65536))"
+          } >> "$GITHUB_OUTPUT"
 
-  release:
-    needs: sync
-    if: ${{ !cancelled() && needs.sync.outputs.release == 'true' }}
-    runs-on: macos-26 # Apple silicon
+  installers:
+    needs: prepare
+    if: ${{ needs.prepare.outputs.build == 'true' }}
+    name: ${{ matrix.platform }} installer
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS-arm64
+            runner: macos-26
+            extension: dmg
+          - platform: Windows-x64
+            runner: windows-2022
+            extension: msi
+          - platform: Linux-amd64
+            runner: ubuntu-latest
+            extension: deb
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      PACKAGE_VERSION: ${{ needs.prepare.outputs.package_version }}
+      ASSET: Nuvio+IPTV-${{ matrix.platform }}-${{ needs.prepare.outputs.version }}.${{ matrix.extension }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.sync.outputs.sha }}
+          ref: ${{ needs.prepare.outputs.sha }}
           fetch-depth: 0
-
-      # After checkout so git-lfs sees .lfsconfig, which points at Nuvio Desktop's LFS store.
-      - name: Fetch LFS files
-        run: git lfs install --local && git lfs pull
-
+          persist-credentials: false
+      # Fetch after checkout so git-lfs uses the upstream store in .lfsconfig.
+      - name: Fetch native player runtime
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          git lfs install --local
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            git lfs pull --include="composeApp/src/desktopMain/native/windows/runtime/**" --exclude=""
+          else
+            git lfs pull
+          fi
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: bash ./scripts/linux/install-desktop-build-dependencies.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
           cache: gradle
-
-      - name: Build the .dmg
+      - name: Write release-only app configuration
+        if: github.event_name != 'pull_request'
+        shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
           NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
           NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
-          # homelessbrian's livetv-cloud key, for Setup Sync. Unset, the app falls back to /v1 sync,
-          # which his service has retired, so sync shows "Couldn't reach sync".
           LIVETV_APP_KEY: ${{ secrets.LIVETV_APP_KEY }}
-          # Until then, Setup Sync goes to our stand-in (sync-standin/). Delete this secret at cutover.
           LIVETV_SYNC_URL: ${{ secrets.LIVETV_SYNC_URL }}
-        shell: bash # with pipefail, so a failed build stops here
         run: |
-          # The build expects local.properties; write it on the runner from the repo secrets.
-          printf 'NUVIO_SUPABASE_URL=%s\nNUVIO_SUPABASE_ANON_KEY=%s\n' "$NUVIO_SUPABASE_URL" "$NUVIO_SUPABASE_ANON_KEY" > local.properties
-          scripts/build-mac-release.sh | tee build.txt
+          printf 'NUVIO_SUPABASE_URL=%s\nNUVIO_SUPABASE_ANON_KEY=%s\nLIVETV_APP_KEY=%s\nLIVETV_SYNC_URL=%s\n' \
+            "$NUVIO_SUPABASE_URL" "$NUVIO_SUPABASE_ANON_KEY" "$LIVETV_APP_KEY" "$LIVETV_SYNC_URL" > local.properties
+      - name: Build DMG
+        if: runner.os == 'macOS'
+        env:
+          ITERATION: ${{ needs.prepare.outputs.iteration }}
+        run: scripts/build-mac-release.sh "$ITERATION"
+      - name: Install WebView2 SDK
+        if: runner.os == 'Windows'
+        env:
+          WEBVIEW2_VERSION: 1.0.4078.44
+        shell: pwsh
+        run: |
+          nuget install Microsoft.Web.WebView2 -Version $env:WEBVIEW2_VERSION -OutputDirectory "$env:RUNNER_TEMP\nuget" -DirectDownload -NonInteractive -NoCache
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "WEBVIEW2_ROOT=$env:RUNNER_TEMP\nuget\Microsoft.Web.WebView2.$env:WEBVIEW2_VERSION" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Build MSI
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & .\gradlew.bat :composeApp:packageReleaseMsi "-Pnuvio.webview2.dir=$env:WEBVIEW2_ROOT" "-Pnuvio.desktop.versionName=$env:VERSION" "-Pnuvio.desktop.packageVersion=$env:PACKAGE_VERSION" "-Pcompose.desktop.packaging.checkJdkVendor=false" --no-configuration-cache --no-daemon --stacktrace
+      - name: Build DEB
+        if: runner.os == 'Linux'
+        run: |
+          ./gradlew :composeApp:createReleaseDistributable :composeApp:packageReleaseDeb "-Pnuvio.desktop.versionName=$VERSION" "-Pnuvio.desktop.packageVersion=$PACKAGE_VERSION" -Pcompose.desktop.packaging.checkJdkVendor=false --no-configuration-cache --no-daemon --stacktrace
+      - name: Linux desktop tests
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a ./gradlew :composeApp:desktopTest --no-configuration-cache --no-daemon --continue
+      - name: Stage the installer
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            macOS) source="composeApp/build/compose/binaries/main/dmg/$ASSET" ;;
+            Windows) source="composeApp/build/compose/release-msis/$ASSET" ;;
+            Linux) source="composeApp/build/compose/binaries/main-release/deb/nuvio+iptv_${PACKAGE_VERSION}-1_amd64.deb" ;;
+          esac
+          test -s "$source"
+          mkdir -p release-assets
+          cp -- "$source" "release-assets/$ASSET"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: release-assets/${{ env.ASSET }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
-      - name: Publish the release
+  release:
+    needs: [prepare, installers]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/desktop'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: release-assets
+          merge-multiple: true
+      - name: Publish the pre-release with all three installers
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ needs.sync.outputs.sha }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          version=$(sed -n 's/^version: //p' build.txt)
-          dmg=$(sed -n 's/^dmg: //p' build.txt)
-          sum=$(sed -n 's/^sha256: //p' build.txt)
-          base=${version%.mac.*}
+          dmg="release-assets/Nuvio+IPTV-macOS-arm64-$VERSION.dmg"
+          msi="release-assets/Nuvio+IPTV-Windows-x64-$VERSION.msi"
+          deb="release-assets/Nuvio+IPTV-Linux-amd64-$VERSION.deb"
+          for asset in "$dmg" "$msi" "$deb"; do
+            test -s "$asset" || { echo "::error::Missing release asset: $asset"; exit 1; }
+          done
+          base=${VERSION%.mac.*}
           cat > notes.md <<EOF
-          Nuvio + IPTV for Mac: homelessbrian's [$base](https://github.com/homelessbrian/NuvioPlusIPTV-Mobile/releases/tag/$base) with Mac build ${version##*.mac.}, plus the latest Nuvio Desktop. Built automatically by the daily desktop sync.
+          Nuvio + IPTV Desktop: homelessbrian's [$base](https://github.com/homelessbrian/NuvioPlusIPTV-Mobile/releases/tag/$base), plus Nuvio Desktop.
 
-          **Install (Apple silicon only, not signed by Apple)**
-          1. Open the .dmg and drag **Nuvio+IPTV** to Applications.
-          2. Open it once. macOS will block it; go to **System Settings → Privacy & Security** and click **Open Anyway**. (Or in Terminal: \`xattr -dr com.apple.quarantine "/Applications/Nuvio+IPTV.app"\`.)
+          - **macOS (Apple silicon):** open the DMG and drag **Nuvio+IPTV** to Applications. For first launch, see [MACOS.md](https://github.com/$GITHUB_REPOSITORY/blob/$SHA/MACOS.md).
+          - **Windows x64:** open the MSI. The trial installer was tested on Windows 11 with Live TV and the guide.
+          - **Linux amd64:** install the DEB with your package manager. Desktop tests pass in CI; installation on real hardware has not been tested.
 
-          Already installed? The app offers this update itself.
-
-          What changed: [his release notes](https://github.com/homelessbrian/NuvioPlusIPTV-Mobile/releases/tag/$base). Details: [MACOS.md](https://github.com/${{ github.repository }}/blob/desktop/MACOS.md)
-
-          SHA-256: \`$sum\`
+          SHA-256:
+          \`\`\`text
+          $(cd release-assets && sha256sum -- "${dmg##*/}" "${msi##*/}" "${deb##*/}")
+          \`\`\`
           EOF
-          gh release create "$version" "$dmg" --target "$SHA" --prerelease --title "$version" --notes-file notes.md
-          echo "Published [$version](https://github.com/${{ github.repository }}/releases/tag/$version)." >> "$GITHUB_STEP_SUMMARY"
+          gh release create "$VERSION" "$dmg" "$msi" "$deb" --target "$SHA" --prerelease --latest=false --title "$VERSION" --notes-file notes.md
+          echo "Published [$VERSION](https://github.com/$GITHUB_REPOSITORY/releases/tag/$VERSION)." >> "$GITHUB_STEP_SUMMARY"

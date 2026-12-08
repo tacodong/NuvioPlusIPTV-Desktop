@@ -575,7 +575,15 @@ val desktopReleaseVersionCode = (
     ?.takeIf { it.isNotBlank() }
     ?.toIntOrNull()
     ?: 1
-val desktopReleasePackageVersion = jpackageCompatibleVersion(desktopReleaseVersionName)
+// Installer ordering can differ from the public release tag.
+val desktopReleasePackageVersion = providers.gradleProperty("nuvio.desktop.packageVersion").orNull?.let { version ->
+    val parts = version.split('.').mapNotNull { it.toIntOrNull() }
+    require(parts.size == 3 && parts[0] in 1..255 && parts[1] in 0..255 && parts[2] in 0..65535 &&
+        parts.joinToString(".") == version) {
+        "Desktop package version must be a numeric MSI version (major.minor.build): $version"
+    }
+    version
+} ?: jpackageCompatibleVersion(desktopReleaseVersionName)
 val windowsMsiUpgradeUuid = "395990ee-9b8a-3548-922c-e7a23a495b8d"
 val iosDistribution = (
     providers.gradleProperty("nuvio.ios.distribution").orNull
@@ -1668,7 +1676,7 @@ fun publishWindowsMsiOutput(release: Boolean) {
 
     val distributionName = if (release) "main-release" else "main"
     val outputDir = layout.buildDirectory.dir("compose/binaries/$distributionName/msi").get().asFile
-    val finalMsi = outputDir.resolve("Nuvio-Windows-$windowsPlayerBridgeArch-$desktopReleaseVersionName.msi")
+    val finalMsi = outputDir.resolve("Nuvio+IPTV-Windows-$windowsPlayerBridgeArch-$desktopReleaseVersionName.msi")
     val defaultMsi = outputDir.resolve("Nuvio-$desktopReleasePackageVersion.msi")
     // jpackage names the MSI after packageName ("Nuvio+IPTV" on this branch).
     val packagedMsi = outputDir.resolve("Nuvio+IPTV-$desktopReleasePackageVersion.msi")

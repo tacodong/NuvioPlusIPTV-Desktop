@@ -17,7 +17,7 @@ Phones and tablets keep their own layouts: the wide ones only switch on in the d
 
 ## Versions
 
-Each Mac build is homelessbrian's release plus a Mac build number: **1.1.0-beta.3-iptv.3.mac.2** is his 1.1.0-beta.3-iptv.3 with the second Mac build on top. New Mac builds are published automatically: when the daily sync brings in a new release of his, a GitHub Mac runner builds and publishes its `.mac.1`. The app checks this repo's releases each time it starts (and from Settings → Check for updates); accept the update and it installs itself and reopens.
+Each desktop pre-release keeps the existing tag format: homelessbrian's release plus a `.mac.N` build number. **1.1.0-beta.3-iptv.3.mac.2** is his 1.1.0-beta.3-iptv.3 with the second Mac build on top. New upstream releases normally trigger a `.mac.1` desktop pre-release with all three installers. The app checks this repo's releases each time it starts (and from Settings → Check for updates); accept the update and it installs itself and reopens.
 
 ## Install
 
@@ -33,6 +33,13 @@ Each Mac build is homelessbrian's release plus a Mac build number: **1.1.0-beta.
 4. Open it and sign in to your Nuvio account. To bring your Live TV setup over from a TV or phone, use **Export backup file…** there and **Import backup file…** on the Mac (Backup in Live TV settings); Setup Sync isn't available on Mac yet, see below.
 
 Nuvio+IPTV keeps its own data separate from the regular Nuvio app, so you can have both installed.
+
+## Windows and Linux
+
+Download the installer for your platform from [Releases](https://github.com/tacodong/NuvioPlusIPTV-Desktop/releases):
+
+- **Windows x64:** open the `.msi`. The trial installer was tested on Windows 11; Live TV and the guide worked.
+- **Linux amd64 (Debian/Ubuntu):** install the downloaded package with `sudo apt install ./Nuvio+IPTV-Linux-amd64-<version>.deb` (use the actual filename). The package and desktop tests are checked in CI, but it has not been tested on real Linux hardware.
 
 ## Not there yet
 
