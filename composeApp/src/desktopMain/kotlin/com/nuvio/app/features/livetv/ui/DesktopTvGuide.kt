@@ -4,6 +4,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.automirrored.filled.MenuOpen
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Checkbox
@@ -64,6 +68,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -114,6 +119,8 @@ import nuvio.composeapp.generated.resources.livetv_tv_guide_display_now_line
 import nuvio.composeapp.generated.resources.livetv_tv_guide_display_numbers
 import nuvio.composeapp.generated.resources.livetv_tv_guide_display_times
 import nuvio.composeapp.generated.resources.livetv_tv_guide_earlier
+import nuvio.composeapp.generated.resources.livetv_tv_guide_hide_groups
+import nuvio.composeapp.generated.resources.livetv_tv_guide_show_groups
 import nuvio.composeapp.generated.resources.livetv_tv_guide_later
 import nuvio.composeapp.generated.resources.livetv_tv_guide_preview
 import nuvio.composeapp.generated.resources.livetv_tv_guide_preview_warning
@@ -123,9 +130,9 @@ import org.jetbrains.compose.resources.stringResource
 // The Android TV guide (TiviMate style): a fixed two-hour window that fills the width and moves in
 // half-hour steps, glass tiles with a faint white edge, and the theme's glow behind the info panel.
 private const val SlotMs = LiveTvGuideHalfHourMs
-private const val WindowMs = 4 * SlotMs
+private const val WindowMs = DesktopGuideWindowMs
 private const val HourMs = 2 * SlotMs
-private val ChannelColumnWidth = 272.dp
+private val ChannelColumnWidth = DesktopGuideChannelWidth
 private val RulerHeight = 34.dp
 private val ScrollbarWidth = 9.dp
 private val TileShape = RoundedCornerShape(10.dp)
@@ -178,22 +185,34 @@ internal fun DesktopTvGuide(
     loadProgramDetails: suspend (String, Long) -> EpgProgram? = LiveTvRepository::programDetails,
     onOpenRecordings: (() -> Unit)? = null,
     emptyMessage: String? = null,
+    groupRail: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
     var selection by remember { mutableStateOf<GuideSelection?>(null) }
     val selectedChannel = channels.firstOrNull { it.key == selection?.channelKey } ?: channels.firstOrNull()
     val requestedStart = selection?.start?.takeIf { selection?.channelKey == selectedChannel?.key }
-    val schedule = programs[selectedChannel?.key].orEmpty()
-    val selectedProgram = schedule.firstOrNull { it.startMs == requestedStart }
-        ?: schedule.firstOrNull { it.isLive(now) }
-        ?: schedule.firstOrNull { it.startMs >= now }
+    fun programFor(channel: LiveChannel?, start: Long?): EpgProgram? {
+        val schedule = programs[channel?.key].orEmpty()
+        return schedule.firstOrNull { it.startMs == start }
+            ?: schedule.firstOrNull { it.isLive(now) }
+            ?: schedule.firstOrNull { it.startMs >= now }
+    }
+    val selectedProgram = programFor(selectedChannel, requestedStart)
     val clock = if (settings.use24HourClock) ::clock24 else ::formatLocalTime
     val rowHeight = rowHeight(settings)
     // The preview window (togglable in Guide display): one silent second player at most, and its
     // stream is released before the full player opens a channel.
-    val previewOn by DesktopGuidePreviewSetting.enabled.collectAsState()
+    val previewSupported = DesktopGuidePreviewSetting.supported
+    val previewOn = previewSupported && DesktopGuidePreviewSetting.enabled.collectAsState().value
     val preview = remember { DesktopGuidePreviewState() }
+    var railFocused by remember { mutableStateOf(false) }
+    val railPreference = remember { GuideGroupPreference() }
+    var railCollapsed by remember { mutableStateOf(railPreference.railCollapsed()) }
+    val showRail = groupRail != null && !railCollapsed
+    val previewChannel = preview.channel?.takeIf { showRail && railFocused }
+    val headerChannel = previewChannel ?: selectedChannel
+    val headerProgram = if (previewChannel != null) programFor(previewChannel, null) else selectedProgram
     DisposableEffect(preview) { onDispose { preview.release {} } }
     LaunchedEffect(previewOn) { if (!previewOn) preview.release {} }
     // Pause when idle: stop the preview after two minutes with no mouse movement over the guide.
@@ -242,11 +261,14 @@ internal fun DesktopTvGuide(
         .onPointerEvent(PointerEventType.Move) { lastActivity[0] = System.currentTimeMillis() }) {
         GuideThemeGlow(Modifier.fillMaxWidth().height(230.dp))
         Column(Modifier.fillMaxSize()) {
-            if (selectedChannel != null) {
-                DesktopTvGuideDetails(selectedChannel, selectedProgram, now, clock, loadProgramDetails,
-                    onPlay = { playChannel(selectedChannel) },
-                    onChannelActions = onChannelActions?.let { { it(selectedChannel) } },
-                    extraActions = { GuideHeaderActions(settings, previewOn, onOpenRecordings) { preview.covered = it } },
+            val headerActions: @Composable () -> Unit = {
+                GuideHeaderActions(settings, previewSupported, previewOn, onOpenRecordings) { preview.covered = it }
+            }
+            if (headerChannel != null) {
+                DesktopTvGuideDetails(headerChannel, headerProgram, now, clock, loadProgramDetails,
+                    onPlay = { playChannel(headerChannel) },
+                    onChannelActions = onChannelActions?.let { { it(headerChannel) } },
+                    extraActions = headerActions,
                     preview = if (previewOn) ({ DesktopGuidePreviewWindow(preview) }) else null)
             }
             // Gives hScroll its range; nothing is drawn here.
@@ -255,7 +277,24 @@ internal fun DesktopTvGuide(
             }
             Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 4.dp, end = ScrollbarWidth),
                 verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { corner() }
+                if (groupRail != null) {
+                    val label = stringResource(if (railCollapsed) Res.string.livetv_tv_guide_show_groups else Res.string.livetv_tv_guide_hide_groups)
+                    IconButton({
+                        railCollapsed = !railCollapsed
+                        if (railCollapsed) railFocused = false
+                        railPreference.setRailCollapsed(railCollapsed)
+                    }, Modifier.testTag("desktop-guide-groups-toggle")) {
+                        Icon(if (railCollapsed) Icons.Filled.Menu else Icons.AutoMirrored.Filled.MenuOpen, label,
+                            tint = tokens.colors.textPrimary)
+                    }
+                }
+                // The playlist picker only needs room for a playlist name; the rest of the bar stays free.
+                Box(Modifier.widthIn(max = DesktopGuideGroupRailWidth + 40.dp)) { corner() }
+                Spacer(Modifier.weight(1f))
+                if (headerChannel == null) headerActions()
+                Text(clock(now), Modifier.clip(RoundedCornerShape(8.dp)).background(guideGlass())
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                    fontSize = 14.sp, fontWeight = FontWeight.Bold, color = tokens.colors.textPrimary, maxLines = 1)
                 TextButton({ page(-1) }, enabled = windowStart > gridStart) {
                     Text("‹  " + stringResource(Res.string.livetv_tv_guide_earlier), fontSize = 13.sp)
                 }
@@ -263,70 +302,77 @@ internal fun DesktopTvGuide(
                     Text(stringResource(Res.string.livetv_tv_guide_later) + "  ›", fontSize = 13.sp)
                 }
             }
-            GuideRuler(windowStart, now, clock, Modifier.fillMaxWidth().height(RulerHeight)
-                .padding(end = ScrollbarWidth + 6.dp, bottom = 4.dp).then(wheel))
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(end = ScrollbarWidth),
-                    contentPadding = PaddingValues(bottom = 12.dp)) {
-                    if (channels.isEmpty()) item {
-                        Text(emptyMessage ?: stringResource(Res.string.livetv_no_results), Modifier.padding(12.dp),
-                            style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textSecondary)
-                    }
-                    items(channels, key = { it.key }) { channel ->
-                        val rowPrograms = programs[channel.key].orEmpty()
-                        val cells = remember(rowPrograms, windowStart) { windowCells(rowPrograms, windowStart, windowEnd) }
-                        val channelSelected = channel.key == selectedChannel?.key
-                        Row(Modifier.fillMaxWidth().height(rowHeight).padding(vertical = 2.dp)) {
-                            GuideChannelCell(channel, settings, rowHeight, channel.key in favoriteKeys, channelSelected,
-                                onBrowse = { selection = GuideSelection(channel.key) }, onPlay = { channelClick(channel) },
-                                onActions = onChannelActions?.let { { it(channel) } })
-                            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().then(wheel)) {
-                                val areaWidth = maxWidth
-                                fun xOf(t: Long): Dp = areaWidth * ((t - windowStart).toFloat() / WindowMs)
-                                if (cells.isEmpty()) {
-                                    GuideGapTile(Modifier.fillMaxSize().padding(horizontal = 3.dp), showLabel = true)
-                                }
-                                cells.forEach { cell ->
-                                    val x = xOf(cell.start)
-                                    val w = (xOf(cell.end) - x).coerceAtLeast(2.dp)
-                                    val tile = Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp)
-                                    val program = cell.program
-                                    if (program == null) {
-                                        GuideGapTile(tile, showLabel = w > 90.dp)
-                                    } else {
-                                        val live = program.isLive(now)
-                                        GuideProgramTile(
-                                            program = program,
-                                            live = live,
-                                            past = program.stopMs <= now,
-                                            selected = channelSelected && selectedProgram?.startMs == program.startMs,
-                                            continuesLeft = program.startMs < windowStart,
-                                            replayable = !live && LiveTvCatchup.isReplayable(channel, program, now),
-                                            timeRange = if (settings.showProgramTimes && w > 64.dp)
-                                                clock(program.startMs) + " – " + clock(program.stopMs) else null,
-                                            progress = if (live) program.progress(now) else null,
-                                            modifier = tile,
-                                            onBrowse = { selection = GuideSelection(channel.key, program.startMs) },
-                                            onOpen = { onProgram(channel, program) },
-                                            onPlay = { playChannel(channel) },
-                                        )
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (groupRail != null && showRail) {
+                    groupRail(Modifier.width(DesktopGuideGroupRailWidth).onFocusChanged { railFocused = it.hasFocus })
+                }
+                Column(Modifier.weight(1f).fillMaxHeight().focusGroup()) {
+                    GuideRuler(windowStart, clock, Modifier.fillMaxWidth().height(RulerHeight)
+                        .padding(end = ScrollbarWidth, bottom = 4.dp).then(wheel))
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(end = ScrollbarWidth),
+                            contentPadding = PaddingValues(bottom = 12.dp)) {
+                            if (channels.isEmpty()) item {
+                                Text(emptyMessage ?: stringResource(Res.string.livetv_no_results), Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textSecondary)
+                            }
+                            items(channels, key = { it.key }) { channel ->
+                                val rowPrograms = programs[channel.key].orEmpty()
+                                val cells = remember(rowPrograms, windowStart) { windowCells(rowPrograms, windowStart, windowEnd) }
+                                val channelSelected = channel.key == selectedChannel?.key
+                                Row(Modifier.fillMaxWidth().height(rowHeight).padding(vertical = 2.dp)) {
+                                    GuideChannelCell(channel, settings, rowHeight, channel.key in favoriteKeys, channelSelected,
+                                        onBrowse = { selection = GuideSelection(channel.key) }, onPlay = { channelClick(channel) },
+                                        onActions = onChannelActions?.let { { it(channel) } })
+                                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().then(wheel)) {
+                                        val areaWidth = maxWidth
+                                        fun xOf(t: Long): Dp = areaWidth * ((t - windowStart).toFloat() / WindowMs)
+                                        if (cells.isEmpty()) {
+                                            GuideGapTile(Modifier.fillMaxSize().padding(horizontal = 3.dp), showLabel = true)
+                                        }
+                                        cells.forEach { cell ->
+                                            val x = xOf(cell.start)
+                                            val w = (xOf(cell.end) - x).coerceAtLeast(2.dp)
+                                            val tile = Modifier.offset(x = x).width(w).fillMaxHeight().padding(horizontal = 3.dp)
+                                            val program = cell.program
+                                            if (program == null) {
+                                                GuideGapTile(tile, showLabel = w > 90.dp)
+                                            } else {
+                                                val live = program.isLive(now)
+                                                GuideProgramTile(
+                                                    program = program,
+                                                    live = live,
+                                                    past = program.stopMs <= now,
+                                                    selected = channelSelected && selectedProgram?.startMs == program.startMs,
+                                                    continuesLeft = program.startMs < windowStart,
+                                                    replayable = !live && LiveTvCatchup.isReplayable(channel, program, now),
+                                                    timeRange = if (settings.showProgramTimes && w > 64.dp)
+                                                        clock(program.startMs) + " – " + clock(program.stopMs) else null,
+                                                    progress = if (live) program.progress(now) else null,
+                                                    modifier = tile,
+                                                    onBrowse = { selection = GuideSelection(channel.key, program.startMs) },
+                                                    onOpen = { onProgram(channel, program) },
+                                                    onPlay = { playChannel(channel) },
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
+                        if (settings.showNowLine && now in windowStart until windowEnd) {
+                            val nowColor = tokens.colors.accent
+                            Box(Modifier.matchParentSize().padding(start = ChannelColumnWidth, end = ScrollbarWidth)
+                                .clipToBounds().drawWithContent {
+                                    drawContent()
+                                    val left = size.width * ((now - windowStart).toFloat() / WindowMs)
+                                    val x = if (layoutDirection == LayoutDirection.Ltr) left else size.width - left
+                                    drawLine(nowColor.copy(alpha = 0.8f), Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+                                })
+                        }
+                        NuvioDesktopVerticalScrollbar(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
                     }
                 }
-                if (settings.showNowLine && now in windowStart until windowEnd) {
-                    val nowColor = tokens.colors.accent
-                    Box(Modifier.matchParentSize().padding(start = ChannelColumnWidth, end = ScrollbarWidth)
-                        .clipToBounds().drawWithContent {
-                            drawContent()
-                            val left = size.width * ((now - windowStart).toFloat() / WindowMs)
-                            val x = if (layoutDirection == LayoutDirection.Ltr) left else size.width - left
-                            drawLine(nowColor.copy(alpha = 0.8f), Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
-                        })
-                }
-                NuvioDesktopVerticalScrollbar(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
             }
         }
     }
@@ -336,6 +382,7 @@ internal fun DesktopTvGuide(
 @Composable
 private fun GuideHeaderActions(
     settings: LiveTvSettings,
+    previewSupported: Boolean,
     previewOn: Boolean,
     onOpenRecordings: (() -> Unit)?,
     onMenuOpen: (Boolean) -> Unit,
@@ -358,10 +405,12 @@ private fun GuideHeaderActions(
             offset = androidx.compose.ui.unit.DpOffset(-(MenuWidth - 48.dp), 0.dp)) {
             Text(stringResource(Res.string.livetv_tv_guide_display), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 fontSize = 13.sp, fontWeight = FontWeight.Bold, color = tokens.colors.textSecondary)
-            DisplayToggle(Res.string.livetv_tv_guide_preview, previewOn) { v -> DesktopGuidePreviewSetting.set(v) }
-            Text(stringResource(Res.string.livetv_tv_guide_preview_warning),
-                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                fontSize = 12.sp, color = tokens.colors.warning)
+            if (previewSupported) {
+                DisplayToggle(Res.string.livetv_tv_guide_preview, previewOn) { v -> DesktopGuidePreviewSetting.set(v) }
+                Text(stringResource(Res.string.livetv_tv_guide_preview_warning),
+                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    fontSize = 12.sp, color = tokens.colors.warning)
+            }
             DisplayToggle(Res.string.livetv_tv_guide_display_numbers, settings.phoneChannelNumbers) { v ->
                 LiveTvPreferences.updateSettings { it.copy(phoneChannelNumbers = v) } }
             DisplayToggle(Res.string.livetv_tv_guide_display_logos, settings.phoneChannelLogos) { v ->
@@ -385,9 +434,9 @@ private fun DisplayToggle(label: org.jetbrains.compose.resources.StringResource,
     )
 }
 
-/** Date over the channels, a label every half hour, and the current time at the right end. */
+/** Date over the channels, and timestamps directly over their half-hour columns. */
 @Composable
-private fun GuideRuler(windowStart: Long, now: Long, clock: (Long) -> String, modifier: Modifier) {
+private fun GuideRuler(windowStart: Long, clock: (Long) -> String, modifier: Modifier) {
     val tokens = MaterialTheme.nuvio
     val day = remember(windowStart / HourMs) {
         DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
@@ -404,9 +453,6 @@ private fun GuideRuler(windowStart: Long, now: Long, clock: (Long) -> String, mo
                 Text(clock(t), Modifier.offset(x = w * (i.toFloat() / (WindowMs / SlotMs))).align(Alignment.CenterStart)
                     .padding(start = 6.dp), fontSize = 13.sp, color = tokens.colors.textSecondary, maxLines = 1)
             }
-            Text(clock(now), Modifier.align(Alignment.CenterEnd).clip(RoundedCornerShape(8.dp))
-                .background(guideGlass()).padding(horizontal = 10.dp, vertical = 3.dp),
-                fontSize = 14.sp, fontWeight = FontWeight.Bold, color = tokens.colors.textPrimary, maxLines = 1)
         }
     }
 }
@@ -423,10 +469,11 @@ private fun GuideChannelCell(
     onActions: (() -> Unit)?,
 ) {
     val tokens = MaterialTheme.nuvio
-    GuideTile(selected, onBrowse, onPlay, onActions, Modifier.width(ChannelColumnWidth).fillMaxHeight().padding(end = 6.dp)) { focused ->
+    GuideTile(selected, onBrowse, onPlay, onActions, Modifier.width(ChannelColumnWidth).fillMaxHeight().padding(end = 6.dp),
+        baseFill = guideChannelFill(), baseEdge = Color.Transparent) { focused ->
         Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (settings.phoneChannelNumbers) {
-                Text(channel.number.toString(), Modifier.width(40.dp), textAlign = TextAlign.End, fontSize = 14.sp,
+                Text(channel.number.toString(), Modifier.width(32.dp), textAlign = TextAlign.End, fontSize = 14.sp,
                     fontWeight = FontWeight.Medium, color = tokens.colors.textSecondary, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
             }
@@ -436,7 +483,7 @@ private fun GuideChannelCell(
                 Spacer(Modifier.width(8.dp))
             }
             Text(channel.name, Modifier.weight(1f), fontSize = 14.sp,
-                fontWeight = if (focused || selected) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (focused || selected) FontWeight.Bold else FontWeight.SemiBold,
                 color = tokens.colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (channel.catchup != null) {
                 Icon(Icons.Filled.Replay, null, Modifier.padding(start = 4.dp).size(14.dp), tint = tokens.colors.textSecondary)
@@ -465,7 +512,12 @@ private fun GuideProgramTile(
 ) {
     val tokens = MaterialTheme.nuvio
     val fallback = stringResource(Res.string.livetv_guide_no_info)
-    GuideTile(selected, onBrowse, onOpen, onOpen, modifier.onPreviewKeyEvent {
+    val programFill = when {
+        live -> Color.White.copy(alpha = 0.07f).compositeOver(guideGlass(0.86f))
+        past -> guideGlass(0.40f)
+        else -> guideGlass(0.62f)
+    }
+    GuideTile(selected, onBrowse, onOpen, onOpen, baseFill = programFill, modifier = modifier.onPreviewKeyEvent {
         // Enter tunes the channel; a click (or Space) opens the shared details dialog, where
         // catch-up and title lookup live.
         if (it.key != Key.Enter && it.key != Key.NumPadEnter) return@onPreviewKeyEvent false
@@ -514,6 +566,8 @@ private fun GuideTile(
     onActivate: () -> Unit,
     onSecondary: (() -> Unit)?,
     modifier: Modifier,
+    baseFill: Color = guideGlass(),
+    baseEdge: Color = GlassEdge,
     content: @Composable androidx.compose.foundation.layout.BoxScope.(focused: Boolean) -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -521,11 +575,11 @@ private fun GuideTile(
     var focused by remember { mutableStateOf(false) }
     var hovered by remember { mutableStateOf(false) }
     val highlighted = focused || hovered || selected
-    val fill = if (highlighted) tokens.colors.focusBackground else guideGlass()
+    val fill = if (highlighted) tokens.colors.focusBackground else baseFill
     val edge = when {
         focused -> tokens.colors.focusRing
         highlighted -> tokens.colors.focusRing.copy(alpha = 0.7f)
-        else -> GlassEdge
+        else -> baseEdge
     }
     Box(modifier.clip(TileShape).background(fill).border(if (highlighted) 2.dp else 1.dp, edge, TileShape)
         .onPointerEvent(PointerEventType.Enter) { hovered = true; onBrowse() }
@@ -541,6 +595,14 @@ private fun GuideTile(
         }, contentAlignment = Alignment.CenterStart) {
         content(focused)
     }
+}
+
+/** The channel column's solid panel: the theme's card colour with a touch of accent, so it reads apart from programmes. */
+@Composable
+private fun guideChannelFill(): Color {
+    val colors = MaterialTheme.nuvio.colors
+    val base = colors.surfaceCard.let { if (it.luminance() < 0.004f) Color(0xFF1A1A20) else it }.copy(alpha = 1f)
+    return colors.accent.copy(alpha = 0.14f).compositeOver(base)
 }
 
 /** The TV guide's soft glow in the theme's accent behind the info panel, fading into the guide. */

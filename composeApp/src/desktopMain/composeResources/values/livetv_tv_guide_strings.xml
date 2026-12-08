@@ -8,6 +8,8 @@
     <string name="livetv_tv_guide_minutes_left">%1$d min left</string>
     <string name="livetv_tv_guide_earlier">Earlier</string>
     <string name="livetv_tv_guide_later">Later</string>
+    <string name="livetv_tv_guide_show_groups">Show groups</string>
+    <string name="livetv_tv_guide_hide_groups">Hide groups</string>
     <string name="livetv_tv_guide_no_program_info">No program information</string>
     <string name="livetv_tv_guide_display">Guide display</string>
     <string name="livetv_tv_guide_display_numbers">Channel numbers</string>
