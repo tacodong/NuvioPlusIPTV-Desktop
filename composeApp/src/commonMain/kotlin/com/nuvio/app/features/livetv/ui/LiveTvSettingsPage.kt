@@ -119,6 +119,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.nuvio.app.features.livetv.sync.LiveTvCloudSync
 import com.nuvio.app.features.livetv.sync.LiveTvDriveSync
 import com.nuvio.app.features.livetv.sync.SignInPrompt
 import com.nuvio.app.features.settings.SettingsGroup
@@ -1569,7 +1570,8 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
                     onClick = { withLogins { pickExportFile() } },
                 )
                 // Automatic backups sync saved before a change that could take something out.
-                val autoBackups = remember(fileBusy, dialog) { com.nuvio.app.features.livetv.data.LiveTvAutoBackups.list() }
+                val cloud by LiveTvCloudSync.state.collectAsStateWithLifecycle()
+                val autoBackups = remember(fileBusy, dialog, cloud.busy, cloud.lastSyncMs) { com.nuvio.app.features.livetv.data.LiveTvAutoBackups.list() }
                 autoBackups.firstOrNull()?.let { newest ->
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsNavigationRow(
@@ -1577,7 +1579,7 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
                         description = stringResource(Res.string.livetv_auto_backups_description, formatLocalDateTime(newest.savedAtMs)),
                         icon = Icons.Filled.Backup,
                         isTablet = isTablet,
-                        enabled = !fileBusy,
+                        enabled = !fileBusy && !drive.busy && !cloud.busy,
                         onClick = { dialog = LiveDialog.AutoBackups },
                     )
                 }

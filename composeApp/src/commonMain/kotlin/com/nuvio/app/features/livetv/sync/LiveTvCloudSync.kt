@@ -6,7 +6,7 @@ import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.network.ServerConfigurationRepository
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.features.addons.httpRequestRaw
-import com.nuvio.app.core.build.AppVersionConfig
+import com.nuvio.app.core.build.AppVersionPolicy
 import com.nuvio.app.features.livetv.data.LiveTvAutoBackups
 import com.nuvio.app.features.livetv.data.LiveTvDirs
 import com.nuvio.app.features.livetv.data.LiveTvFiles
@@ -458,7 +458,7 @@ internal object LiveTvCloudSync {
                         com.nuvio.app.features.livetv.model.LiveTvLoadReport.add("Sync: applied changes from your other devices (${keys.take(6).joinToString()}${if (keys.size > 6) "…" else ""})")
                         when {
                             losesItems(local, merged) -> safetyBackup("a sync that takes out groups or favorites")
-                            store.getString(KEY_BACKUP_VERSION) != AppVersionConfig.VERSION_NAME ->
+                            store.getString(KEY_BACKUP_VERSION) != AppVersionPolicy.displayVersionName ->
                                 safetyBackup("the first sync after an update")
                         }
                         applyShared(uid, merged, localFull)
@@ -543,14 +543,14 @@ internal object LiveTvCloudSync {
      */
     private suspend fun safetyBackup(reason: String) {
         val ok = withContext(Dispatchers.Default) { LiveTvAutoBackups.save(reason) }
-        if (ok) store.putString(KEY_BACKUP_VERSION, AppVersionConfig.VERSION_NAME)
+        if (ok) store.putString(KEY_BACKUP_VERSION, AppVersionPolicy.displayVersionName)
     }
 
     /**
      * True when [after] has fewer of your own groups, channels in them or favorites than [before]
      * in any profile (a list missing counts as empty).
      */
-    private fun losesItems(before: JsonObject, after: JsonObject): Boolean {
+    internal fun losesItems(before: JsonObject, after: JsonObject): Boolean {
         fun count(data: JsonObject, key: String): Int = runCatching {
             val raw = data.optJSONObject(key)?.optString("v").orEmpty()
             if (raw.isBlank()) return@runCatching 0

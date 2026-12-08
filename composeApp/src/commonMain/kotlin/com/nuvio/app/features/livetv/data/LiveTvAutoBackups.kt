@@ -30,11 +30,13 @@ internal object LiveTvAutoBackups {
 
     /** Newest first. */
     fun list(): List<Saved> = runCatching {
-        LiveTvFiles.list(DIR).mapNotNull { name ->
-            val ms = name.removePrefix(PREFIX).removeSuffix(SUFFIX).toLongOrNull()
-            if (!name.startsWith(PREFIX) || ms == null) null else Saved(name, ms)
-        }.sortedByDescending { it.savedAtMs }
+        newestFirst(LiveTvFiles.list(DIR))
     }.getOrDefault(emptyList())
+
+    internal fun newestFirst(names: List<String>): List<Saved> = names.mapNotNull { name ->
+        val ms = name.removePrefix(PREFIX).removeSuffix(SUFFIX).toLongOrNull()
+        if (!name.startsWith(PREFIX) || !name.endsWith(SUFFIX) || ms == null) null else Saved(name, ms)
+    }.sortedByDescending { it.savedAtMs }
 
     /** The backup's text (the same as a backup file), or null when it can't be read. */
     fun read(saved: Saved): String? = runCatching {
