@@ -282,7 +282,7 @@ internal fun DesktopTvGuide(
             }
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (groupRail != null) {
-                    groupRail(Modifier.width(172.dp).onFocusChanged { railFocused = it.hasFocus })
+                    groupRail(Modifier.width(DesktopGuideGroupRailWidth).onFocusChanged { railFocused = it.hasFocus })
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().focusGroup()) {
                     GuideRuler(windowStart, clock, Modifier.fillMaxWidth().height(RulerHeight)
@@ -450,7 +450,7 @@ private fun GuideChannelCell(
     GuideTile(selected, onBrowse, onPlay, onActions, Modifier.width(ChannelColumnWidth).fillMaxHeight().padding(end = 6.dp)) { focused ->
         Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (settings.phoneChannelNumbers) {
-                Text(channel.number.toString(), Modifier.width(40.dp), textAlign = TextAlign.End, fontSize = 14.sp,
+                Text(channel.number.toString(), Modifier.width(32.dp), textAlign = TextAlign.End, fontSize = 14.sp,
                     fontWeight = FontWeight.Medium, color = tokens.colors.textSecondary, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
             }

@@ -10,7 +10,8 @@ import com.nuvio.app.features.livetv.model.LiveChannel
 
 // Both the renderer and the shared jump-to-now/archive viewport calculations use this geometry.
 internal val LiveTvWideGuideChannelWidth = 178.dp
-internal val DesktopGuideChannelWidth = 172.dp
+internal val DesktopGuideChannelWidth = 280.dp
+internal val DesktopGuideGroupRailWidth = 240.dp
 internal val LiveTvWideGuideHourWidth = 216.dp
 internal const val LiveTvGuideHalfHourMs = 30 * 60_000L
 internal const val DesktopGuideWindowMs = 4 * LiveTvGuideHalfHourMs
