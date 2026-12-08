@@ -63,6 +63,8 @@ static constexpr double kMaxVolumePercent = 200.0;
 - (void)destroyMpvRenderContext;
 - (void)scheduleRenderUpdate;
 - (void)setFullscreenTransitionActive:(BOOL)active;
+/** Clicks go to the app beneath (guide preview, Multiview panes): their controls are Compose's. */
+@property (nonatomic) BOOL passesMouseThrough;
 @end
 
 @interface NuvioMainThreadPriorityLock : NSObject
@@ -196,6 +198,7 @@ static jstring javaStringFromNSString(JNIEnv *env, NSString *value) {
 - (void)focusControlsWebViewIfNeeded;
 - (void)layoutNativeSubviews;
 - (void)setViewportX:(double)x y:(double)y width:(double)width height:(double)height;
+- (void)setPaneMuted:(BOOL)muted;
 - (void)dispatchMediaKeyPlayerEvent:(NSString *)type;
 - (void)activateRemoteCommands;
 - (void)deactivateRemoteCommands;
@@ -863,6 +866,10 @@ static void mpvRenderUpdateCallback(void *callbackContext) {
     CFTimeInterval _peakNitsReadAt;
 }
 
+- (NSView *)hitTest:(NSPoint)point {
+    return self.passesMouseThrough ? nil : [super hitTest:point];
+}
+
 - (instancetype)initWithFrame:(NSRect)frameRect {
     self = [super initWithFrame:frameRect];
     if (!self) {
@@ -1286,13 +1293,18 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
 
     _hostView = hostView;
     _hostView.wantsLayer = YES;
-    _hostView.layer.backgroundColor = NSColor.blackColor.CGColor;
+    _guidePreview = controlsUrl.length == 0;
+    if (!_guidePreview) _hostView.layer.backgroundColor = NSColor.blackColor.CGColor;
     [_hostView setPostsFrameChangedNotifications:YES];
     [_hostView setPostsBoundsChangedNotifications:YES];
 
     _videoView = [[PlayerMetalView alloc] initWithFrame:_hostView.bounds];
+    _videoView.passesMouseThrough = _guidePreview;
+    if (_guidePreview) {
+        _videoView.hidden = YES;
+        _videoView.layer.hidden = YES;
+    }
     [_hostView addSubview:_videoView];
-    _guidePreview = controlsUrl.length == 0;
 
     if (!_guidePreview) {
     _scriptHandler = [PlayerScriptHandler new];
@@ -1913,6 +1925,11 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
         setMpvOptionString(_mpv, "mute", "yes");
         setMpvOptionString(_mpv, "demuxer-max-bytes", "16MiB");
         setMpvOptionString(_mpv, "demuxer-max-back-bytes", "0");
+        // Multiview and guide tiles are small: render straight to the screen without the
+        // full-quality intermediate textures, and keep fewer spare decoded frames. With
+        // four panes these two took about 500 MB of GPU memory on an M1 Pro.
+        setMpvOptionString(_mpv, "gpu-dumb-mode", "yes");
+        setMpvOptionString(_mpv, "hwdec-extra-frames", "2");
     }
     setMpvOptionString(
         _mpv,
@@ -2271,6 +2288,13 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
 }
 
 - (void)shutdown {
+    if (_guidePreview) {
+        // The preview owns a layer in the window's layer tree. Remove both before mpv teardown.
+        _videoView.hidden = YES;
+        _videoView.layer.hidden = YES;
+        [_videoView.layer removeFromSuperlayer];
+        [_videoView removeFromSuperview];
+    }
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [_timer invalidate];
     _timer = nil;
@@ -2462,6 +2486,18 @@ static void nuvioMpvWakeup(void *ctx) {
 - (void)setVolume:(double)level {
     if (!_mpv) return;
     [self writeVolumePercent:level * 100.0];
+}
+
+// A Multiview pane starts as a silent preview (no audio track). Giving it the sound turns its
+// audio on; taking it away only mutes, so switching back is instant.
+- (void)setPaneMuted:(BOOL)muted {
+    if (!_mpv || !_guidePreview) return;
+    if (!muted) {
+        const char *aid = "auto";
+        mpv_set_property_async(_mpv, 0, "aid", MPV_FORMAT_STRING, &aid);
+    }
+    const char *mute = muted ? "yes" : "no";
+    mpv_set_property_async(_mpv, 0, "mute", MPV_FORMAT_STRING, &mute);
 }
 
 /**
@@ -3872,6 +3908,21 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setViewport(
     MpvWebPlayer *player = (__bridge MpvWebPlayer *)(void *)(intptr_t)handle;
     runOnMainAsync(^{
         [player setViewportX:x y:y width:width height:height];
+    });
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setPaneMuted(
+    JNIEnv * /* env */,
+    jobject /* bridge */,
+    jlong handle,
+    jboolean muted
+) {
+    if (handle == 0) return;
+    MpvWebPlayer *player = (__bridge MpvWebPlayer *)(void *)(intptr_t)handle;
+    BOOL mute = muted == JNI_TRUE;
+    runOnMainAsync(^{
+        [player setPaneMuted:mute];
     });
 }
 

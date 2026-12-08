@@ -235,7 +235,13 @@ fun MultiviewScreen(
     fun profileIsCurrent(): Boolean = session.isForProfile(
         ProfileRepository.state.value.activeProfile?.profileIndex ?: ProfileRepository.activeProfileId,
     )
-    val playbackActive = active && LocalScreenActive.current && profileIsCurrent() && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val screenIsCurrent = active && LocalScreenActive.current && profileIsCurrent()
+    val playbackActive = screenIsCurrent && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    // The desktop sheet can take focus from its owner, moving the host to STARTED.
+    // Keep the picker mounted without relaxing the focus requirement for playback.
+    val pickerActive = if (multiviewVideoCoversUi) {
+        screenIsCurrent && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    } else playbackActive
     val probeRetired = com.nuvio.app.features.livetv.ui.rememberLiveProbePlaybackAdmission(playbackActive)
     val audio = remember(session) { MultiviewAudioCoordinator() }
     var editingPane by remember(session) { mutableStateOf<Int?>(null) }
@@ -414,6 +420,8 @@ fun MultiviewScreen(
                 expandedLandscape = expandedLandscape,
                 modifier = Modifier.fillMaxSize()
                     .padding(bottom = if (sportsStripOpen) sportsStripHeight else 0.dp)
+                    // Native pane video (Mac) would cover the corner buttons: keep the panes below them.
+                    .padding(top = if (multiviewVideoCoversUi) MULTIVIEW_CORNER_CLEARANCE else 0.dp)
                     .padding(NuvioTokens.Space.s4),
             ) { pane, paneModifier ->
                 val channel = permittedSelection.channels[pane]
@@ -528,8 +536,13 @@ fun MultiviewScreen(
             }
         }
     }
+    if (multiviewVideoCoversUi) {
+        val pickerOpen = editingPane != null && pickerActive
+        LaunchedEffect(pickerOpen) { MultiviewVideoCover.covered.value = pickerOpen }
+        DisposableEffect(Unit) { onDispose { MultiviewVideoCover.covered.value = false } }
+    }
     editingPane?.let { requestedPane ->
-        if (playbackActive) {
+        if (pickerActive) {
             // Your groups, as the Live TV list shows them (Favorites and Recently watched first).
             val groups = remember(list.sections) {
                 list.sections.filter { !it.group.locked && it.channels.isNotEmpty() }
@@ -997,3 +1010,5 @@ private const val RECONNECT_MARK_AFTER_MS = 4_000L
 /** How long the top bar, pane names and pane edges stay up after the last touch (same as TV). */
 private const val MULTIVIEW_OVERLAY_MS = 5_000L
 private const val MULTIVIEW_FADE_MS = 450
+
+private val MULTIVIEW_CORNER_CLEARANCE = 56.dp

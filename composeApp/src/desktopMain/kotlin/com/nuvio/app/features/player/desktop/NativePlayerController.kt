@@ -450,7 +450,10 @@ internal class NativePlayerController(
                             updateControls(controlsState)
                             setResizeMode(rememberedResizeMode)
                         } else {
-                            synchronized(this@NativePlayerController) { applyGuideViewport() }
+                            synchronized(this@NativePlayerController) {
+                                applyGuideViewport()
+                                applyPaneMuted()
+                            }
                         }
                         if (currentNowPlayingTitle.isNotEmpty() || currentArtworkUrl.isNotEmpty()) {
                             setNowPlayingMetadata(currentNowPlayingTitle, currentNowPlayingSubtitle, currentArtworkUrl)
@@ -643,6 +646,21 @@ internal class NativePlayerController(
     fun setGuideViewport(x: Double, y: Double, width: Double, height: Double) {
         guideViewport = doubleArrayOf(x, y, width, height)
         applyGuideViewport()
+    }
+
+    private var paneMuted = true
+
+    /** Multiview pane (a guide-preview player): sound on or off. Applied again once attached. */
+    @Synchronized
+    fun setPaneMuted(muted: Boolean) {
+        paneMuted = muted
+        applyPaneMuted()
+    }
+
+    private fun applyPaneMuted() {
+        val current = handle
+        if (!guidePreview || current == 0L) return
+        runCatching { NativePlayerBridge.setPaneMuted(current, paneMuted) }
     }
 
     private fun applyGuideViewport() {

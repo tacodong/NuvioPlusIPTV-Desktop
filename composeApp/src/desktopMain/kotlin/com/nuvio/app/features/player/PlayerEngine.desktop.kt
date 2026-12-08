@@ -138,6 +138,8 @@ internal fun DesktopGuidePreviewSurface(
     onError: (String?) -> Unit,
     /** Hidden but still playing: a menu is open over it (native views draw above Compose). */
     hidden: Boolean = false,
+    /** The native controller itself, for what [PlayerEngineController] doesn't cover (pane sound). */
+    onNativeControllerReady: (com.nuvio.app.features.player.desktop.NativePlayerController) -> Unit = {},
 ) {
     NativePlayerSurface(
         sourceUrl = sourceUrl,
@@ -166,6 +168,7 @@ internal fun DesktopGuidePreviewSurface(
         onError = onError,
         guidePreview = true,
         guidePreviewHidden = hidden,
+        onNativeControllerReady = onNativeControllerReady,
     )
 }
 
@@ -192,9 +195,14 @@ private fun NativePlayerSurface(
     onError: (String?) -> Unit,
     guidePreview: Boolean = false,
     guidePreviewHidden: Boolean = false,
+    onNativeControllerReady: (com.nuvio.app.features.player.desktop.NativePlayerController) -> Unit = {},
 ) {
     val platformDensity = LocalNuvioPlatformDensity.current
+    // On macOS the preview renders into the window, not into its AWT Canvas.
+    // A pane-size heavyweight Canvas would paint over Compose even with video hidden.
+    val useTinyPreviewPeer = guidePreview && DesktopHostOs.current == DesktopHostOs.MACOS
     val lastViewport = remember { DoubleArray(4) }
+    val latestGuidePreviewHidden = rememberUpdatedState(guidePreviewHidden)
     val host = remember { NativePlayerHost().apply { if (guidePreview) isFocusable = false } }
     val controller = remember(host) { NativePlayerController(host, guidePreview = guidePreview) }
     if (guidePreview) {
@@ -205,6 +213,7 @@ private fun NativePlayerSurface(
     }
     val hostFirstPaintComplete = remember { mutableStateOf(false) }
     val hostFirstFullSizePaintComplete = remember { mutableStateOf(false) }
+    val hostReadyForAttach = if (useTinyPreviewPeer) hostFirstPaintComplete.value else hostFirstFullSizePaintComplete.value
     val playbackHeaders = remember(sourceHeaders) { sanitizePlaybackHeaders(sourceHeaders) }
     val latestExternalSubtitles = rememberUpdatedState(externalSubtitles)
     val autoSyncScope = rememberCoroutineScope()
@@ -255,11 +264,16 @@ private fun NativePlayerSurface(
 
     SideEffect {
         onControllerReady(readyController)
+        onNativeControllerReady(controller)
     }
 
     DisposableEffect(host) {
-        DesktopPlayerPictureInPicture.setHost(host)
-        DesktopPlayerPictureInPicture.setController(controller)
+        // Previews and Multiview panes are small extra players: picture in picture stays with the
+        // main player (several panes would otherwise take it from each other).
+        if (!guidePreview) {
+            DesktopPlayerPictureInPicture.setHost(host)
+            DesktopPlayerPictureInPicture.setController(controller)
+        }
         host.onDisplayableChanged = { displayable ->
             if (!displayable) {
                 hostFirstPaintComplete.value = false
@@ -273,7 +287,7 @@ private fun NativePlayerSurface(
             hostFirstFullSizePaintComplete.value = true
         }
         onDispose {
-            DesktopPlayerPictureInPicture.release()
+            if (!guidePreview) DesktopPlayerPictureInPicture.release()
             host.onDisplayableChanged = null
             host.onFirstPaint = null
             host.onFirstFullSizePaint = null
@@ -315,11 +329,11 @@ private fun NativePlayerSurface(
         decoderPriority,
         nvidiaRtxSuperResolutionEnabled,
         nvidiaRtxHdrEnabled,
-        hostFirstFullSizePaintComplete.value,
+        hostReadyForAttach,
         initialPositionMs,
         initialPositionRequestKey,
     ) {
-        if (!sourceAvailable || !hostFirstFullSizePaintComplete.value) {
+        if (!sourceAvailable || !hostReadyForAttach) {
             return@LaunchedEffect
         }
         delay(16L)
@@ -388,6 +402,7 @@ private fun NativePlayerSurface(
     LaunchedEffect(controller) {
         AppPresenceState.current.collect { snapshot ->
             val player = snapshot as? PresenceSnapshot.Player
+            if (guidePreview) return@collect
             controller.setNowPlayingMetadata(player?.title, player?.episodeLabel, player?.posterUrl)
             mprisPlayer?.setMetadata(player?.title, player?.episodeLabel, player?.posterUrl)
         }
@@ -432,7 +447,7 @@ private fun NativePlayerSurface(
                     val viewport = listOf(r.left / scale, r.top / scale, r.width / scale, r.height / scale)
                     if (viewport[2] > 1.0 && viewport[3] > 1.0) {
                         viewport.forEachIndexed { i, v -> lastViewport[i] = v }
-                        if (!guidePreviewHidden) controller.setGuideViewport(viewport[0], viewport[1], viewport[2], viewport[3])
+                        if (!latestGuidePreviewHidden.value) controller.setGuideViewport(viewport[0], viewport[1], viewport[2], viewport[3])
                     }
                 }
             ),
@@ -443,7 +458,7 @@ private fun NativePlayerSurface(
         CompositionLocalProvider(LocalDensity provides platformDensity) {
             SwingPanel(
                 factory = { host },
-                modifier = if (isInPip) {
+                modifier = if (isInPip || useTinyPreviewPeer) {
                     Modifier
                         .align(Alignment.BottomEnd)
                         .requiredSize(1.dp)
@@ -454,7 +469,7 @@ private fun NativePlayerSurface(
                         .align(Alignment.BottomEnd)
                         .requiredSize(1.dp)
                 },
-                background = Color.Black,
+                background = if (useTinyPreviewPeer) Color.Transparent else Color.Black,
             )
         }
 
