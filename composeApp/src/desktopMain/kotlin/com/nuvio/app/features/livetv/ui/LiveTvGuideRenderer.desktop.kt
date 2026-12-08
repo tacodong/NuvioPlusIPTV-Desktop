@@ -7,10 +7,9 @@ import androidx.compose.ui.Modifier
 import com.nuvio.app.features.livetv.model.EpgProgram
 import com.nuvio.app.features.livetv.model.LiveChannel
 
-internal actual val platformLiveTvGuideRenderer: LiveTvGuideRenderer? =
-    if (System.getProperty("os.name", "").startsWith("Mac", ignoreCase = true)) MacLiveTvGuideRenderer else null
+internal actual val platformLiveTvGuideRenderer: LiveTvGuideRenderer? = DesktopLiveTvGuideRenderer
 
-private object MacLiveTvGuideRenderer : LiveTvGuideRenderer {
+private object DesktopLiveTvGuideRenderer : LiveTvGuideRenderer {
     @Composable
     override fun Render(
         channels: List<LiveChannel>,
@@ -28,6 +27,8 @@ private object MacLiveTvGuideRenderer : LiveTvGuideRenderer {
         corner: @Composable () -> Unit,
         onOpenRecordings: (() -> Unit)?,
         emptyMessage: String?,
+        groupRail: (@Composable (Modifier) -> Unit)?,
     ) = DesktopTvGuide(channels, programs, favoriteKeys, gridStart, gridEnd, now, hScroll, listState,
-        onPlay, onProgram, onChannelActions, modifier, corner, onOpenRecordings = onOpenRecordings, emptyMessage = emptyMessage)
+        onPlay, onProgram, onChannelActions, modifier, corner, onOpenRecordings = onOpenRecordings, emptyMessage = emptyMessage,
+        groupRail = groupRail)
 }

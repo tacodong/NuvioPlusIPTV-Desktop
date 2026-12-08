@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
@@ -47,6 +48,7 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.livetv.data.M3uParser
 import com.nuvio.app.features.livetv.data.NowNext
 import com.nuvio.app.features.livetv.data.XmltvParser
+import com.nuvio.app.features.livetv.model.ChannelGroup
 import com.nuvio.app.features.livetv.model.EpgProgram
 import com.nuvio.app.features.livetv.model.LiveChannel
 import com.nuvio.app.features.livetv.model.LiveTvSettings
@@ -239,6 +241,35 @@ class LiveTvDesktopRenderTest {
         } else {
             DesktopTvGuide(channels, listings, favorites, start, end, now, scroll, listState,
                 onPlay, onProgram, onChannelActions, modifier, corner)
+        }
+    }
+
+    @Test
+    fun guideRailSelectsGroupsAtTheWideBreakpoint() {
+        val all = ChannelGroup(ChannelGroup.ALL, "All channels", channels.size, special = true)
+        val groups = listOf(all) + sections.map { it.group }
+        val sports = sections.first { it.group.title == "Sports" }
+        var selected by mutableStateOf(all.id)
+        scene(768, 720) {
+            val rows = sections.firstOrNull { it.group.id == selected }?.channels ?: channels
+            Column(Modifier.fillMaxSize()) {
+                LiveTvGuideGrid(rows, guide, emptySet(), start, end, now, remember { ScrollState(0) },
+                    rememberLazyListState(), wide = isWideLiveTvWindow(), onPlay = {}, onProgram = { _, _ -> },
+                    modifier = Modifier.weight(1f), groupRail = { modifier ->
+                        WideGuideGroupRail(groups, selected, { selected = it }, modifier)
+                    })
+            }
+        }.withScene {
+            val rail = tagged("desktop-guide-group-rail")
+            val allRow = tagged("desktop-guide-group:${all.id}")
+            val sportsRow = tagged("desktop-guide-group:${sports.group.id}")
+            assertEquals(true, allRow.config.getOrNull(SemanticsProperties.Selected))
+            assertTrue(allRow.boundsInRoot.top < sportsRow.boundsInRoot.top)
+            assertTrue(rail.boundsInRoot.right < text(channels.first().name, below = rail.boundsInRoot.top).boundsInRoot.left)
+            click(sportsRow.boundsInRoot.center)
+            assertEquals(true, tagged("desktop-guide-group:${sports.group.id}").config.getOrNull(SemanticsProperties.Selected))
+            text(sports.channels.first().name, below = rail.boundsInRoot.top)
+            png("guide-tv-rail", 768, 720)
         }
     }
 

@@ -46,6 +46,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 internal object DesktopGuidePreviewSetting {
     private const val KEY = "guide_preview_enabled"
+    val supported = System.getProperty("os.name", "").startsWith("Mac", ignoreCase = true)
     private val store get() = DesktopStorage.store("livetv_desktop")
     // Off unless turned on: a preview decodes the whole stream (4K channels too) beside the guide.
     private val state = MutableStateFlow(runCatching { store.getBoolean(KEY) }.getOrNull() ?: false)

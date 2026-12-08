@@ -3,6 +3,7 @@ package com.nuvio.app.features.livetv.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioDesktopVerticalScrollbar
@@ -45,6 +49,7 @@ import com.nuvio.app.core.ui.NuvioProgressBar
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.onDesktopSecondaryClick
 import com.nuvio.app.features.livetv.data.NowNext
+import com.nuvio.app.features.livetv.model.ChannelGroup
 import com.nuvio.app.features.livetv.model.LiveChannel
 import com.nuvio.app.features.livetv.model.descriptionText
 import com.nuvio.app.features.livetv.record.RecordingRules
@@ -99,7 +104,7 @@ internal fun WideLiveTvBrowser(
                     ) {
                         items(sections, key = { it.group.id }) { section ->
                             WideGroupRow(
-                                section,
+                                section.group, section.channels.size,
                                 selected = searchResults == null && section.group.id == selected?.group?.id,
                                 onClick = { onGroup(section) },
                                 onActions = if (section.group.special) null else ({ onGroupActions(section) }),
@@ -146,9 +151,47 @@ internal fun WideLiveTvBrowser(
     }
 }
 
+/** The guide uses the browser's group tiles, but keeps this rail independent of grid scrolling. */
+@Composable
+internal fun WideGuideGroupRail(
+    groups: List<ChannelGroup>,
+    selectedId: String?,
+    onGroup: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = MaterialTheme.nuvio
+    val selectedIndex = groups.indexOfFirst { it.id == selectedId }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex.coerceAtLeast(0))
+    LaunchedEffect(groups, selectedIndex) {
+        if (selectedIndex >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == selectedIndex }) {
+            listState.scrollToItem(selectedIndex)
+        }
+    }
+    Box(modifier.fillMaxHeight().clip(tokens.shapes.card).background(tokens.colors.surface)
+        .testTag("desktop-guide-group-rail").focusGroup()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            items(groups, key = { it.id }) { group ->
+                WideGroupRow(group, group.count, group.id == selectedId, { onGroup(group.id) }, guide = true)
+            }
+        }
+        NuvioDesktopVerticalScrollbar(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WideGroupRow(section: LiveGroupSection, selected: Boolean, onClick: () -> Unit, onActions: (() -> Unit)?) {
+private fun WideGroupRow(
+    group: ChannelGroup,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onActions: (() -> Unit)? = null,
+    guide: Boolean = false,
+) {
     val tokens = MaterialTheme.nuvio
     val interaction = remember { MutableInteractionSource() }
     val highlight = interaction.isHoveredOrFocused()
@@ -159,17 +202,17 @@ private fun WideGroupRow(section: LiveGroupSection, selected: Boolean, onClick: 
                 highlight -> tokens.colors.surfaceCard
                 else -> androidx.compose.ui.graphics.Color.Transparent
             })
+            .then(if (guide) Modifier.testTag("desktop-guide-group:${group.id}").semantics { this.selected = selected } else Modifier)
             .then(if (onActions != null) Modifier.onDesktopSecondaryClick(onActions) else Modifier)
             .combinedClickable(interactionSource = interaction, onClick = onClick, onLongClick = onActions)
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        GroupIconBox(section.group, size = 29.dp)
+        GroupIconBox(group, size = 29.dp)
         Column(Modifier.weight(1f)) {
-            Text(section.group.title, color = if (selected) tokens.colors.accent else tokens.colors.textPrimary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!section.group.locked) {
-                val count = section.channels.size
+            Text(group.title, color = if (selected) tokens.colors.accent else tokens.colors.textPrimary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!group.locked) {
                 Text(if (count == 1) stringResource(Res.string.livetv_group_one_channel) else stringResource(Res.string.livetv_group_channels, count), color = tokens.colors.textMuted, style = MaterialTheme.typography.labelSmall)
             }
         }
