@@ -205,6 +205,10 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
+      - name: Create empty app configuration for PR builds
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: touch local.properties
       - name: Write release-only app configuration
         if: github.event_name != 'pull_request'
         shell: bash
