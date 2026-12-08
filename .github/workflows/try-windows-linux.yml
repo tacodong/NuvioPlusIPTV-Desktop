@@ -76,4 +76,5 @@ jobs:
         with:
           name: linux-deb
           path: composeApp/build/compose/binaries/main-release/deb/*.deb
+          if-no-files-found: error
           retention-days: 7
