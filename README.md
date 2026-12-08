@@ -2,6 +2,8 @@
 
 # Nuvio + IPTV Mobile
 
+**Looking for the desktop fork?** See [desktop installers for macOS, Windows and Linux](MACOS.md).
+
 **Everything in Nuvio Mobile, plus everything IPTV: a Live TV guide, Multiview, a Sports hub that finds every game on your own channels with a live game panel, a Calendar of your shows, movies and games, pause and rewind, catch-up, recordings that skip the commercials, your provider's movies and series in a tidy Nuvio-style view, downloads to watch offline, and a built-in VPN for your playback, all in one app for Android phones and tablets. Your Live TV setup follows your Nuvio account, so it's the same on your phone and on your TV.**
 
 [![Latest release](https://img.shields.io/github/v/release/homelessbrian/NuvioPlusIPTV-Mobile?include_prereleases&label=latest&style=for-the-badge)](https://github.com/homelessbrian/NuvioPlusIPTV-Mobile/releases)

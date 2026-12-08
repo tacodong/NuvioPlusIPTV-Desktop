@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import org.freedesktop.dbus.connections.impl.DBusConnection
@@ -25,22 +26,25 @@ class LinuxMprisPlayerTest {
     fun startBus() {
         assumeTrue(System.getProperty("os.name").contains("linux", ignoreCase = true))
         assumeTrue(File("/usr/bin/dbus-daemon").canExecute())
-        directory = File("build/tmp/mpris-test-${System.nanoTime()}").apply { mkdirs() }
+        // Linux Unix socket paths are limited to 107 bytes; CI checkout paths can exceed that.
+        directory = Files.createTempDirectory(File("/tmp").toPath(), "nuvio-dbus-").toFile()
         address = "unix:path=${directory.absolutePath}/bus"
         daemon = ProcessBuilder("dbus-daemon", "--session", "--nofork", "--address=$address", "--print-address")
             .redirectErrorStream(true)
             .start()
-        daemon.inputStream.bufferedReader().readLine()
+        val startup = daemon.inputStream.bufferedReader().readLine()
+        check(startup?.startsWith("$address,") == true) { "Private D-Bus did not start: $startup" }
         client = DBusConnectionBuilder.forAddress(address).withShared(false).build()
     }
 
     @After
     fun stopBus() {
-        if (!::daemon.isInitialized) return
         runCatching { client.close() }
-        daemon.destroy()
-        daemon.waitFor(5, TimeUnit.SECONDS)
-        directory.deleteRecursively()
+        if (::daemon.isInitialized) {
+            daemon.destroy()
+            daemon.waitFor(5, TimeUnit.SECONDS)
+        }
+        if (::directory.isInitialized) directory.deleteRecursively()
     }
 
     @Test
