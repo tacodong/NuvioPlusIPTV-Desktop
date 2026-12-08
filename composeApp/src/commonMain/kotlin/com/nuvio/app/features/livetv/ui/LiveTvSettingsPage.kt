@@ -119,6 +119,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.nuvio.app.features.livetv.sync.LiveTvCloudSync
 import com.nuvio.app.features.livetv.sync.LiveTvDriveSync
 import com.nuvio.app.features.livetv.sync.SignInPrompt
 import com.nuvio.app.features.settings.SettingsGroup
@@ -284,6 +285,9 @@ import nuvio.composeapp.generated.resources.livetv_restore_message
 import nuvio.composeapp.generated.resources.livetv_section_backup
 import nuvio.composeapp.generated.resources.livetv_backup_file_body
 import nuvio.composeapp.generated.resources.livetv_import_file
+import nuvio.composeapp.generated.resources.livetv_auto_backups
+import nuvio.composeapp.generated.resources.livetv_auto_backups_description
+import nuvio.composeapp.generated.resources.livetv_auto_backups_subtitle
 import nuvio.composeapp.generated.resources.livetv_import_file_description
 import nuvio.composeapp.generated.resources.livetv_export_file
 import nuvio.composeapp.generated.resources.livetv_export_file_description
@@ -640,6 +644,8 @@ private sealed interface LiveDialog {
     data object ConfirmRestore : LiveDialog
     /** A backup file was picked and read: confirm before it replaces this device's setup. */
     data class ConfirmImportFile(val text: String, val info: BackupFileInfo) : LiveDialog
+    /** The automatic backups sync saved on this phone, to pick one to restore. */
+    data object AutoBackups : LiveDialog
     data object ConfirmSignOut : LiveDialog
     data object StartUpReport : LiveDialog
     data object CrashReport : LiveDialog
@@ -1563,6 +1569,20 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
                     enabled = !fileBusy,
                     onClick = { withLogins { pickExportFile() } },
                 )
+                // Automatic backups sync saved before a change that could take something out.
+                val cloud by LiveTvCloudSync.state.collectAsStateWithLifecycle()
+                val autoBackups = remember(fileBusy, dialog, cloud.busy, cloud.lastSyncMs) { com.nuvio.app.features.livetv.data.LiveTvAutoBackups.list() }
+                autoBackups.firstOrNull()?.let { newest ->
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.livetv_auto_backups),
+                        description = stringResource(Res.string.livetv_auto_backups_description, formatLocalDateTime(newest.savedAtMs)),
+                        icon = Icons.Filled.Backup,
+                        isTablet = isTablet,
+                        enabled = !fileBusy && !drive.busy && !cloud.busy,
+                        onClick = { dialog = LiveDialog.AutoBackups },
+                    )
+                }
                 fileMessage?.let {
                     SettingsGroupDivider(isTablet = isTablet)
                     Text(it, style = MaterialTheme.typography.bodySmall, color = tokens.colors.textSecondary, modifier = Modifier.padding(NuvioTokens.Space.s16))
@@ -2010,6 +2030,27 @@ private fun LiveTvSettingsBody(isTablet: Boolean, onlyRecordings: Boolean = fals
             confirm = stringResource(Res.string.livetv_import_confirm_action),
             onDismiss = close,
         ) { importFile(d.text) }
+        LiveDialog.AutoBackups -> ActionsDialog(
+            title = stringResource(Res.string.livetv_auto_backups),
+            subtitle = stringResource(Res.string.livetv_auto_backups_subtitle),
+            actions = com.nuvio.app.features.livetv.data.LiveTvAutoBackups.list().map { saved ->
+                val restore: () -> Unit = {
+                    val text = com.nuvio.app.features.livetv.data.LiveTvAutoBackups.read(saved)
+                    val parsed = text?.let { parseBackupFile(it) }
+                    val info = parsed?.getOrNull()
+                    if (text != null && info != null) {
+                        fileMessage = null
+                        dialog = LiveDialog.ConfirmImportFile(text, info)
+                    } else {
+                        dialog = null
+                        val error = parsed?.exceptionOrNull() ?: BackupFileException(BackupFileException.Reason.NOT_JSON)
+                        scope.launch { fileMessage = backupFileErrorText(error, reading = true) }
+                    }
+                }
+                formatLocalDateTime(saved.savedAtMs) to restore
+            },
+            onDismiss = close,
+        )
         LiveDialog.ConfirmSignOut -> ConfirmDialog(
             title = stringResource(Res.string.livetv_drive_sign_out) + "?",
             message = stringResource(Res.string.livetv_drive_sign_out_description),
