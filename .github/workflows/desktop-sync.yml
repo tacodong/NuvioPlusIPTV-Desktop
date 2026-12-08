@@ -158,7 +158,8 @@ jobs:
 
   installers:
     needs: prepare
-    if: ${{ needs.prepare.outputs.build == 'true' }}
+    # A skipped sync (PR or manual release) must not propagate to the build matrix.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.build == 'true' }}
     name: ${{ matrix.platform }} installer
     strategy:
       fail-fast: false
@@ -262,7 +263,9 @@ jobs:
 
   release:
     needs: [prepare, installers]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/desktop'
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' && needs.installers.result == 'success' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/desktop'
     permissions:
       contents: write
     runs-on: ubuntu-latest
