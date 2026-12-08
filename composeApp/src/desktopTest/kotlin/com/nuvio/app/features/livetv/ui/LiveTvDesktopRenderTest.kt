@@ -274,6 +274,28 @@ class LiveTvDesktopRenderTest {
     }
 
     @Test
+    fun retinaGuideUsesLogicalWindowWidthRatherThanPixelsOrThemeScale() {
+        // A 2x backing surface is also reported separately from logical width on macOS.
+        // 767 logical points must stay compact even though the backing width is 1534 px.
+        for ((width, expectWide) in listOf(767 to false, 768 to true, 2056 to true)) {
+            scene(width, 480, pixelScale = 2, desktopUiScale = if (width == 2056) 1.18f else 1f) {
+                Column(Modifier.fillMaxSize()) {
+                    LiveTvGuideGrid(channels, guide, emptySet(), start, end, now, remember { ScrollState(0) },
+                        rememberLazyListState(), wide = isWideLiveTvWindow(), onPlay = {}, onProgram = { _, _ -> },
+                        modifier = Modifier.weight(1f), groupRail = { modifier ->
+                            WideGuideGroupRail(sections.map { it.group }, news.group.id, {}, modifier)
+                        })
+                }
+            }.withScene {
+                val tags = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+                    .mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }.toSet()
+                assertEquals(expectWide, "desktop-guide-group-rail" in tags, "$width logical points")
+                assertEquals(expectWide, "desktop-tv-guide-details" in tags, "$width logical points")
+            }
+        }
+    }
+
+    @Test
     fun compactGuideUsesSharedLayout() {
         scene(420, 800) {
             Column(Modifier.fillMaxSize()) {
@@ -431,15 +453,21 @@ class LiveTvDesktopRenderTest {
         }
     }
 
-    private fun scene(width: Int, height: Int, content: @Composable () -> Unit): ImageComposeScene {
+    private fun scene(
+        width: Int,
+        height: Int,
+        pixelScale: Int = 1,
+        desktopUiScale: Float = 1f,
+        content: @Composable () -> Unit,
+    ): ImageComposeScene {
         val window = object : WindowInfo {
             override val isWindowFocused = true
-            override val containerSize = IntSize(width, height)
+            override val containerSize = IntSize(width * pixelScale, height * pixelScale)
             override val containerDpSize = DpSize(width.dp, height.dp)
         }
-        return ImageComposeScene(width, height, Density(1f)) {
+        return ImageComposeScene(window.containerSize.width, window.containerSize.height, Density(pixelScale.toFloat())) {
             CompositionLocalProvider(LocalWindowInfo provides window, LocalScreenActive provides false) {
-                NuvioTheme(darkTheme = true) {
+                NuvioTheme(darkTheme = true, desktopUiScale = desktopUiScale) {
                     Column(Modifier.fillMaxSize().background(MaterialTheme.nuvio.colors.background)) { content() }
                 }
             }
