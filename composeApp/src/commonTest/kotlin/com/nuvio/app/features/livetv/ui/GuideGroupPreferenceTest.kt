@@ -3,7 +3,9 @@ package com.nuvio.app.features.livetv.ui
 import com.nuvio.app.features.livetv.model.ChannelGroup
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class GuideGroupPreferenceTest {
     private val recent = ChannelGroup(ChannelGroup.RECENT, "Recently watched", 1, special = true)
@@ -47,5 +49,16 @@ class GuideGroupPreferenceTest {
         assertEquals(news.id, resolveGuideGroup(ChannelGroup.ALL, groups, showAll = false))
         assertEquals(recent.id, resolveGuideGroup("removed", listOf(recent, favorites), showAll = false))
         assertNull(resolveGuideGroup(null, emptyList(), showAll = false))
+    }
+
+    @Test
+    fun groupRailCollapseSurvivesReopening() {
+        val disk = mutableMapOf<String, String?>()
+        fun reopen() = GuideGroupPreference(disk::get) { key, value -> disk[key] = value }
+        assertFalse(reopen().railCollapsed())
+        reopen().setRailCollapsed(true)
+        assertTrue(reopen().railCollapsed())
+        reopen().setRailCollapsed(false)
+        assertFalse(reopen().railCollapsed())
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.automirrored.filled.MenuOpen
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Checkbox
@@ -65,6 +68,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -115,6 +119,8 @@ import nuvio.composeapp.generated.resources.livetv_tv_guide_display_now_line
 import nuvio.composeapp.generated.resources.livetv_tv_guide_display_numbers
 import nuvio.composeapp.generated.resources.livetv_tv_guide_display_times
 import nuvio.composeapp.generated.resources.livetv_tv_guide_earlier
+import nuvio.composeapp.generated.resources.livetv_tv_guide_hide_groups
+import nuvio.composeapp.generated.resources.livetv_tv_guide_show_groups
 import nuvio.composeapp.generated.resources.livetv_tv_guide_later
 import nuvio.composeapp.generated.resources.livetv_tv_guide_preview
 import nuvio.composeapp.generated.resources.livetv_tv_guide_preview_warning
@@ -201,7 +207,10 @@ internal fun DesktopTvGuide(
     val previewOn = previewSupported && DesktopGuidePreviewSetting.enabled.collectAsState().value
     val preview = remember { DesktopGuidePreviewState() }
     var railFocused by remember { mutableStateOf(false) }
-    val previewChannel = preview.channel?.takeIf { groupRail != null && railFocused }
+    val railPreference = remember { GuideGroupPreference() }
+    var railCollapsed by remember { mutableStateOf(railPreference.railCollapsed()) }
+    val showRail = groupRail != null && !railCollapsed
+    val previewChannel = preview.channel?.takeIf { showRail && railFocused }
     val headerChannel = previewChannel ?: selectedChannel
     val headerProgram = if (previewChannel != null) programFor(previewChannel, null) else selectedProgram
     DisposableEffect(preview) { onDispose { preview.release {} } }
@@ -268,7 +277,20 @@ internal fun DesktopTvGuide(
             }
             Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 4.dp, end = ScrollbarWidth),
                 verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { corner() }
+                if (groupRail != null) {
+                    val label = stringResource(if (railCollapsed) Res.string.livetv_tv_guide_show_groups else Res.string.livetv_tv_guide_hide_groups)
+                    IconButton({
+                        railCollapsed = !railCollapsed
+                        if (railCollapsed) railFocused = false
+                        railPreference.setRailCollapsed(railCollapsed)
+                    }, Modifier.testTag("desktop-guide-groups-toggle")) {
+                        Icon(if (railCollapsed) Icons.Filled.Menu else Icons.AutoMirrored.Filled.MenuOpen, label,
+                            tint = tokens.colors.textPrimary)
+                    }
+                }
+                // The playlist picker only needs room for a playlist name; the rest of the bar stays free.
+                Box(Modifier.widthIn(max = DesktopGuideGroupRailWidth + 40.dp)) { corner() }
+                Spacer(Modifier.weight(1f))
                 if (headerChannel == null) headerActions()
                 Text(clock(now), Modifier.clip(RoundedCornerShape(8.dp)).background(guideGlass())
                     .padding(horizontal = 10.dp, vertical = 3.dp),
@@ -281,7 +303,7 @@ internal fun DesktopTvGuide(
                 }
             }
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (groupRail != null) {
+                if (groupRail != null && showRail) {
                     groupRail(Modifier.width(DesktopGuideGroupRailWidth).onFocusChanged { railFocused = it.hasFocus })
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().focusGroup()) {
@@ -447,7 +469,8 @@ private fun GuideChannelCell(
     onActions: (() -> Unit)?,
 ) {
     val tokens = MaterialTheme.nuvio
-    GuideTile(selected, onBrowse, onPlay, onActions, Modifier.width(ChannelColumnWidth).fillMaxHeight().padding(end = 6.dp)) { focused ->
+    GuideTile(selected, onBrowse, onPlay, onActions, Modifier.width(ChannelColumnWidth).fillMaxHeight().padding(end = 6.dp),
+        baseFill = guideChannelFill(), baseEdge = Color.Transparent) { focused ->
         Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (settings.phoneChannelNumbers) {
                 Text(channel.number.toString(), Modifier.width(32.dp), textAlign = TextAlign.End, fontSize = 14.sp,
@@ -460,7 +483,7 @@ private fun GuideChannelCell(
                 Spacer(Modifier.width(8.dp))
             }
             Text(channel.name, Modifier.weight(1f), fontSize = 14.sp,
-                fontWeight = if (focused || selected) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (focused || selected) FontWeight.Bold else FontWeight.SemiBold,
                 color = tokens.colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (channel.catchup != null) {
                 Icon(Icons.Filled.Replay, null, Modifier.padding(start = 4.dp).size(14.dp), tint = tokens.colors.textSecondary)
@@ -489,7 +512,12 @@ private fun GuideProgramTile(
 ) {
     val tokens = MaterialTheme.nuvio
     val fallback = stringResource(Res.string.livetv_guide_no_info)
-    GuideTile(selected, onBrowse, onOpen, onOpen, modifier.onPreviewKeyEvent {
+    val programFill = when {
+        live -> Color.White.copy(alpha = 0.07f).compositeOver(guideGlass(0.86f))
+        past -> guideGlass(0.40f)
+        else -> guideGlass(0.62f)
+    }
+    GuideTile(selected, onBrowse, onOpen, onOpen, baseFill = programFill, modifier = modifier.onPreviewKeyEvent {
         // Enter tunes the channel; a click (or Space) opens the shared details dialog, where
         // catch-up and title lookup live.
         if (it.key != Key.Enter && it.key != Key.NumPadEnter) return@onPreviewKeyEvent false
@@ -538,6 +566,8 @@ private fun GuideTile(
     onActivate: () -> Unit,
     onSecondary: (() -> Unit)?,
     modifier: Modifier,
+    baseFill: Color = guideGlass(),
+    baseEdge: Color = GlassEdge,
     content: @Composable androidx.compose.foundation.layout.BoxScope.(focused: Boolean) -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -545,11 +575,11 @@ private fun GuideTile(
     var focused by remember { mutableStateOf(false) }
     var hovered by remember { mutableStateOf(false) }
     val highlighted = focused || hovered || selected
-    val fill = if (highlighted) tokens.colors.focusBackground else guideGlass()
+    val fill = if (highlighted) tokens.colors.focusBackground else baseFill
     val edge = when {
         focused -> tokens.colors.focusRing
         highlighted -> tokens.colors.focusRing.copy(alpha = 0.7f)
-        else -> GlassEdge
+        else -> baseEdge
     }
     Box(modifier.clip(TileShape).background(fill).border(if (highlighted) 2.dp else 1.dp, edge, TileShape)
         .onPointerEvent(PointerEventType.Enter) { hovered = true; onBrowse() }
@@ -565,6 +595,14 @@ private fun GuideTile(
         }, contentAlignment = Alignment.CenterStart) {
         content(focused)
     }
+}
+
+/** The channel column's solid panel: the theme's card colour with a touch of accent, so it reads apart from programmes. */
+@Composable
+private fun guideChannelFill(): Color {
+    val colors = MaterialTheme.nuvio.colors
+    val base = colors.surfaceCard.let { if (it.luminance() < 0.004f) Color(0xFF1A1A20) else it }.copy(alpha = 1f)
+    return colors.accent.copy(alpha = 0.14f).compositeOver(base)
 }
 
 /** The TV guide's soft glow in the theme's accent behind the info panel, fading into the guide. */
