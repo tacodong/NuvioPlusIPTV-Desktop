@@ -920,7 +920,10 @@ public:
         eventSink = sink;
         eventMethod = method;
         logMethod = logMethodId;
-        hostHwnd = host;
+        // An empty controls page selects the same lightweight preview mode as on macOS.
+        // Parent the video to the AWT window, not the tiny Canvas used to resolve its peer.
+        guidePreview = controlsUrl.empty();
+        hostHwnd = guidePreview ? GetAncestor(host, GA_ROOT) : host;
 
         auto initState = std::make_shared<InitializationState>();
         auto self = shared_from_this();
@@ -1104,6 +1107,34 @@ public:
                          SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
         }
         layoutNativeSubviewsAsync();
+    }
+
+    void setViewport(double x, double y, double width, double height) {
+        if (!guidePreview) return;
+        postUiTask([self = shared_from_this(), x, y, width, height]() {
+            if (self->shuttingDown.load() || !self->containerHwnd) return;
+            if (width <= 1.0 || height <= 1.0) {
+                ShowWindow(self->containerHwnd, SW_HIDE);
+                return;
+            }
+            const int left = static_cast<int>(std::lround(x));
+            const int top = static_cast<int>(std::lround(y));
+            const int right = static_cast<int>(std::lround(x + width));
+            const int bottom = static_cast<int>(std::lround(y + height));
+            SetWindowPos(self->containerHwnd, HWND_TOP, left, top, right - left, bottom - top,
+                         SWP_SHOWWINDOW | SWP_NOACTIVATE);
+        });
+    }
+
+    void setPaneMuted(bool muted) {
+        if (!guidePreview) return;
+        std::lock_guard<std::mutex> lock(mpvMutex);
+        if (!mpv) return;
+        if (!muted) {
+            mpvApi().setPropertyString(mpv, "aid", "auto");
+        }
+        int flag = muted ? 1 : 0;
+        mpvApi().setProperty(mpv, "mute", MPV_FORMAT_FLAG, &flag);
     }
 
     void layoutNativeSubviewsAsync() {
@@ -1468,6 +1499,7 @@ private:
     HWND messageHwnd = nullptr;
     DWORD uiThreadId = 0;
     bool didOleInitialize = false;
+    bool guidePreview = false;
     std::thread uiThread;
 
     ComPtr<ICoreWebView2Environment> environment;
@@ -1569,10 +1601,12 @@ private:
     ) {
         registerWindowClasses();
         uiThreadId = GetCurrentThreadId();
-        HRESULT oleResult = OleInitialize(nullptr);
-        didOleInitialize = SUCCEEDED(oleResult);
-        if (FAILED(oleResult)) {
-            throw std::runtime_error(hresultMessage("OleInitialize", oleResult));
+        if (!guidePreview) {
+            HRESULT oleResult = OleInitialize(nullptr);
+            didOleInitialize = SUCCEEDED(oleResult);
+            if (FAILED(oleResult)) {
+                throw std::runtime_error(hresultMessage("OleInitialize", oleResult));
+            }
         }
 
         messageHwnd = CreateWindowExW(
@@ -1595,14 +1629,17 @@ private:
 
         RECT bounds = {};
         GetClientRect(hostHwnd, &bounds);
-        LONG width = std::max<LONG>(1, bounds.right - bounds.left);
-        LONG height = std::max<LONG>(1, bounds.bottom - bounds.top);
+        LONG width = guidePreview ? 1 : std::max<LONG>(1, bounds.right - bounds.left);
+        LONG height = guidePreview ? 1 : std::max<LONG>(1, bounds.bottom - bounds.top);
 
+        // Preview input belongs to Compose (click to select audio, long-click to edit).
+        // Win32 skips a disabled child and its descendants when routing mouse input.
+        const DWORD surfaceStyle = guidePreview ? WS_DISABLED : WS_VISIBLE;
         containerHwnd = CreateWindowExW(
             0,
             kContainerWindowClass,
             L"",
-            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+            WS_CHILD | WS_CLIPSIBLINGS | surfaceStyle,
             0,
             0,
             width,
@@ -1616,11 +1653,13 @@ private:
             throw std::runtime_error("Unable to create native player container window.");
         }
 
-        startWebView(controlsUrl);
+        if (!guidePreview) startWebView(controlsUrl);
         startMpv(sourceUrl, headerLines, playWhenReady, initialPositionMs, decoderPriority, nvidiaRtxSuperResolutionEnabled, nvidiaRtxHdrEnabled);
-        layoutNativeSubviews();
-        if (!SetTimer(messageHwnd, NUVIO_TIMER_ID, 500, nullptr)) {
-            throw std::runtime_error("Unable to start native player timer.");
+        if (!guidePreview) {
+            layoutNativeSubviews();
+            if (!SetTimer(messageHwnd, NUVIO_TIMER_ID, 500, nullptr)) {
+                throw std::runtime_error("Unable to start native player timer.");
+            }
         }
     }
 
@@ -1816,8 +1855,8 @@ private:
         bool nvidiaRtxHdrEnabled
     ) {
         MpvApi &api = mpvApi();
-        bool rtxVideoEnabled = nvidiaRtxSuperResolutionEnabled || nvidiaRtxHdrEnabled;
-        bool fastProfile = !rtxVideoEnabled && unifiedMemoryGpu();
+        bool rtxVideoEnabled = !guidePreview && (nvidiaRtxSuperResolutionEnabled || nvidiaRtxHdrEnabled);
+        bool fastProfile = guidePreview || (!rtxVideoEnabled && unifiedMemoryGpu());
         {
             std::lock_guard<std::mutex> lock(mpvMutex);
             // libmpv requires LC_NUMERIC=C: non-"C" locales that use comma
@@ -1835,7 +1874,7 @@ private:
             (void)api.requestLogMessages(mpv, "info");
             setMpvOptionStringLocked("config", "no");
             setMpvOptionStringLocked("osc", "no");
-            setMpvOptionStringLocked("input-default-bindings", "yes");
+            setMpvOptionStringLocked("input-default-bindings", guidePreview ? "no" : "yes");
             setMpvOptionStringLocked("input-vo-keyboard", "no");
             setMpvOptionStringLocked("keep-open", "yes");
             setMpvOptionStringLocked("sub-ass-override", "no");
@@ -1851,8 +1890,8 @@ private:
             }
             setMpvOptionStringLocked("hwdec-codecs", "all");
 
-            rtxSuperResolution = nvidiaRtxSuperResolutionEnabled;
-            rtxHdr = nvidiaRtxHdrEnabled;
+            rtxSuperResolution = rtxVideoEnabled && nvidiaRtxSuperResolutionEnabled;
+            rtxHdr = rtxVideoEnabled && nvidiaRtxHdrEnabled;
             appliedVideoFilter = rtxVideoFilter(false);
             if (!appliedVideoFilter.empty()) {
                 setMpvOptionStringLocked("vf", appliedVideoFilter.c_str());
@@ -1876,8 +1915,14 @@ private:
                 setMpvOptionStringLocked("scale", "spline36");
                 setMpvOptionStringLocked("cscale", "spline36");
             }
-            setMpvOptionStringLocked("demuxer-max-bytes", "150MiB");
-            setMpvOptionStringLocked("demuxer-max-back-bytes", "50MiB");
+            setMpvOptionStringLocked("demuxer-max-bytes", guidePreview ? "16MiB" : "150MiB");
+            setMpvOptionStringLocked("demuxer-max-back-bytes", guidePreview ? "0" : "50MiB");
+            if (guidePreview) {
+                setMpvOptionStringLocked("aid", "no");
+                setMpvOptionStringLocked("mute", "yes");
+                setMpvOptionStringLocked("pause", playWhenReady ? "no" : "yes");
+                setMpvOptionStringLocked("hwdec-extra-frames", "2");
+            }
             setMpvOptionStringLocked("demuxer-seekable-cache", "yes");
             setMpvOptionStringLocked(
                 "stream-lavf-o",
@@ -1933,13 +1978,13 @@ private:
             }
         }
 
-        setPaused(!playWhenReady);
+        if (!guidePreview) setPaused(!playWhenReady);
         auto self = shared_from_this();
         eventThread = std::thread([self]() { self->drainMpvEvents(); });
     }
 
     void layoutNativeSubviews() {
-        if (!hostHwnd || !IsWindow(hostHwnd)) {
+        if (guidePreview || !hostHwnd || !IsWindow(hostHwnd)) {
             return;
         }
         RECT bounds = {};
@@ -2965,6 +3010,20 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_reparentSurfaceNat
         }
         player->reparentSurface(host);
     }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setViewport(
+    JNIEnv *, jobject, jlong handle, jdouble x, jdouble y, jdouble width, jdouble height
+) {
+    auto player = playerFromHandle(handle);
+    if (player) player->setViewport(x, y, width, height);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setPaneMuted(JNIEnv *, jobject, jlong handle, jboolean muted) {
+    auto player = playerFromHandle(handle);
+    if (player) player->setPaneMuted(muted == JNI_TRUE);
 }
 
 extern "C" JNIEXPORT void JNICALL

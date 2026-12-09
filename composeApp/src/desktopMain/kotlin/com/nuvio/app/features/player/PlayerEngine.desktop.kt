@@ -125,8 +125,8 @@ actual fun PlatformPlayerSurface(
 }
 
 /**
- * The Live TV guide's preview window (macOS): a second, silent native player without the full
- * player's controls page, audio decode or large read-ahead.
+ * The native video for the macOS guide preview and macOS/Windows Multiview panes: no controls
+ * page or large read-ahead, and silent unless selected for pane audio.
  */
 @Composable
 internal fun DesktopGuidePreviewSurface(
@@ -198,9 +198,10 @@ private fun NativePlayerSurface(
     onNativeControllerReady: (com.nuvio.app.features.player.desktop.NativePlayerController) -> Unit = {},
 ) {
     val platformDensity = LocalNuvioPlatformDensity.current
-    // On macOS the preview renders into the window, not into its AWT Canvas.
-    // A pane-size heavyweight Canvas would paint over Compose even with video hidden.
-    val useTinyPreviewPeer = guidePreview && DesktopHostOs.current == DesktopHostOs.MACOS
+    // The preview renders into the window, not into its AWT Canvas. Keep only a tiny peer:
+    // a pane-size heavyweight Canvas would paint over Compose even with video hidden.
+    val windowsPreview = guidePreview && DesktopHostOs.current == DesktopHostOs.WINDOWS
+    val useTinyPreviewPeer = windowsPreview || (guidePreview && DesktopHostOs.current == DesktopHostOs.MACOS)
     val lastViewport = remember { DoubleArray(4) }
     val latestGuidePreviewHidden = rememberUpdatedState(guidePreviewHidden)
     val host = remember { NativePlayerHost().apply { if (guidePreview) isFocusable = false } }
@@ -312,7 +313,7 @@ private fun NativePlayerSurface(
     // WebView, so explicitly hand keyboard focus back to the native controls
     // whenever the player window becomes active again.
     DisposableEffect(controller, hostFirstFullSizePaintComplete.value) {
-        val uninstall = if (hostFirstFullSizePaintComplete.value) {
+        val uninstall = if (!windowsPreview && hostFirstFullSizePaintComplete.value) {
             controller.installWindowFocusForwarding()
         } else {
             null
@@ -355,7 +356,7 @@ private fun NativePlayerSurface(
     }
 
     LaunchedEffect(controller, sourceAvailable, playWhenReady) {
-        if (!sourceAvailable) return@LaunchedEffect
+        if (!sourceAvailable || windowsPreview) return@LaunchedEffect
         if (playWhenReady) {
             controller.play()
         } else {
@@ -368,11 +369,13 @@ private fun NativePlayerSurface(
     }
 
     LaunchedEffect(controller, playerControlsState) {
+        if (windowsPreview) return@LaunchedEffect
         controller.updateControls(playerControlsState)
         DesktopPlayerPictureInPicture.setWindowTitle(playerControlsState.pipWindowTitle)
     }
 
     LaunchedEffect(controller) {
+        if (windowsPreview) return@LaunchedEffect
         DesktopPlayerPictureInPicture.changes.drop(1).collect {
             controller.updateControls(latestControlsState.value)
         }
@@ -409,6 +412,7 @@ private fun NativePlayerSurface(
     }
 
     LaunchedEffect(controller) {
+        if (windowsPreview) return@LaunchedEffect
         desktopFullscreenChanges.drop(1).collect {
             controller.onDesktopFullscreenChanged()
         }
@@ -438,16 +442,21 @@ private fun NativePlayerSurface(
             .background(Color.Black)
             .then(
                 if (!guidePreview) Modifier else Modifier.onGloballyPositioned { coordinates ->
-                    // On macOS the native host is the whole window's content view: the preview
-                    // takes the rectangle Compose laid this box out at, in window points.
-                    val window = javax.swing.SwingUtilities.getWindowAncestor(host)
-                    val scale = (window?.graphicsConfiguration ?: host.graphicsConfiguration)
-                        ?.defaultTransform?.scaleX ?: return@onGloballyPositioned
+                    // Compose reports physical pixels. AppKit wants content-view points, while
+                    // Win32 child HWNDs are positioned in the AWT root's client-area pixels.
+                    val scale = if (windowsPreview) 1.0 else {
+                        val window = javax.swing.SwingUtilities.getWindowAncestor(host)
+                        (window?.graphicsConfiguration ?: host.graphicsConfiguration)
+                            ?.defaultTransform?.scaleX ?: return@onGloballyPositioned
+                    }
                     val r = coordinates.boundsInWindow()
                     val viewport = listOf(r.left / scale, r.top / scale, r.width / scale, r.height / scale)
                     if (viewport[2] > 1.0 && viewport[3] > 1.0) {
                         viewport.forEachIndexed { i, v -> lastViewport[i] = v }
                         if (!latestGuidePreviewHidden.value) controller.setGuideViewport(viewport[0], viewport[1], viewport[2], viewport[3])
+                    } else if (windowsPreview) {
+                        lastViewport.fill(0.0)
+                        controller.setGuideViewport(0.0, 0.0, 0.0, 0.0)
                     }
                 }
             ),
