@@ -6,7 +6,7 @@
 # person to review. See scripts/desktop-sync-resolve/README.md for setup and the review gate.
 #
 # If desktop contains a homelessbrian release with no desktop build yet, publish all three
-# installers as <his release>.mac.N. A manual release builds desktop as it stood at dispatch,
+# installers as <his release>.desktop.N. A manual release builds desktop as it stood at dispatch,
 # without merging new upstream commits first.
 #
 # automation-workflow:v1
@@ -132,11 +132,14 @@ jobs:
           FORCE: ${{ inputs.release || false }}
         run: |
           git fetch --quiet --tags https://github.com/homelessbrian/NuvioPlusIPTV-Mobile.git
-          base=$(git describe --tags --abbrev=0 --match '*-iptv.*' --exclude '*.mac.*' HEAD)
+          base=$(git describe --tags --abbrev=0 --match '*-iptv.*' --exclude '*.mac.*' --exclude '*.desktop.*' HEAD)
           releases=$(gh release list --limit 100 --json tagName -q '.[].tagName')
-          # Match only .mac.N tags, not drafts with other suffixes (e.g. Multiview test).
-          last=$(printf '%s\n' "$releases" | awk -v prefix="$base.mac." 'index($0, prefix) == 1 {
-            n = substr($0, length(prefix) + 1); if (n ~ /^[0-9]+$/) print n
+          # Builds are tagged .desktop.N; older ones were .mac.N. Count both so N keeps rising (apps
+          # from before the rename compare tags digit by digit), and skip drafts with other
+          # suffixes (e.g. Multiview test).
+          last=$(printf '%s\n' "$releases" | awk -v a="$base.mac." -v b="$base.desktop." '{
+            p = index($0, a) == 1 ? a : (index($0, b) == 1 ? b : "")
+            if (p != "") { n = substr($0, length(p) + 1); if (n ~ /^[0-9]+$/) print n }
           }' | sort -n | tail -1)
           if [[ "$GITHUB_EVENT_NAME" != pull_request && "$FORCE" != true && -n "$last" ]]; then
             echo "Already released a desktop build for $base." >> "$GITHUB_STEP_SUMMARY"
@@ -151,7 +154,7 @@ jobs:
           {
             echo 'build=true'
             echo "sha=$(git rev-parse HEAD)"
-            echo "version=$base.mac.$iteration"
+            echo "version=$base.desktop.$iteration"
             echo "iteration=$iteration"
             echo "package_version=1.$minor.$((run % 65536))"
           } >> "$GITHUB_OUTPUT"
