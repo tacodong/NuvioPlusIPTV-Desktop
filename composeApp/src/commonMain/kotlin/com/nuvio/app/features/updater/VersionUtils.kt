@@ -101,6 +101,13 @@ internal object VersionUtils {
         return false
     }
 
+    /** Orders two Nuvio + IPTV tags, or returns null when either isn't one. */
+    fun compareIptvTags(left: String?, right: String?): Int? {
+        val leftParts = parseIptvVersion(left) ?: return null
+        val rightParts = parseIptvVersion(right) ?: return null
+        return compareIptvVersions(leftParts, rightParts)
+    }
+
     private fun parseLegacyVersionParts(raw: String?): List<Int>? {
         val normalized = normalize(raw)
         if (normalized.isBlank()) return null

@@ -173,7 +173,12 @@ internal object AppUpdaterRepository {
         }
         val eligibleReleases = ReleaseSelector.eligibleReleases(releases, channel)
         val releasesToCheck = if (channel == UpdateChannel.ALL_RELEASES) {
-            eligibleReleases.take(1)
+            // GitHub doesn't list releases strictly newest first, so when every release is a
+            // Nuvio + IPTV tag, offer the highest one rather than whichever is listed first.
+            val iptvNewest = eligibleReleases.takeIf { list ->
+                list.isNotEmpty() && list.all { VersionUtils.compareIptvTags(it.tagName, it.tagName) != null }
+            }?.maxWithOrNull { a, b -> VersionUtils.compareIptvTags(a.tagName, b.tagName) ?: 0 }
+            listOfNotNull(iptvNewest).ifEmpty { eligibleReleases.take(1) }
         } else {
             eligibleReleases
         }
