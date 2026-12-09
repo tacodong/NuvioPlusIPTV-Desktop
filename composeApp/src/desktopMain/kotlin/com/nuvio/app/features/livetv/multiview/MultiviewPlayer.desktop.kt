@@ -36,10 +36,9 @@ import kotlinx.coroutines.flow.update
  * Each pane on macOS and Windows is an independent native player whose video is placed over
  * the pane's rectangle. The Linux bridge doesn't support these viewports.
  */
-actual val isMultiviewSupported: Boolean = when (DesktopHostOs.current) {
-    DesktopHostOs.MACOS, DesktopHostOs.WINDOWS -> true
-    else -> false
-}
+// Windows panes are wired up (PR #14) but never show a first frame on real hardware, so Windows
+// stays off until that is fixed.
+actual val isMultiviewSupported: Boolean = DesktopHostOs.current == DesktopHostOs.MACOS
 
 actual val multiviewVideoCoversUi: Boolean = isMultiviewSupported
 
