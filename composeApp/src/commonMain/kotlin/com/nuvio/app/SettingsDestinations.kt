@@ -49,9 +49,15 @@ internal fun SettingsRootDestination(
     SettingsScreen(
         modifier = Modifier.fillMaxSize(),
         initialPageName = route.pageName,
-        requestedPageName = route.pageName,
-        onRequestedPageConsumed = {},
+        initialSettingTitle = route.settingTitle,
         rootActionsEnabled = false,
+        onNavigatePage = if (isDesktop) null else {
+            { pageName, title, settingTitle ->
+                navController.navigate(SettingsPageRoute(pageName, title, settingTitle))
+            }
+        },
+        onExternalBack = if (isDesktop) null else onBack,
+        showInternalHeader = !useNativeNavigation,
         onCollectionsClick = {
             navController.navigate(CollectionsRoute(collectionsTitle))
         },

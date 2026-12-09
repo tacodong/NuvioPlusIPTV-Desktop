@@ -423,6 +423,7 @@ internal object SportsRepository {
         openedListingIds.update { it + ev.id }
         addonJobs.remove(ev.id)?.cancel()
         lookForVideos(ev)
+        findChannelsNow(ev)
         // Replays found for this game a few minutes ago at most: no need to ask again.
         if (ev.state == GameState.POST && _addonVod.value[ev.id]?.isNotEmpty() == true &&
             LiveTvClock.nowMs() - (vodAt.value[ev.id] ?: 0L) < VOD_FRESH_MS
@@ -511,6 +512,38 @@ internal object SportsRepository {
     fun closeGame(eventId: String) {
         openedListingIds.update { it - eventId }
         addonJobs.remove(eventId)?.cancel()
+        findJobs.remove(eventId)?.cancel()
+    }
+
+    /** Whether the game's page is open now. */
+    fun isGameOpen(eventId: String): Boolean = eventId in openedListingIds.value
+
+    private val findJobs = SyncMap<String, kotlinx.coroutines.Job>()
+
+    /**
+     * A game that's on (or coming up) with no channel yet was opened: look for its channels right
+     * now, on their own, instead of waiting for the next full search (which can be ten minutes
+     * off), and keep looking every minute while its page is open (as on the TV).
+     */
+    fun findChannelsNow(ev: SportsEvent) {
+        if (ev.state == GameState.POST || !ev.hasTime) return
+        if (ev.startMs > LiveTvClock.nowMs() + SportsMatcher.AHEAD_MS) return
+        if (!_matches.value[ev.id].isNullOrEmpty()) return
+        if (findJobs[ev.id]?.isActive == true) return
+        findJobs[ev.id] = scope.launch {
+            var round = 0
+            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                val found = try {
+                    findChannelsForGame(ev) > 0
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    false
+                }
+                if (found || ++round >= 10 || !isGameOpen(ev.id)) break
+                delay(60_000L)
+            }
+        }
     }
 
     private val backupOn: StateFlow<Boolean> = prefs.settings.map { it.autoBackupChannel }.distinctUntilChanged()
@@ -754,6 +787,15 @@ internal object SportsRepository {
 
     // ------------------------------------------------------------------ updates
 
+    /**
+     * How old nuvio-data's list of ready-made score files may get before it's asked for again:
+     * every minute while someone is looking at scores (the Sports page or a game, the match
+     * centre, a followed team's game on, a game channel playing); otherwise every 5 minutes.
+     * With nobody looking, the leagues that use it are only checked every 45 minutes or more
+     * anyway, so asking every minute only cost requests.
+     */
+    @Volatile private var indexMaxAge = MINUTE
+
     private suspend fun updateLoop() {
         var lastKick = -1
         var lastFixtures = 0L
@@ -765,6 +807,7 @@ internal object SportsRepository {
             // Watching your teams' games in the background: only the scores, nothing else.
             val active = full || watching.value
             val requested = if (foreground.value) matchCenterLeagues.value.keys else emptySet()
+            indexMaxAge = if (viewers.value > 0 || requested.isNotEmpty() || watching.value || SportsLive.picked.value != null) MINUTE else 5 * MINUTE
             if (active || requested.isNotEmpty()) runCatching {
                 updateOnce(LiveTvClock.nowMs(), requested, onlyRequested = !active)
             }
@@ -1254,7 +1297,11 @@ internal object SportsRepository {
             tsdbData.update { it + (id to LeagueData(list, at, null)) }
             runCatching { LiveTvFiles.writeSmall(DIR, "tsdb_$tid.json", raw) }
         }
-        if (tsdbData.value.keys.any { it !in wanted }) tsdbData.update { m -> m.filterKeys { it in wanted } }
+        // Only tidy up once the league list has loaded: without it, every league that only comes
+        // from that list looks unwanted, and their games (already fetched) were thrown away.
+        if (SportsCatalog.extra.isNotEmpty() && tsdbData.value.keys.any { it !in wanted }) {
+            tsdbData.update { m -> m.filterKeys { it in wanted } }
+        }
     }
 
     /** The non-league leagues and their teams, from the list file. False if it couldn't be read. */
@@ -1336,7 +1383,7 @@ internal object SportsRepository {
      * already, so the same file as last time needn't be downloaded.
      */
     private suspend fun fromCompact(l: League, window: String, days: List<String>, now: Long, have: Boolean, maxAgeFor: (Int) -> Long): Compact? {
-        val index = feeds.compactIndex(now) ?: return null
+        val index = feeds.compactIndex(now, indexMaxAge) ?: return null
         if ((if (window == "d") index.day else index.week) != days) return null
         val entry = index.leagues[l.id] ?: return null
         val hash = (if (window == "d") entry.dayHash else entry.weekHash) ?: return null
@@ -2342,6 +2389,13 @@ internal object SportsRepository {
         kick.value++
     }
 
+    /** Turns all of [leagues] on or off for All Events (leagues you follow stay on). */
+    fun setLeaguesShown(leagues: Collection<League>, on: Boolean) {
+        val mine = followedLeagueIds(follows.value)
+        updateSettings { SportsCatalog.setShown(leagues, on, mine, it) }
+        kick.value++
+    }
+
     /** In your region and switched off (not counting leagues you follow): the "hidden" count on All Events. */
     fun hiddenLeagueCount(s: SportsSettings = settings.value, f: SportsFollows = follows.value): Int {
         val region = SportsCatalog.regionOf(s)
@@ -2385,6 +2439,17 @@ internal object SportsRepository {
     }
 
     /** A league's own row under My Sports (and its button in All Events): on or off. */
+    /** Follows (or stops following) every one of [ids] at once, e.g. all of a sport's leagues. */
+    fun setPins(ids: Collection<String>, on: Boolean) {
+        val set = ids.toSet()
+        val added = if (on) set.filter { it !in follows.value.pins } else emptyList()
+        updateFollows { f ->
+            if (on) f.copy(pins = f.pins + ids.filter { it !in f.pins }, unpinned = f.unpinned - set, setUp = true)
+            else f.copy(pins = f.pins.filter { it !in set }, unpinned = f.unpinned + set)
+        }
+        added.forEach { id -> SportsCatalog.league(id)?.let { GameAlerts.onFollowed(it.name) } }
+    }
+
     fun togglePin(leagueId: String) {
         val adding = leagueId !in follows.value.pins
         updateFollows { f ->
