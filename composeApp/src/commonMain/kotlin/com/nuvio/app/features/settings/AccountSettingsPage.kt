@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.auth.AuthRepository
+import com.nuvio.app.features.auth.PlatformAccountSwitcher
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.ui.NuvioPrimaryButton
@@ -113,6 +114,7 @@ private fun AccountSettingsBody(
         }
 
         if (authState is AuthState.Authenticated) {
+            PlatformAccountSwitcher()
             WatchStatsSettingsRow(isTablet = isTablet)
         }
 

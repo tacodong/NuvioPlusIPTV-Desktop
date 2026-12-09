@@ -33,6 +33,7 @@ import com.nuvio.app.controller.ControllerManager
 import com.nuvio.app.controller.ControllerScreenContext
 import com.nuvio.app.controller.ControllerScreenType
 import com.nuvio.app.core.auth.AuthRepository
+import com.nuvio.app.core.auth.PlatformAccountSession
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.auth.DeviceSessionRegistration
 import com.nuvio.app.core.network.NetworkCondition
@@ -407,7 +408,8 @@ internal fun AppGate(
         val cachedProfiles = profileState.profiles
         val hasCachedProfileAccess =
             cachedProfiles.isNotEmpty() &&
-                authState !is AuthState.Authenticated
+                authState !is AuthState.Authenticated &&
+                !(authState is AuthState.Unauthenticated && PlatformAccountSession.hasSavedAccount())
         val allowCachedProfileAccess =
             hasCachedProfileAccess &&
                 (
