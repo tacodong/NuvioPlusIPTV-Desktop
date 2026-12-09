@@ -42,7 +42,7 @@ internal fun JellyNavigationBar(
     iconSize: Dp = if (compactSize) 24.dp else 28.dp,
     /** Optional spatial-focus ids (one per item) used by the controller navigation engine. */
     focusIdForIndex: ((Int) -> String)? = null,
-    labelHeight: Dp = if (compactSize) 14.dp else 16.dp,
+    labelHeight: Dp = if (horizontalLabels) 0.dp else jellyTabLabelHeight(items, compactSize),
     surface: @Composable BoxScope.() -> Unit,
 ) {
     if (items.isEmpty()) return

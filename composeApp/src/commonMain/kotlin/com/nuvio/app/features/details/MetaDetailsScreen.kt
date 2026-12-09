@@ -762,7 +762,8 @@ fun MetaDetailsScreen(
                     meta.trailers.isNotEmpty()
                 }
                 val uriHandler = LocalUriHandler.current
-                val inAppTrailerPlaybackEnabled = AppFeaturePolicy.trailerPlaybackMode == TrailerPlaybackMode.IN_APP
+                val trailerPlaybackMode = AppFeaturePolicy.trailerPlaybackMode
+                val inAppTrailerPlaybackEnabled = trailerPlaybackMode == TrailerPlaybackMode.IN_APP
                 val trailerScope = rememberCoroutineScope()
                 var selectedTrailer by remember(meta.id) { mutableStateOf<MetaTrailer?>(null) }
                 var trailerPlaybackSource by remember(meta.id) { mutableStateOf<TrailerPlaybackSource?>(null) }
@@ -811,18 +812,26 @@ fun MetaDetailsScreen(
                     heroTrailerFinished = true
                     onBack()
                 }
-                val resolveTrailer: (MetaTrailer) -> Unit = remember(meta.id, inAppTrailerPlaybackEnabled, uriHandler) {
+                val resolveTrailer: (MetaTrailer) -> Unit = remember(meta.id, trailerPlaybackMode, uriHandler) {
                     { trailer ->
                         val directUrl = trailer.url
-                        if (!inAppTrailerPlaybackEnabled || (directUrl == null && !AppFeaturePolicy.youTubeTrailerPlaybackEnabled)) {
-                            runCatching { uriHandler.openUri(directUrl ?: trailer.youtubePlaybackUrl()) }
-                        } else {
-                            selectedTrailer = trailer
-                            trailerPlaybackSource = directUrl?.let { TrailerPlaybackSource(videoUrl = it) }
-                            trailerErrorMessage = null
-                            trailerLoading = directUrl == null
-                            trailerRequestToken += 1
-                            if (directUrl == null) {
+                        when {
+                            trailerPlaybackMode == TrailerPlaybackMode.EXTERNAL ||
+                                (directUrl == null && !AppFeaturePolicy.youTubeTrailerPlaybackEnabled) ->
+                                runCatching { uriHandler.openUri(directUrl ?: trailer.youtubePlaybackUrl()) }
+                            directUrl != null -> {
+                                selectedTrailer = trailer
+                                trailerPlaybackSource = TrailerPlaybackSource(videoUrl = directUrl)
+                                trailerErrorMessage = null
+                                trailerLoading = false
+                                trailerRequestToken += 1
+                            }
+                            else -> {
+                                selectedTrailer = trailer
+                                trailerPlaybackSource = null
+                                trailerErrorMessage = null
+                                trailerLoading = true
+                                trailerRequestToken += 1
                                 val currentRequestToken = trailerRequestToken
                                 trailerScope.launch {
                                     val resolvedSource = runCatching {

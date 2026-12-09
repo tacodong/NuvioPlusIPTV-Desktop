@@ -12,7 +12,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.unit.Dp
 import com.nuvio.app.controller.ControllerFocusZone
 import com.nuvio.app.controller.controllerFocusable
 import com.nuvio.app.core.ui.nuvioFocusBorder
@@ -32,6 +31,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -43,7 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -239,9 +239,13 @@ private fun JellyTabContent(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.alpha(labelFraction)
                 .then(
-                    if (horizontal) Modifier else Modifier.fillMaxWidth()
-                        .wrapContentHeight(Alignment.Top, unbounded = true)
-                        .padding(horizontal = 4.dp),
+                    if (horizontal) {
+                        Modifier
+                    } else {
+                        Modifier.fillMaxWidth()
+                            .wrapContentHeight(Alignment.Top, unbounded = true)
+                            .padding(horizontal = 4.dp)
+                    },
                 ),
         )
     }
