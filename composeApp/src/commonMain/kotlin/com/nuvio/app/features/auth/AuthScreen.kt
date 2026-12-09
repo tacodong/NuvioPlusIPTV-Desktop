@@ -350,6 +350,11 @@ fun AuthScreen(
             }
         }
 
+        PlatformAccountSwitcher(
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = statusBarTop + 4.dp),
+            signingIn = true,
+        )
+
         if (AppFeaturePolicy.customServerConnectionsEnabled) {
             ServerConnectionMenu(
                 activeServer = serverConnectionState.activeServer,

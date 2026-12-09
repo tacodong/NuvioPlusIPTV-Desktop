@@ -5,7 +5,6 @@ import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
-import java.util.Comparator
 import java.util.Locale
 import java.util.Properties
 import kotlin.io.path.exists
@@ -14,20 +13,36 @@ internal object DesktopStorage {
     private val json = Json { ignoreUnknownKeys = true }
     private val stores = mutableMapOf<String, Store>()
 
-    val rootDir: Path by lazy {
-        resolveAppDataDir().also { Files.createDirectories(it) }
-    }
+    val appDataDir by lazy { resolveAppDataDir() }
+    val accounts by lazy { DesktopAccounts(appDataDir) }
+    val legacyImageCacheDir: Path
+        get() = Paths.get(System.getProperty("java.io.tmpdir")).resolve("coil3_desktop_image_cache")
 
-    val cacheDir: Path by lazy {
-        runCatching { resolveCacheDir().also { Files.createDirectories(it) } }
+    private val directories by lazy {
+        val cache = runCatching { resolveCacheDir().also { Files.createDirectories(it) } }
             .getOrElse {
                 Paths.get(System.getProperty("java.io.tmpdir")).resolve("nuvio-cache")
                     .also { Files.createDirectories(it) }
             }
+        DesktopAccountDirectories(appDataDir, cache, legacyImageCacheDir)
+    }
+
+    val rootDir: Path by lazy {
+        directories.data(accounts.currentId).also { Files.createDirectories(it) }
+    }
+
+    val cacheDir: Path by lazy {
+        directories.cache(accounts.currentId).also { Files.createDirectories(it) }
     }
 
     fun store(name: String): Store = synchronized(stores) {
         stores.getOrPut(name) { Store(rootDir.resolve("$name.properties")) }
+    }
+
+    fun acquireInstanceLock() = lockDesktopAccountStorage(appDataDir)
+
+    fun completePendingSignOut() {
+        accounts.completeSignOut { directories.wipe(it) }
     }
 
     fun wipe() {
@@ -35,13 +50,7 @@ internal object DesktopStorage {
             stores.values.forEach(Store::clearInMemory)
             stores.clear()
         }
-        if (!rootDir.exists()) return
-        Files.walk(rootDir).use { stream ->
-            stream
-                .sorted(Comparator.reverseOrder())
-                .filter { it != rootDir }
-                .forEach { path -> runCatching { Files.deleteIfExists(path) } }
-        }
+        directories.wipe(accounts.currentId)
     }
 
     private fun resolveAppDataDir(): Path {

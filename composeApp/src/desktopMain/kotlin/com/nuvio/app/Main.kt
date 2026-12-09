@@ -20,8 +20,12 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.auth.DesktopAccountRelaunch
+import com.nuvio.app.core.deeplink.DesktopLaunchLinks
 import com.nuvio.app.core.deeplink.handleAppUrl
+import com.nuvio.app.core.deeplink.isDesktopAppUrl
 import com.nuvio.app.core.diagnostics.SentryInitializer
+import com.nuvio.app.core.storage.DesktopStorage
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.ui.ProvideDesktopWindowInsets
 import com.nuvio.app.core.ui.platformTouchScroll
@@ -50,12 +54,30 @@ import java.awt.Desktop
 import javax.imageio.ImageIO
 import java.awt.Color as AwtColor
 import javax.swing.JComponent
+import kotlinx.coroutines.channels.Channel
 
 private val NuvioDesktopNativeBackground = AwtColor(0x0D, 0x0D, 0x0D)
 private const val MacosDarkAquaAppearance = "NSAppearanceNameDarkAqua"
 
-@OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
+    if (!DesktopAccountRelaunch.waitForPreviousInstance(args)) return
+    val root = DesktopStorage.appDataDir
+    val lock = DesktopStorage.acquireInstanceLock()
+    if (lock == null) {
+        DesktopLaunchLinks.forward(root, args)
+        return
+    }
+    lock.use {
+        val arrivals = Channel<Array<String>>(Channel.BUFFERED)
+        DesktopLaunchLinks(root) { arrivals.trySend(it).isSuccess }.use {
+            DesktopStorage.completePendingSignOut()
+            launchDesktopApp(args, arrivals)
+        }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String>>) {
     // On Linux, initialize GTK BEFORE AWT/Compose/Skia to prevent GdkDisplayManager
     // type registration conflict (Skiko partially loads GDK without full GTK init).
     if (System.getProperty("os.name", "").lowercase().contains("linux")) {
@@ -134,6 +156,10 @@ fun main(args: Array<String>) {
             exitApplication()
         }
 
+        LaunchedEffect(Unit) {
+            DesktopAccountRelaunch.requested.collect { if (it) closeApplication() }
+        }
+
         SwingWindow(
             onCloseRequest = closeApplication,
             title = if (smokePlayerUrl == null) "Nuvio+IPTV" else "Nuvio Player Smoke",
@@ -145,6 +171,14 @@ fun main(args: Array<String>) {
                 onCloseRequest = closeApplication,
                 onMinimizeRequest = { windowState.isMinimized = true },
             )
+            LaunchedEffect(window) {
+                for (links in arrivals) {
+                    handleDesktopLaunchArgs(links)
+                    windowState.isMinimized = false
+                    window.toFront()
+                    window.requestFocus()
+                }
+            }
             SideEffect {
                 window.background = NuvioDesktopNativeBackground
                 window.rootPane.background = NuvioDesktopNativeBackground
@@ -307,7 +341,3 @@ private fun handleDesktopLaunchArgs(args: Array<String>) {
         .filter(::isDesktopAppUrl)
         .forEach(::handleAppUrl)
 }
-
-private fun isDesktopAppUrl(value: String): Boolean =
-    value.startsWith("nuvio://", ignoreCase = true) ||
-        value.startsWith("stremio://", ignoreCase = true)
