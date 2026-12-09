@@ -90,9 +90,9 @@ internal object NativePlayerBridge {
     external fun setVolume(handle: Long, level: Float)
     external fun volume(handle: Long): Float
     external fun setResizeMode(handle: Long, mode: Int)
-    /** macOS guide preview: where its video goes in the window's content view (points, top-left). */
+    /** Top-left content viewport: points on macOS, client-area pixels on Windows. */
     external fun setViewport(handle: Long, x: Double, y: Double, width: Double, height: Double)
-    /** macOS Multiview pane: give it the sound (turns its audio on) or mute it. */
+    /** Multiview pane: give it the sound (turns its audio on) or mute it. */
     external fun setPaneMuted(handle: Long, muted: Boolean)
     external fun durationMs(handle: Long): Long
     external fun positionMs(handle: Long): Long

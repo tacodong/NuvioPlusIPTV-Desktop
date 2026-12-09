@@ -90,6 +90,12 @@ internal class NativePlayerController(
         var rememberedResizeMode: PlayerResizeMode = PlayerResizeMode.Fit
     }
 
+    private val windowsPreview = guidePreview && DesktopHostOs.current == DesktopHostOs.WINDOWS
+
+    // A pane can pause while its mpv instance is still being created, or during a source retry.
+    @Volatile
+    private var previewPaused = false
+
     private data class ReleaseCallback(
         val onReleased: () -> Unit,
         val onFailed: (String) -> Unit,
@@ -405,7 +411,7 @@ internal class NativePlayerController(
                         resolvedSource,
                         pending.headerLines.toTypedArray(),
                         pending.lavfOptions,
-                        pending.playWhenReady,
+                        if (windowsPreview) !previewPaused else pending.playWhenReady,
                         pending.initialPositionMs,
                         if (guidePreview) "" else NativePlayerBridge.controlsPageUrl,
                         pending.decoderPriority,
@@ -453,6 +459,9 @@ internal class NativePlayerController(
                             synchronized(this@NativePlayerController) {
                                 applyGuideViewport()
                                 applyPaneMuted()
+                                if (windowsPreview) {
+                                    readState(Unit) { current -> NativePlayerBridge.setPaused(current, previewPaused) }
+                                }
                             }
                         }
                         if (currentNowPlayingTitle.isNotEmpty() || currentArtworkUrl.isNotEmpty()) {
@@ -644,6 +653,7 @@ internal class NativePlayerController(
 
     @Synchronized
     fun setGuideViewport(x: Double, y: Double, width: Double, height: Double) {
+        if (windowsPreview && guideViewport?.let { it[0] == x && it[1] == y && it[2] == width && it[3] == height } == true) return
         guideViewport = doubleArrayOf(x, y, width, height)
         applyGuideViewport()
     }
@@ -658,16 +668,24 @@ internal class NativePlayerController(
     }
 
     private fun applyPaneMuted() {
-        val current = handle
-        if (!guidePreview || current == 0L) return
-        runCatching { NativePlayerBridge.setPaneMuted(current, paneMuted) }
+        if (!guidePreview) return
+        if (windowsPreview) {
+            readState(Unit) { current -> NativePlayerBridge.setPaneMuted(current, paneMuted) }
+        } else {
+            val current = handle.takeIf { it != 0L } ?: return
+            runCatching { NativePlayerBridge.setPaneMuted(current, paneMuted) }
+        }
     }
 
     private fun applyGuideViewport() {
-        val current = handle
-        val v = guideViewport
-        if (!guidePreview || current == 0L || v == null) return
-        NativePlayerBridge.setViewport(current, v[0], v[1], v[2], v[3])
+        val v = guideViewport ?: return
+        if (!guidePreview) return
+        if (windowsPreview) {
+            readState(Unit) { current -> NativePlayerBridge.setViewport(current, v[0], v[1], v[2], v[3]) }
+        } else {
+            val current = handle.takeIf { it != 0L } ?: return
+            NativePlayerBridge.setViewport(current, v[0], v[1], v[2], v[3])
+        }
     }
 
     @Synchronized
@@ -1127,12 +1145,22 @@ internal class NativePlayerController(
 
     override fun play() {
         log.d { "play handle=$handle" }
-        handle.takeIf { it != 0L }?.let { NativePlayerBridge.setPaused(it, false) }
+        if (windowsPreview) {
+            previewPaused = false
+            readState(Unit) { current -> NativePlayerBridge.setPaused(current, false) }
+        } else {
+            handle.takeIf { it != 0L }?.let { NativePlayerBridge.setPaused(it, false) }
+        }
     }
 
     override fun pause() {
         log.d { "pause handle=$handle" }
-        handle.takeIf { it != 0L }?.let { NativePlayerBridge.setPaused(it, true) }
+        if (windowsPreview) {
+            previewPaused = true
+            readState(Unit) { current -> NativePlayerBridge.setPaused(current, true) }
+        } else {
+            handle.takeIf { it != 0L }?.let { NativePlayerBridge.setPaused(it, true) }
+        }
     }
 
     override fun seekTo(positionMs: Long) {

@@ -33,10 +33,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * Multiview on macOS: each pane is a small native player like the TV guide's preview (its video
- * is placed over the pane's rectangle). Windows and Linux players can't do that yet.
+ * Each pane on macOS and Windows is an independent native player whose video is placed over
+ * the pane's rectangle. The Linux bridge doesn't support these viewports.
  */
-actual val isMultiviewSupported: Boolean = DesktopHostOs.current == DesktopHostOs.MACOS
+actual val isMultiviewSupported: Boolean = when (DesktopHostOs.current) {
+    DesktopHostOs.MACOS, DesktopHostOs.WINDOWS -> true
+    else -> false
+}
 
 actual val multiviewVideoCoversUi: Boolean = isMultiviewSupported
 
@@ -171,7 +174,11 @@ internal class DesktopMultiviewPlayer(
         mutableState.update { current ->
             if (current.error != null) current else current.copy(
                 isLoading = !picture,
-                isPlaying = picture && !snapshot.isLoading,
+                isPlaying = picture && if (DesktopHostOs.current == DesktopHostOs.WINDOWS) {
+                    snapshot.isPlaying
+                } else {
+                    !snapshot.isLoading
+                },
                 hasRenderedVideoFrame = current.hasRenderedVideoFrame || picture,
                 videoWidth = snapshot.videoWidth,
                 videoHeight = snapshot.videoHeight,
