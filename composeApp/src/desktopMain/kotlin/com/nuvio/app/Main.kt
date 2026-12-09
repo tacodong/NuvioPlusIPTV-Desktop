@@ -25,6 +25,7 @@ import com.nuvio.app.core.deeplink.DesktopLaunchLinks
 import com.nuvio.app.core.deeplink.handleAppUrl
 import com.nuvio.app.core.deeplink.isDesktopAppUrl
 import com.nuvio.app.core.diagnostics.SentryInitializer
+import com.nuvio.app.core.storage.DesktopJnaBootstrap
 import com.nuvio.app.core.storage.DesktopStorage
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.ui.ProvideDesktopWindowInsets
@@ -85,6 +86,7 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
     }
     applyDesktopRendererPreference()
     SentryInitializer.start()
+    DesktopJnaBootstrap.configure()
     configureDesktopQuickJsLibrary()
     configureDesktopChrome()
     configureLinuxSwingGlobalsBeforeAwt()

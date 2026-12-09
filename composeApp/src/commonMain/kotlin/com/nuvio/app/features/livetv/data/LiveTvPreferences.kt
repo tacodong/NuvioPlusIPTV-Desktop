@@ -173,6 +173,8 @@ internal object LiveTvKeys {
     const val calendarChannelPicks = "calendar_channel_picks"
     /** "Fix match" picks for recordings and On Demand titles (JSON object, same as the TV app). */
     const val titleMatchFixes = "title_match_fixes"
+    /** Where you'd got to in each recording (JSON object, same as the TV app); see RecordingResume. */
+    const val recordingWatched = "recording_watched"
     const val calendarPlans = "calendar_plans"
     const val onDemandInStreams = "on_demand_in_streams"
     const val onDemandStreamsPosition = "on_demand_streams_position"
@@ -311,13 +313,13 @@ internal object LiveTvKeys {
     /** Per-device keys that sync never copies. */
     private val SYNC_EXCLUDED_BASE = setOf(
         "last_channel", "previous_channel", "last_group", "recent", "on_demand_imports",
-        "channel_quality", "developer_tools", "recording_storage", "network_folder_own",
+        "channel_quality", "developer_tools", "recording_storage",
         "phone_channel_logos", "phone_channel_names", "phone_channel_numbers", adaptiveLiveBuffer, recordingOptimization
     )
     internal val PROFILE_SUFFIX = Regex("""_p\d+$""")
 
     /** These choices were previously unused on phones. New keys cannot inherit an old TV opt-in. */
-    private val PHONE_ONLY_SETTINGS = setOf(catchupCache, timeshiftEnabled, timeshiftMinutes, rewindAlways, recordingKeepDays, recordingStorage, "recording_storage", showCommercialSkip, autoSkipCommercials, detectCommercials)
+    private val PHONE_ONLY_SETTINGS = setOf(networkFolderOwn, catchupCache, timeshiftEnabled, timeshiftMinutes, rewindAlways, recordingKeepDays, recordingStorage, "recording_storage", showCommercialSkip, autoSkipCommercials, detectCommercials)
     private fun nativeKey(key: String): String = key.replace(PROFILE_SUFFIX, "").substringBefore("_profile_")
         .removePrefix("mobile_setting_v1_layout_").removePrefix("mobile_setting_v1_")
         .removePrefix("tv_setting_v1_live_").removePrefix("tv_setting_v1_")
@@ -1604,6 +1606,14 @@ internal open class LiveTvPreferencesStore {
     fun titleMatchFixesNow(): String = _data.value.str(LiveTvKeys.titleMatchFixes) ?: ""
     fun editTitleMatchFixes(transform: (String) -> String) = edit { it[LiveTvKeys.titleMatchFixes] = transform(it.str(LiveTvKeys.titleMatchFixes) ?: "") }
 
+    val recordingWatched: Flow<String> = _data.map { it.str(LiveTvKeys.recordingWatched) ?: "" }.distinctUntilChanged()
+    fun recordingWatchedNow(): String = _data.value.str(LiveTvKeys.recordingWatched) ?: ""
+    fun editRecordingWatched(transform: (String) -> String) = edit {
+        val before = it.str(LiveTvKeys.recordingWatched) ?: ""
+        val after = transform(before)
+        if (after != before) it[LiveTvKeys.recordingWatched] = after
+    }
+
     val calendarPlans: Flow<String> = _data.map { it.str(LiveTvKeys.calendarPlans) ?: "" }.distinctUntilChanged()
     fun editCalendarPlans(transform: (String) -> String) = edit { it[LiveTvKeys.calendarPlans] = transform(it.str(LiveTvKeys.calendarPlans) ?: "") }
 
@@ -1938,15 +1948,22 @@ internal open class LiveTvPreferencesStore {
      * there to start new devices off: the first folder saved anywhere goes into it, and removing
      * the folder it holds empties it. Another device's address never replaces this one's.
      */
-    fun setNetworkFolderJson(json: String) = edit { m ->
+    fun setNetworkFolderJson(json: String, portableJson: String = json) = edit { m ->
         val synced = m.str(LiveTvKeys.networkFolder)
         val before = networkFolderOf(m)
         m[LiveTvKeys.networkFolderOwn] = json
         if (json.isNotBlank()) {
-            if (synced.isNullOrBlank()) m[LiveTvKeys.networkFolder] = json
+            if (synced.isNullOrBlank()) m[LiveTvKeys.networkFolder] = portableJson
         } else if (!synced.isNullOrBlank() && sameNetworkFolder(synced, before)) {
             m[LiveTvKeys.networkFolder] = ""
         }
+    }
+
+    /** Change only this device's route to the current share. */
+    fun selectNetworkFolderLocation(away: Boolean) = edit { m ->
+        val folder = NetworkFolderConfig.fromJson(networkFolderOf(m)) ?: return@edit
+        if (folder.awayHost.isBlank() || folder.awaySelected == away) return@edit
+        m[LiveTvKeys.networkFolderOwn] = folder.copy(useAway = away).toJson()
     }
 
     /** The same shared folder (address, share and folder; the login can differ). */
@@ -2564,6 +2581,13 @@ internal open class LiveTvPreferencesStore {
     }
 
     fun clearRecent() = edit { it[my(LiveTvKeys.recent)] = LiveTvCodec.encodeStringList(emptyList()) }
+
+    /** Takes one channel out of Recently watched. */
+    fun removeRecent(key: String) = edit { p ->
+        val base = ChannelPlacement.baseKeyOf(key)
+        p[my(LiveTvKeys.recent)] = LiveTvCodec.encodeStringList(
+            LiveTvCodec.decodeStringList(p.str(my(LiveTvKeys.recent))).filter { it != base && it != key })
+    }
 
     /** [addToRecent] false: adult channels, which never go in Recently watched. */
     fun recordWatched(key: String, addToRecent: Boolean = true) = edit { p ->

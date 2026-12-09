@@ -402,7 +402,7 @@ internal fun MainAppContent(
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
     val completedDownloads by remember {
         DownloadsRepository.ensureLoaded()
-        DownloadsRepository.uiState
+        DownloadsRepository.shownState
     }.collectMappedAsState { it.completedItems }
     val networkCondition by NetworkStatusRepository.uiState.collectMappedAsState { it.condition }
     val playbackAvailability = rememberPlaybackAvailability()
@@ -1098,6 +1098,8 @@ internal fun MainAppContent(
                         parentMetaId = "recording:" + rec.id,
                         parentMetaType = LiveTvPlayback.CONTENT_TYPE,
                         sourceFilename = rec.fileName,
+                        // Carries on from where you got to (on this phone or another device).
+                        initialPositionMs = com.nuvio.app.features.livetv.record.RecordingResume.resumePositionMs(rec.id),
                     )
                 },
                 navigate = { playerLaunch ->
@@ -1930,8 +1932,8 @@ internal fun MainAppContent(
                                 onContinueWatchingLongPress = onContinueWatchingLongPress,
                                 onSwitchProfile = onSwitchProfile,
                                 onSettingsPageClick = if (useNativeNavigation && !isTabletLayout) {
-                                    { pageName, title ->
-                                        navController.navigate(SettingsPageRoute(pageName, title))
+                                    { pageName, title, settingTitle ->
+                                        navController.navigate(SettingsPageRoute(pageName, title, settingTitle))
                                     }
                                 } else {
                                     null

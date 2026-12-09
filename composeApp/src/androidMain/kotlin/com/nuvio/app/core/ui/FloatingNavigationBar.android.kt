@@ -2,7 +2,6 @@ package com.nuvio.app.core.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.glass.GlassBarSurface
 import com.nuvio.app.core.ui.jelly.JellyNavigationBar
+import com.nuvio.app.core.ui.jelly.jellyTabLabelHeight
 import dev.chrisbanes.haze.HazeState
 
 internal actual val floatingNavigationGlowSupported: Boolean
@@ -43,7 +43,12 @@ internal actual fun FloatingNavigationBar(
         animationSpec = tween(NuvioTokens.Motion.sheetEnterMillis, easing = NuvioTokens.Motion.standard),
         label = "jelly_labels",
     )
-    val trackHeight = 48.dp + (if (compactSize) 8.dp else 16.dp) * labelFraction
+    val iconSize = if (compactSize) 24.dp else 28.dp
+    val labelHeight = jellyTabLabelHeight(items, compactSize)
+    val trackHeight = maxOf(
+        48.dp + (if (compactSize) 8.dp else 16.dp) * labelFraction,
+        iconSize + labelHeight * labelFraction + 16.dp,
+    )
     val horizontalPadding = 58.dp - 30.dp * labelFraction
 
     BoxWithConstraints(
@@ -60,7 +65,13 @@ internal actual fun FloatingNavigationBar(
             labelFraction = labelFraction,
             compactSize = compactSize,
             glowStrength = glowStrength,
-            modifier = Modifier.padding(horizontal = fittedPadding).widthIn(max = 400.dp).fillMaxWidth().height(trackHeight),
+            iconSize = iconSize,
+            labelHeight = labelHeight,
+            modifier = Modifier
+                .padding(horizontal = fittedPadding)
+                .widthIn(max = 400.dp)
+                .fillMaxWidth()
+                .height(trackHeight),
         ) {
             GlassBarSurface(hazeState, Modifier.matchParentSize(), glowStrength)
         }

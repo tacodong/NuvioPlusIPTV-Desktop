@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.runtime.rememberCoroutineScope
+import com.nuvio.app.features.livetv.sports.SportsAutoplay
 import com.nuvio.app.features.livetv.sports.SportsCatalog
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -361,7 +362,7 @@ private fun MySportsTab(
                             ev, follows, now, use24h, settings.hideScores,
                             channels = channelCount(ev, matches),
                             onHighlights = { onHighlights(ev) },
-                        ) { actions.onOpenGame(ev) }
+                        ) { SportsAutoplay.selectGame(ev, actions) }
                     }
                 }
             }
@@ -615,14 +616,14 @@ internal fun AllEventsTab(
                     if (wide) {
                         sportsGameRows("p", all, columns) { ev, modifier ->
                             GameCard(ev, follows, now, use24h, settings.hideScores, channelCount(ev, matches), modifier,
-                                showLeague = false, onHighlights = { onHighlights(ev) }) { actions.onOpenGame(ev) }
+                                showLeague = false, onHighlights = { onHighlights(ev) }) { SportsAutoplay.selectGame(ev, actions) }
                         }
                     } else {
                         items(all, key = { "p/" + it.id }) { ev ->
                             GameCard(
                                 ev, follows, now, use24h, settings.hideScores, channels = channelCount(ev, matches),
                                 showLeague = false, onHighlights = { onHighlights(ev) },
-                            ) { actions.onOpenGame(ev) }
+                            ) { SportsAutoplay.selectGame(ev, actions) }
                         }
                     }
                     if (ready == null || loading && all.isEmpty() && page.nextDay == null && !page.noneAhead) {
@@ -673,7 +674,7 @@ internal fun AllEventsTab(
                             if (isOpenNow) {
                                 sportsGameRows("games/${g.leagueId}", g.games, columns) { ev, modifier ->
                                     GameCard(ev, follows, now, use24h, settings.hideScores, channelCount(ev, matches), modifier,
-                                        showLeague = false, onHighlights = { onHighlights(ev) }) { actions.onOpenGame(ev) }
+                                        showLeague = false, onHighlights = { onHighlights(ev) }) { SportsAutoplay.selectGame(ev, actions) }
                                 }
                             }
                         }
@@ -701,7 +702,7 @@ internal fun AllEventsTab(
                                                 GameCard(
                                                     ev, follows, now, use24h, settings.hideScores, channels = channelCount(ev, matches),
                                                     showLeague = false, onHighlights = { onHighlights(ev) },
-                                                ) { actions.onOpenGame(ev) }
+                                                ) { SportsAutoplay.selectGame(ev, actions) }
                                             }
                                         }
                                     }

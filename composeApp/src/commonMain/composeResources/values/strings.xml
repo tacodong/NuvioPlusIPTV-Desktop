@@ -838,6 +838,8 @@
     <string name="settings_continue_watching_blur_calendar_title">Blur Unwatched in Calendar</string>
     <string name="settings_continue_watching_calendar_only_description">Poster cards do not show episode thumbnails, so this applies only to the episode calendar.</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">Include upcoming episodes in Continue Watching before they air.</string>
+    <string name="settings_continue_watching_show_premieres_title">Show Premieres in Continue Watching</string>
+    <string name="settings_continue_watching_show_premieres_description">Show the first episode of new series from your library in Continue Watching.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Show Unaired Next Up Episodes</string>
     <string name="settings_continue_watching_section_sort_order">SORT ORDER</string>
     <string name="settings_continue_watching_sort_mode_title">Sort Order</string>
@@ -1007,6 +1009,7 @@
     <string name="settings_meta_details_description">Runtime, status, release, language, and related info.</string>
     <string name="settings_meta_hero_trailer_playback">Hero Trailer Playback</string>
     <string name="settings_meta_hero_trailer_playback_description">Play trailer previews in the metadata hero when a trailer is available.</string>
+    <string name="settings_meta_hero_trailer_playback_description_direct_only">Play trailer previews in the metadata hero when a trailer is available. Requires a meta addon that returns direct trailer streams, YouTube trailers are not supported in this version.</string>
     <string name="settings_meta_episode_cards">Episode Cards</string>
     <string name="settings_meta_episode_cards_description">Choose how episodes are rendered on the metadata screen.</string>
     <string name="settings_meta_episode_style_horizontal">Horizontal</string>
@@ -3080,7 +3083,9 @@
     <string name="livetv_sports_nothing_today">Nothing on for this day in the leagues you follow or your region. Try another day, or follow more in Search.</string>
     <string name="livetv_sports_nothing_followed">Follow teams, leagues and names, and their games show here with the channels showing them.</string>
     <string name="livetv_sports_pick_teams">Pick your teams</string>
-    <string name="livetv_sports_picker_help">Choose the teams you want to see in My Sports.</string>
+    <string name="livetv_sports_picker_help">Choose the teams and leagues you want to see in My Sports.</string>
+    <string name="livetv_sports_follow_league">Follow %1$s</string>
+    <string name="livetv_sports_following_league">Following %1$s</string>
     <string name="livetv_sports_picker_search">Search teams across all leagues</string>
     <string name="livetv_sports_picker_results">Search results</string>
     <string name="livetv_sports_picker_no_matches">No teams match your search.</string>
@@ -3244,6 +3249,10 @@
         <item quantity="other">Delete all %1$d recorded episodes?</item>
     </plurals>
     <string name="livetv_rec_delete_all">Delete all episodes</string>
+    <string name="livetv_rec_min_left">%1$d min left</string>
+    <string name="livetv_rec_watched">Watched</string>
+    <string name="livetv_rec_mark_watched">Mark as watched</string>
+    <string name="livetv_rec_mark_unwatched">Mark as unwatched</string>
     <string name="livetv_rec_delete_show_title">Delete all of “%1$s”?</string>
     <string name="livetv_rec_delete_show_warning">This cannot be undone. Your series rule and future scheduled recordings will be kept.</string>
     <string name="livetv_rec_shared_delete_warning">Episodes in the network folder will also be removed from every TV and phone using that folder.</string>
@@ -3515,8 +3524,6 @@
     <string name="cw_airs_in_days_short_format">In %1$d days</string>
     <string name="entity_browse_title_count_one">%1$d title</string>
     <string name="entity_browse_title_count_other">%1$d titles</string>
-    <string name="livetv_sports_follow_league">Follow %1$s</string>
-    <string name="livetv_sports_following_league">Following %1$s</string>
     <string name="window_menu_file">File</string>
     <string name="window_menu_window">Window</string>
     <string name="window_menu_close">Close Window</string>
@@ -3535,4 +3542,11 @@
     <string name="notifications_test_preview_body">Preview episode release alert.</string>
     <string name="notifications_test_send_failed">Failed to send a test notification.</string>
     <string name="notifications_test_sent_for">Test notification sent for %1$s.</string>
+    <string name="livetv_network_home_address">Home address, like %1$s</string>
+    <string name="livetv_network_away_address">Away IP or hostname (optional)</string>
+    <string name="livetv_network_away_bad_address">Enter just the Away IP address or hostname.</string>
+    <string name="livetv_network_location">Network Folder Location</string>
+    <string name="livetv_network_location_description">Switch addresses for the same shared folder.</string>
+    <string name="livetv_network_location_home">Home</string>
+    <string name="livetv_network_location_away">Away</string>
 </resources>
