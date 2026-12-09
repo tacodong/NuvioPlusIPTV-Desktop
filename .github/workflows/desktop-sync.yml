@@ -277,6 +277,10 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+          sparse-checkout: scripts
       - uses: actions/download-artifact@v4
         with:
           pattern: desktop-*
@@ -285,7 +289,7 @@ jobs:
       - name: Publish the pre-release with all three installers
         env:
           GH_TOKEN: ${{ github.token }}
-          # This job has no checkout, so gh can't infer the repository from git.
+          # The checkout is only scripts/ under src/, so gh can't infer the repository from git.
           GH_REPO: ${{ github.repository }}
           SHA: ${{ needs.prepare.outputs.sha }}
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -297,8 +301,13 @@ jobs:
             test -s "$asset" || { echo "::error::Missing release asset: $asset"; exit 1; }
           done
           base=${VERSION%.desktop.*}
+          whats_new=$(src/scripts/release-whats-new.sh "$VERSION" "$SHA")
           cat > notes.md <<EOF
           Nuvio + IPTV Desktop: homelessbrian's [$base](https://github.com/homelessbrian/NuvioPlusIPTV-Mobile/releases/tag/$base), plus Nuvio Desktop.
+
+          $whats_new
+
+          ## Install
 
           - **macOS (Apple silicon):** open the DMG and drag **Nuvio+IPTV** to Applications. For first launch, see [MACOS.md](https://github.com/$GITHUB_REPOSITORY/blob/$SHA/MACOS.md).
           - **Windows x64:** open the MSI. Tested on Windows 11 with Live TV, the guide and Multiview.
