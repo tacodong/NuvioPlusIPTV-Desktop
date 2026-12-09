@@ -17,7 +17,7 @@ Phones and tablets keep their own layouts: the wide ones only switch on in the d
 
 ## Versions
 
-Each desktop pre-release keeps the existing tag format: homelessbrian's release plus a `.mac.N` build number. **1.1.0-beta.3-iptv.3.mac.2** is his 1.1.0-beta.3-iptv.3 with the second Mac build on top. New upstream releases normally trigger a `.mac.1` desktop pre-release with all three installers. The app checks this repo's releases each time it starts (and from Settings → Check for updates); accept the update and it installs itself and reopens.
+Each desktop pre-release is homelessbrian's release plus a `.desktop.N` build number, and carries the Mac, Windows and Linux installers. **1.1.0-beta.3-iptv.3.desktop.9** is his 1.1.0-beta.3-iptv.3 with the ninth desktop build on top. Builds up to 1.1.0-beta.3-iptv.3.mac.8 were tagged `.mac.N`; the number carries on from there, so those apps still see later builds as updates. New upstream releases normally trigger a `.desktop.1` pre-release. The app checks this repo's releases each time it starts (and from Settings → Check for updates); accept the update and it installs itself and reopens.
 
 ## Install
 

@@ -111,11 +111,11 @@ internal object VersionUtils {
         return parts.takeIf { it.isNotEmpty() }
     }
 
-    // Nuvio + IPTV tags are <version>[-alpha|beta|rc.N]-iptv.N[.mac.N]. Digits alone would rank
+    // Nuvio + IPTV tags are <version>[-alpha|beta|rc.N]-iptv.N[.desktop.N] (.mac.N before the rename). Digits alone would rank
     // 1.1.0-iptv.1 (a stable release) below 1.1.0-beta.3-iptv.3, so these tags are compared by
-    // their parts: version, then pre-release stage (none = final), then iptv build, then mac build.
+    // their parts: version, then pre-release stage (none = final), then iptv build, then desktop build.
     private val iptvVersionPattern = Regex(
-        "^(\\d+)\\.(\\d+)\\.(\\d+)(?:-(alpha|beta|rc)(?:\\.?(\\d+))?)?-iptv\\.(\\d+)(?:\\.mac\\.(\\d+))?$",
+        "^(\\d+)\\.(\\d+)\\.(\\d+)(?:-(alpha|beta|rc)(?:\\.?(\\d+))?)?-iptv\\.(\\d+)(?:\\.(?:desktop|mac)\\.(\\d+))?$",
         RegexOption.IGNORE_CASE,
     )
 

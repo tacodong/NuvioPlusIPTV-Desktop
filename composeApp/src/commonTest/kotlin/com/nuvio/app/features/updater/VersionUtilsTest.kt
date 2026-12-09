@@ -61,6 +61,15 @@ class VersionUtilsTest {
     }
 
     @Test
+    fun `desktop builds continue the mac build numbering`() {
+        assertTrue(VersionUtils.isRemoteNewerLegacy("1.1.0-beta.3-iptv.3.desktop.9", "1.1.0-beta.3-iptv.3.mac.8"))
+        assertFalse(VersionUtils.isRemoteNewerLegacy("1.1.0-beta.3-iptv.3.mac.8", "1.1.0-beta.3-iptv.3.desktop.9"))
+        assertTrue(VersionUtils.isRemoteNewerLegacy("1.1.0-beta.3-iptv.3.desktop.10", "1.1.0-beta.3-iptv.3.desktop.9"))
+        assertTrue(VersionUtils.isRemoteNewerLegacy("1.1.0-beta.3-iptv.4.desktop.1", "1.1.0-beta.3-iptv.3.mac.8"))
+        assertTrue(VersionUtils.isRemoteNewerLegacy("1.1.0-iptv.1.desktop.1", "1.1.0-beta.3-iptv.3.desktop.9"))
+    }
+
+    @Test
     fun `final iptv release is newer than its betas`() {
         assertTrue(VersionUtils.isRemoteNewerLegacy("1.1.0-iptv.1.mac.1", "1.1.0-beta.3-iptv.3.mac.2"))
         assertFalse(VersionUtils.isRemoteNewerLegacy("1.1.0-beta.3-iptv.3.mac.2", "1.1.0-iptv.1.mac.1"))

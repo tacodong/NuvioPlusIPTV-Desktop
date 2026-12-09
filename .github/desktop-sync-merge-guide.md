@@ -18,7 +18,7 @@ Our own commits are the non-merge commits on `desktop` that are in neither proje
 - Pick your teams: following a whole league (`onToggleLeague`, the "Follow / Following ‹league›" chip). Offered upstream; drop ours once upstream has it.
 - Desktop pointer input, home hero paging, app shell entries (`DesktopPointerInput.kt`, `HomeHeroSection.kt`, `AppShellComponents.kt`, `MainAppContent.kt`, `MainTabsDestination.kt`).
 - The External player button (`PlayerScreenRuntimeUi.kt`).
-- Mac updates: in-place install and iptv tag ordering (`AppUpdaterPlatform.desktop.kt`, `VersionUtils.kt`), versions as `<his release>.mac.N` and the Setup Sync address (`composeApp/build.gradle.kts`, `LiveTvCloudSync.kt`).
+- Mac updates: in-place install and iptv tag ordering (`AppUpdaterPlatform.desktop.kt`, `VersionUtils.kt`), versions as `<his release>.desktop.N` (formerly `.mac.N`) and the Setup Sync address (`composeApp/build.gradle.kts`, `LiveTvCloudSync.kt`).
 - 8-bit SDR compositing in `player_bridge.mm`.
 
 Everything under `desktopMain` and `desktopTest` is ours or Nuvio Desktop's; neither project's mobile code touches it.
