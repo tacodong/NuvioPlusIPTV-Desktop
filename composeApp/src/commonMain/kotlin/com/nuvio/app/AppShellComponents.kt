@@ -195,7 +195,7 @@ internal data class AppTabActions(
     val onContinueWatchingClick: ((ContinueWatchingItem) -> Unit)? = null,
     val onContinueWatchingLongPress: ((ContinueWatchingItem) -> Unit)? = null,
     val onSwitchProfile: (() -> Unit)? = null,
-    val onSettingsPageClick: ((pageName: String, title: String) -> Unit)? = null,
+    val onSettingsPageClick: ((pageName: String, title: String, settingTitle: String?) -> Unit)? = null,
     val onHomescreenSettingsClick: () -> Unit = {},
     val onMetaScreenSettingsClick: () -> Unit = {},
     val onContinueWatchingSettingsClick: () -> Unit = {},
@@ -1049,6 +1049,7 @@ private fun DesktopSidebarItem(
         modifier = Modifier
             .fillMaxWidth()
             .height(DesktopSidebarItemHeight)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
             .controllerFocusable(
                 id = id,
                 zone = ControllerFocusZone.Navigation,
@@ -1058,8 +1059,7 @@ private fun DesktopSidebarItem(
                 scaleOnFocus = 1.03f,
                 selectLabel = label,
                 onSelect = onClick,
-            )
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            ),
         color = Color.Transparent,
         shape = RoundedCornerShape(16.dp),
     ) {

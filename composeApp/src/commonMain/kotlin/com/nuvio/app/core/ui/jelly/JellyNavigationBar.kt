@@ -42,6 +42,7 @@ internal fun JellyNavigationBar(
     iconSize: Dp = if (compactSize) 24.dp else 28.dp,
     /** Optional spatial-focus ids (one per item) used by the controller navigation engine. */
     focusIdForIndex: ((Int) -> String)? = null,
+    labelHeight: Dp = if (horizontalLabels) 0.dp else jellyTabLabelHeight(items, compactSize),
     surface: @Composable BoxScope.() -> Unit,
 ) {
     if (items.isEmpty()) return
@@ -126,7 +127,17 @@ internal fun JellyNavigationBar(
                             }
                         },
                     ) {
-                        JellyTabRow(items, labelFraction, motion, active = false, compactSize = compactSize, modifier = Modifier.matchParentSize(), horizontalLabels = horizontalLabels, iconSize = iconSize)
+                        JellyTabRow(
+                            items = items,
+                            labelFraction = labelFraction,
+                            labelHeight = labelHeight,
+                            motion = motion,
+                            active = false,
+                            compactSize = compactSize,
+                            modifier = Modifier.matchParentSize(),
+                            horizontalLabels = horizontalLabels,
+                            iconSize = iconSize,
+                        )
                     }
                     if (selectedIndex >= 0) {
                         Box(
@@ -141,18 +152,29 @@ internal fun JellyNavigationBar(
                                     ) { drawContent() }
                                 },
                         ) {
-                            JellyTabRow(items, labelFraction, motion, active = true, compactSize = compactSize, modifier = Modifier.matchParentSize(), horizontalLabels = horizontalLabels, iconSize = iconSize)
+                            JellyTabRow(
+                                items = items,
+                                labelFraction = labelFraction,
+                                labelHeight = labelHeight,
+                                motion = motion,
+                                active = true,
+                                compactSize = compactSize,
+                                modifier = Modifier.matchParentSize(),
+                                horizontalLabels = horizontalLabels,
+                                iconSize = iconSize,
+                            )
                         }
                     }
                     JellyTabTargets(
-                        items,
-                        labelFraction,
-                        motion,
-                        compactSize,
-                        Modifier.matchParentSize(),
-                        horizontalLabels,
-                        iconSize,
-                        focusIdForIndex,
+                        items = items,
+                        labelFraction = labelFraction,
+                        motion = motion,
+                        compactSize = compactSize,
+                        modifier = Modifier.matchParentSize(),
+                        horizontalLabels = horizontalLabels,
+                        iconSize = iconSize,
+                        focusIdForIndex = focusIdForIndex,
+                        labelHeight = labelHeight,
                     )
                 }
             }

@@ -1,9 +1,5 @@
 package com.nuvio.app.core.build
 
-private val isWindowsDesktop = System.getProperty("os.name")
-    ?.startsWith("Windows", ignoreCase = true)
-    ?: false
-
 private val isMacDesktop = System.getProperty("os.name")
     ?.startsWith("Mac", ignoreCase = true)
     ?: false
@@ -22,6 +18,7 @@ actual object AppFeaturePolicy {
     // Mac: opens IINA, VLC, mpv or Infuse (see ExternalPlayerPlatform.desktop.kt).
     actual val externalPlayerSupported: Boolean = isMacDesktop
     actual val trailerPlaybackMode: TrailerPlaybackMode = TrailerPlaybackMode.IN_APP
+    actual val youTubeTrailerPlaybackEnabled: Boolean = true
     actual val heroTrailerPlaybackSupported: Boolean = true
     actual val inAppUpdaterEnabled: Boolean = true
     actual val imdbRatingLogoEnabled: Boolean = true

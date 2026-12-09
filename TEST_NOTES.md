@@ -8,31 +8,14 @@ headings as changes land on dev. Typing in the box uses the box instead and leav
 -->
 
 ## Live TV
-- Sync: your own groups, favorites and hidden lists are never wiped because one device's copy is missing them, and a first sync combines both sides instead of one replacing the other
-- Sync: channels in your own groups no longer vanish on devices still on the released app
 
 ## Recordings
+- Series recordings: if catch-up keeps failing on the series' playlist, the episode is saved from the same channel in your other playlists (Backup channels in the series sheet: Automatic, Off, or untick copies)
 
 ## Faster and lighter
 
 ## Sports
-- Game page: fight cards show weight classes in full ("Middleweight", not "Midd")
-- Sports scores now load with the app's VPN on (Full app mode): Sports talks to ESPN and our scores service outside the VPN (streams stay inside), and if ESPN still won't answer, scores come from the shared copy instead of an empty page with "HTTP 403". When both fail, the message now says why each one failed
-- Sports scores should no longer fail for everyone in some countries with "Couldn't reach the scores service (HTTP 403…)": the app stopped pretending to be a web browser when asking ESPN, which ESPN had started refusing
-- While watching a game: no more score alerts for the game you're already watching (other games' alerts still come); goal pop-ups only in sports where a score is a big moment (soccer, hockey, American football, baseball, rugby, lacrosse), not every basket
 
 ## Other
-- VPN (OpenVPN): the status no longer gets stuck on "Waiting for a verified VPN connection" during long sessions while everything plays; it now sorts itself out without turning protection off and on
-- When add-ons don't answer (for example with the VPN on) and only On Demand copies come back, the source list now says so at the top, tries the add-ons again once by itself, and then points to Refresh
-- VPN (WireGuard): when the VPN server never answers, the VPN page explains that a WireGuard file works on only one device at a time; the Setup Sync note on that page says the same
-- French: Library, Downloads and a few other screens no longer crash the app when opened (some French text was in the app twice)
-- New Settings › Profiles & Sync page on Android (by bArKEr): pick, setting by setting, whether it's the same for all profiles or just this one, and whether it syncs to your other devices; copy only chosen settings to other profiles. Setup Sync's switches now live there too (Live TV › Setup Sync links to it), and each opens to show the single settings inside. Every name on the page can now be translated
-- Calendar: one Calendar now. Nuvio's Calendar button (in the Library) opens the same Calendar as Live TV's, with Nuvio's look: Agenda (date down the left, that day's shows, movies and games beside it), Week, and Month (each day shows a picture of what's out, today in an accent circle, "+2" for more). Upcoming / Airing today / Recently aired / Following and the filters all stay
-- Calendar follows the same shows as Nuvio's own Calendar (your Trakt, Simkl and MDBList lists too; shows put on hold or dropped are left out); shows TVmaze doesn't know (anime and more) get their dates from your add-ons; premieres use Nuvio's badges
-- Calendar's Following tab shows every show followed for you as well as your bells, each marked with why (Watching, Library, Your lists)
-- Updated to Nuvio Mobile 1.1.0-beta.5 (everything new in Nuvio's own updates beta.4 and beta.5 comes along)
-- On Demand Tidy View: only shows its own rows and folders now (the playlist groups no longer appear underneath); if there's nothing to tidy, a "Turn off Tidy View" button shows instead
-- On Demand Tidy View: switching Movies/Series while in a genre stays in that genre instead of going back to the main page; inside a genre the Movies/Series buttons only show when it has both, and never in a director (movies only)
-- On Demand: the page title stays on one line
-- Movie and series pages: Download in the ⋯ menu next to Play (a movie opens its downloadable sources, a series the episode picker)
-- Favorites: a favorite channel stays in Favorites (and the Home Favorites row) when you hide its group; hidden channels and parental-locked groups still keep it out
+- VPN import: falls back to your own file manager when the phone's file picker is missing; you can also open a .ovpn, .conf or ZIP file with the app from a file manager to import it
+- Updated to Nuvio Mobile 1.1.0-beta.6: Calendar wide and landscape layouts, a Premieres switch, direct trailer streams, next-episode sources ready before the post-credits skip, Debrid "link expired" false alarms fixed, Usenet connection fixes, movie resume on MDBList and Simkl, and translation updates
