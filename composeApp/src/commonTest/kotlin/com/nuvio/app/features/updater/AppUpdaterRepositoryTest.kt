@@ -77,6 +77,28 @@ class AppUpdaterRepositoryTest {
     }
 
     @Test
+    fun desktopOffersHighestIptvBuildWhateverGithubListsFirst() {
+        val response = """[
+            {"tag_name": "1.1.0-beta.3-iptv.3.mac.8", "prerelease": true, "assets": [
+                {"name": "Nuvio.dmg", "browser_download_url": "https://example.com/mac8.dmg"}]},
+            {"tag_name": "1.1.0-beta.3-iptv.3.desktop.9", "prerelease": true, "assets": [
+                {"name": "Nuvio.dmg", "browser_download_url": "https://example.com/desktop9.dmg"}]},
+            {"tag_name": "1.1.0-beta.3-iptv.3.mac.7", "prerelease": true, "assets": [
+                {"name": "Nuvio.dmg", "browser_download_url": "https://example.com/mac7.dmg"}]}
+        ]"""
+
+        val update = AppUpdaterRepository.selectUpdate(
+            responseBody = response,
+            channel = UpdateChannel.ALL_RELEASES,
+            supportedAbis = emptyList(),
+            selector = AppUpdateAssetSelector(fileExtensions = listOf(".dmg")),
+        )
+
+        assertEquals("1.1.0-beta.3-iptv.3.desktop.9", update?.tag)
+        assertEquals("https://example.com/desktop9.dmg", update?.assetUrl)
+    }
+
+    @Test
     fun apkSelectionPreservesDeviceAbiPreference() {
         val response = """{
             "tag_name": "1.1.0", "assets": [

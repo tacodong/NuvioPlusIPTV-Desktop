@@ -296,12 +296,12 @@ jobs:
           for asset in "$dmg" "$msi" "$deb"; do
             test -s "$asset" || { echo "::error::Missing release asset: $asset"; exit 1; }
           done
-          base=${VERSION%.mac.*}
+          base=${VERSION%.desktop.*}
           cat > notes.md <<EOF
           Nuvio + IPTV Desktop: homelessbrian's [$base](https://github.com/homelessbrian/NuvioPlusIPTV-Mobile/releases/tag/$base), plus Nuvio Desktop.
 
           - **macOS (Apple silicon):** open the DMG and drag **Nuvio+IPTV** to Applications. For first launch, see [MACOS.md](https://github.com/$GITHUB_REPOSITORY/blob/$SHA/MACOS.md).
-          - **Windows x64:** open the MSI. The trial installer was tested on Windows 11 with Live TV and the guide.
+          - **Windows x64:** open the MSI. Tested on Windows 11 with Live TV, the guide and Multiview.
           - **Linux amd64:** install the DEB with your package manager. Desktop tests pass in CI; installation on real hardware has not been tested.
 
           SHA-256:
