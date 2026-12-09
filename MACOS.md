@@ -30,7 +30,7 @@ Each desktop pre-release is homelessbrian's release plus a `.desktop.N` build nu
    ```
 
    You only do this once: updates installed from inside the app replace it in place and open without the prompt. A `.dmg` downloaded again in a browser is blocked again, so repeat this step if you reinstall that way.
-4. Open it and sign in to your Nuvio account. To bring your Live TV setup over from a TV or phone, use **Export backup file…** there and **Import backup file…** on the Mac (Backup in Live TV settings); Setup Sync isn't available on Mac yet, see below.
+4. Open it and sign in to your Nuvio account. To bring your Live TV setup over from a TV or phone, use **Export backup file…** there and **Import backup file…** on the Mac (Backup in Live TV settings); Setup Sync with TV and phone isn't available on desktop yet, see below.
 
 Nuvio+IPTV keeps its own data separate from the regular Nuvio app, so you can have both installed.
 
@@ -38,15 +38,15 @@ Nuvio+IPTV keeps its own data separate from the regular Nuvio app, so you can ha
 
 Download the installer for your platform from [Releases](https://github.com/tacodong/NuvioPlusIPTV-Desktop/releases):
 
-- **Windows x64:** open the `.msi`. The trial installer was tested on Windows 11; Live TV and the guide worked.
+- **Windows x64:** open the `.msi`. Tested on Windows 11: Live TV, the guide and Multiview work.
 - **Linux amd64 (Debian/Ubuntu):** install the downloaded package with `sudo apt install ./Nuvio+IPTV-Linux-amd64-<version>.deb` (use the actual filename). The package and desktop tests are checked in CI, but it has not been tested on real Linux hardware.
 
 ## Not there yet
 
-- Multiview
+- Multiview on Linux (it works on Mac and Windows)
 - Intel Macs (Apple silicon only for now)
 - Signed, notarised builds
-- Setup Sync: homelessbrian's sync service only accepts builds with his app key, which the Mac build doesn't have yet, so turning Setup Sync on says it isn't available. Move a setup over with Live TV backup export and import instead. (The maintainer's own Macs sync with each other through a temporary stand-in, [sync-standin/](sync-standin/README.md), set by the `LIVETV_SYNC_URL` repo secret; it only accepts listed accounts.) At cutover the key goes in the `LIVETV_APP_KEY` secret, `LIVETV_SYNC_URL` is removed, and the next build syncs with TV and phone.
+- Setup Sync with TV and phone: homelessbrian's sync service only accepts builds with his app key, which the desktop builds (Mac, Windows and Linux) don't have yet. Move a setup over from TV or phone with Live TV backup export and import instead. Meanwhile, desktop release builds sync through a temporary stand-in, [sync-standin/](sync-standin/README.md): a Cloudflare Worker, set by the `LIVETV_SYNC_URL` repo secret, that keeps an encrypted copy of each setup and only accepts listed accounts. It syncs desktop installs with each other, not with TV or phone; for accounts not on its list, turning Setup Sync on says it isn't available. At cutover the key goes in the `LIVETV_APP_KEY` secret, `LIVETV_SYNC_URL` is removed, the next build syncs with TV and phone, and the stand-in is deleted.
 - Portal (Stalker) channels that need the provider's own authenticated player
 
 ## Building it yourself

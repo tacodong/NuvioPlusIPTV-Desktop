@@ -1,6 +1,6 @@
 # Live TV Setup Sync stand-in
 
-Setup Sync on the Mac build, until homelessbrian's livetv-cloud accepts that build. His service only answers builds carrying his app key, so this small Cloudflare Worker keeps the Mac's setup in sync between Macs signed in to the same Nuvio account in the meantime. TV and phone keep using his service.
+Setup Sync on the desktop builds (Mac, Windows and Linux), until homelessbrian's livetv-cloud accepts them. His service only answers builds carrying his app key, so this small Cloudflare Worker keeps the setup in sync between desktop installs signed in to the same Nuvio account in the meantime. TV and phone keep using his service.
 
 It speaks the protocol the app already uses (`/v1/setup`, `/v1/setup/previous`, written from `LiveTvCloudSync.kt`, not from his Worker):
 
@@ -19,7 +19,7 @@ npx wrangler@4.171.0 secret put ALLOWED_EMAILS                  # comma-separate
 npx wrangler@4.171.0 deploy
 ```
 
-Then set the fork's `LIVETV_SYNC_URL` repo secret to the Worker's address; Mac release builds sync there.
+Then set the fork's `LIVETV_SYNC_URL` repo secret to the Worker's address; desktop release builds sync there.
 
 ## Test
 
@@ -27,4 +27,4 @@ Then set the fork's `LIVETV_SYNC_URL` repo secret to the Worker's address; Mac r
 
 ## Cutover and retirement
 
-When homelessbrian provides an app key: set the `LIVETV_APP_KEY` secret, delete `LIVETV_SYNC_URL`, and publish a Mac build. Its first sync merges with the setup the TV and phone keep on his service. Then delete the Worker and its D1 database (`wrangler delete`, `wrangler d1 delete livetv-sync-standin`) and this folder.
+When homelessbrian provides an app key: set the `LIVETV_APP_KEY` secret, delete `LIVETV_SYNC_URL`, and publish a desktop build. Its first sync merges with the setup the TV and phone keep on his service. Then delete the Worker and its D1 database (`wrangler delete`, `wrangler d1 delete livetv-sync-standin`) and this folder.
