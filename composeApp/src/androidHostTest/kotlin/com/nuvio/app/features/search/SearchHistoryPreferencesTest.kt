@@ -56,6 +56,35 @@ class SearchHistoryPreferencesTest {
     }
 
     @Test
+    fun clearHistoryPublishesAndPersistsOnlyTheActiveProfile() {
+        val preferences = RuntimeEnvironment.getApplication()
+            .getSharedPreferences("nuvio_search_history", Context.MODE_PRIVATE)
+        val otherProfileKey = ProfileScopedKey.of("search_history", 99)
+        preferences.edit().putString(otherProfileKey, "[\"silo\"]").commit()
+        SearchHistoryRepository.recordSearch("dune")
+
+        SearchHistoryRepository.clearHistory()
+
+        assertTrue(SearchHistoryRepository.uiState.value.isEmpty())
+        assertTrue(SearchHistoryRepository.enabled.value)
+        SearchHistoryRepository.onProfileChanged()
+        assertTrue(SearchHistoryRepository.uiState.value.isEmpty())
+        assertEquals("[\"silo\"]", preferences.getString(otherProfileKey, null))
+    }
+
+    @Test
+    fun clearHistoryDoesNotReenableHistory() {
+        SearchHistoryRepository.recordSearch("dune")
+        SearchHistoryRepository.setEnabled(false)
+        SearchHistoryRepository.clearHistory()
+        SearchHistoryRepository.onProfileChanged()
+
+        assertFalse(SearchHistoryRepository.enabled.value)
+        SearchHistoryRepository.setEnabled(true)
+        assertTrue(SearchHistoryRepository.uiState.value.isEmpty())
+    }
+
+    @Test
     fun changingPreferenceDoesNotReadOrOverwriteAnotherProfile() {
         val preferences = RuntimeEnvironment.getApplication()
             .getSharedPreferences("nuvio_search_history", Context.MODE_PRIVATE)
