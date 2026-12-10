@@ -2,6 +2,8 @@ package com.nuvio.app.features.library
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.ListAlt
+import nuvio.composeapp.generated.resources.library_manage_lists
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,10 +36,11 @@ internal fun LibraryListManagementButton() {
     if (context == null) return
     val provider = context.source.providerId?.let(TrackingProviderRegistry::libraryProvider) ?: return
     val manager = provider.listManager ?: return
-    IconButton(onClick = controller::create) {
+    val canEdit = manager.capabilities.supportsEditing
+    IconButton(onClick = if (canEdit) controller::create else controller::open) {
         Icon(
-            imageVector = Icons.Rounded.Add,
-            contentDescription = stringResource(Res.string.library_create_list),
+            imageVector = if (canEdit) Icons.Rounded.Add else Icons.AutoMirrored.Rounded.ListAlt,
+            contentDescription = stringResource(if (canEdit) Res.string.library_create_list else Res.string.library_manage_lists),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -55,6 +58,7 @@ internal fun LibraryListManagementButton() {
             onDescriptionChange = controller::setDescription,
             onPrivacyChange = controller::setPrivacy,
             onSubmit = { scope.launch { controller.submit() } },
+            onReorder = { keys -> scope.launch { controller.reorder(keys) } },
             onBack = controller::open,
             onDismiss = controller::dismiss,
         )

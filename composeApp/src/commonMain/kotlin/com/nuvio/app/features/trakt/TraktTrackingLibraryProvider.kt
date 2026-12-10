@@ -12,8 +12,21 @@ import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+private object TraktListManager : com.nuvio.app.features.tracking.TrackingListManager {
+    override val capabilities = com.nuvio.app.features.tracking.TrackingListManagementCapabilities(
+        privacyOptions = emptyList(), supportsReordering = true, supportsEditing = false,
+    )
+    override suspend fun createList(name: String, description: String?, privacy: com.nuvio.app.features.tracking.LibraryListPrivacy): Unit =
+        throw UnsupportedOperationException()
+    override suspend fun updateList(key: String, name: String, description: String?, privacy: com.nuvio.app.features.tracking.LibraryListPrivacy): Unit =
+        throw UnsupportedOperationException()
+    override suspend fun deleteList(key: String): Unit = throw UnsupportedOperationException()
+    override suspend fun reorderLists(keys: List<String>) = TraktLibraryRepository.reorderPersonalLists(keys)
+}
+
 object TraktTrackingLibraryProvider : TrackingLibraryProvider {
     override val providerId: TrackingProviderId = TrackingProviderId.TRAKT
+    override val listManager: com.nuvio.app.features.tracking.TrackingListManager = TraktListManager
     override val changes: Flow<Unit> = TraktLibraryRepository.uiState.map { Unit }
     override val connectionRefreshIntent: TrackingRefreshIntent = TrackingRefreshIntent.INVALIDATED
 

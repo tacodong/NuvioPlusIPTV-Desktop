@@ -57,6 +57,7 @@ fun LibraryListManagementDialog(
     onSubmit: () -> Unit,
     onBack: () -> Unit,
     onDismiss: () -> Unit,
+    onReorder: (List<String>) -> Unit = {},
     errorMessage: String? = null,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -102,7 +103,8 @@ fun LibraryListManagementDialog(
             when (state.mode) {
                 LibraryListDialogMode.MANAGE -> LibraryListRows(
                     tabs = personal,
-                    onEdit = onEdit,
+                    onEdit = onEdit.takeIf { capabilities.supportsEditing && !state.isPending },
+                    onReorder = onReorder.takeIf { capabilities.supportsReordering && !state.isPending },
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 LibraryListDialogMode.EDIT -> LibraryListEditor(
@@ -124,16 +126,17 @@ fun LibraryListManagementDialog(
             state.error?.let {
                 Text(
                     text = errorMessage ?: stringResource(if (state.mode == LibraryListDialogMode.DELETE)
-                        Res.string.library_list_delete_failed else Res.string.library_list_save_failed),
+                        Res.string.library_list_delete_failed else if (state.mode == LibraryListDialogMode.MANAGE)
+                        Res.string.library_list_reorder_failed else Res.string.library_list_save_failed),
                     style = MaterialTheme.typography.bodyMedium,
                     color = tokens.colors.danger,
                 )
             }
             when (state.mode) {
-                LibraryListDialogMode.MANAGE -> NuvioPrimaryButton(
+                LibraryListDialogMode.MANAGE -> if (capabilities.supportsEditing) NuvioPrimaryButton(
                     text = stringResource(Res.string.library_create_list),
                     onClick = onCreate,
-                )
+                ) else Unit
                 LibraryListDialogMode.EDIT -> {
                     NuvioPrimaryButton(
                         text = stringResource(when {

@@ -3572,4 +3572,7 @@
     <string name="settings_speed_test_download">Measuring download speed from Fast.com…</string>
     <string name="settings_speed_test_result">Cloudflare latency: %1$s ms · Fast.com download: %2$s Mbps</string>
     <string name="settings_speed_test_failed">Could not complete the Cloudflare / Fast.com speed test.</string>
+    <string name="library_list_move_up">Move %1$s up</string>
+    <string name="library_list_move_down">Move %1$s down</string>
+    <string name="library_list_reorder_failed">Could not reorder Trakt lists.</string>
 </resources>
