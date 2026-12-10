@@ -212,17 +212,36 @@ jobs:
         if: github.event_name == 'pull_request'
         shell: bash
         run: touch local.properties
-      - name: Write release-only app configuration
+      # Same keys step as homelessbrian's workflows; any secret not set in this repo is left out.
+      - name: Write release app keys
+        if: github.event_name != 'pull_request'
+        uses: ./.github/actions/app-keys
+        with:
+          backend_url: ${{ secrets.NUVIO_SUPABASE_URL }}
+          backend_key: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
+          tmdb_api_key: ${{ secrets.TMDB_API_KEY }}
+          trakt_client_id: ${{ secrets.TRAKT_CLIENT_ID }}
+          trakt_client_secret: ${{ secrets.TRAKT_CLIENT_SECRET }}
+          simkl_client_id: ${{ secrets.SIMKL_CLIENT_ID }}
+          simkl_app_name: ${{ secrets.SIMKL_APP_NAME }}
+          mdblist_client_id: ${{ secrets.MDBLIST_CLIENT_ID }}
+          google_drive_client_id: ${{ secrets.GOOGLE_DRIVE_CLIENT_ID }}
+          google_drive_client_secret: ${{ secrets.GOOGLE_DRIVE_CLIENT_SECRET }}
+          premiumize_client_id: ${{ secrets.PREMIUMIZE_CLIENT_ID }}
+          imdb_ratings_api_base_url: ${{ secrets.IMDB_RATINGS_API_BASE_URL }}
+          imdb_tapframe_api_base_url: ${{ secrets.IMDB_TAPFRAME_API_BASE_URL }}
+          introdb_api_url: ${{ secrets.INTRODB_API_URL }}
+      - name: Add desktop-only app configuration
         if: github.event_name != 'pull_request'
         shell: bash
         env:
-          NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
-          NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
           LIVETV_APP_KEY: ${{ secrets.LIVETV_APP_KEY }}
           LIVETV_SYNC_URL: ${{ secrets.LIVETV_SYNC_URL }}
         run: |
-          printf 'NUVIO_SUPABASE_URL=%s\nNUVIO_SUPABASE_ANON_KEY=%s\nLIVETV_APP_KEY=%s\nLIVETV_SYNC_URL=%s\n' \
-            "$NUVIO_SUPABASE_URL" "$NUVIO_SUPABASE_ANON_KEY" "$LIVETV_APP_KEY" "$LIVETV_SYNC_URL" > local.properties
+          add() { if [ -n "$2" ]; then echo "$1=$2" >> local.properties; fi; }
+          add LIVETV_APP_KEY "$LIVETV_APP_KEY"
+          add LIVETV_SYNC_URL "$LIVETV_SYNC_URL"
+          echo "Keys set:"; cut -d= -f1 local.properties
       - name: Build DMG
         if: runner.os == 'macOS'
         env:
