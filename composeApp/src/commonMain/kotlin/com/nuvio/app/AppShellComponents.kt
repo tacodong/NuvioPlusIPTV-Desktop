@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,6 +64,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -99,7 +102,6 @@ import com.nuvio.app.features.player.PlayerBackRequest
 import com.nuvio.app.features.profiles.ActiveProfileMiniAvatar
 import com.nuvio.app.features.profiles.AvatarCatalogItem
 import com.nuvio.app.features.profiles.AvatarRepository
-import com.nuvio.app.features.profiles.MAX_PROFILES
 import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.profiles.ProfileSwitcherTab
@@ -137,8 +139,6 @@ private val DesktopSidebarExpandedContentWidth = 156.dp
 private val DesktopSidebarItemHeight = 56.dp
 private val DesktopSidebarIconSlotSize = 38.dp
 private val DesktopSidebarIconSize = NuvioTokens.Icon.lg
-private val DesktopSidebarProfileStackRowHeight = 44.dp
-private val DesktopSidebarProfileStackRowGap = 4.dp
 private val DesktopSidebarProfileStackTopGap = 6.dp
 private val DesktopSidebarProfileStackNavGap = 12.dp
 
@@ -790,7 +790,8 @@ internal fun DesktopHoverSidebar(
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
     val avatars by AvatarRepository.avatars.collectAsStateWithLifecycle()
     val activeProfile = profileState.activeProfile
-    val profiles = profileState.profiles
+    val density = LocalDensity.current
+    var profileStackHeight by remember { mutableStateOf(0.dp) }
     val activeProfileName = activeProfile?.name ?: stringResource(Res.string.compose_nav_profile)
     val profileTopPadding = statusBarPadding + 18.dp
     fun selectTab(tab: AppScreenTab) {
@@ -810,13 +811,6 @@ internal fun DesktopHoverSidebar(
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
         ) {
-            val profileStackRows = profiles.size + if (profiles.size < MAX_PROFILES) 1 else 0
-            val profileStackHeight = if (profileStackRows > 0) {
-                DesktopSidebarProfileStackRowHeight * profileStackRows +
-                    DesktopSidebarProfileStackRowGap * (profileStackRows - 1)
-            } else {
-                0.dp
-            }
             val profileStackTop = profileTopPadding + DesktopSidebarItemHeight + DesktopSidebarProfileStackTopGap
             val minNavTop = if (profileStackVisible) {
                 profileStackTop + profileStackHeight + DesktopSidebarProfileStackNavGap
@@ -826,6 +820,8 @@ internal fun DesktopHoverSidebar(
             val visibleTabs = AppScreenTab.entries.size -
                 (if (showLiveTvTab) 0 else 1) - (if (showSportsTab) 0 else 1)
             val navColumnHeight = DesktopSidebarItemHeight * visibleTabs
+            val profileStackMaxHeight = (maxHeight - profileStackTop - navColumnHeight - DesktopSidebarProfileStackNavGap)
+                .coerceAtLeast(DesktopSidebarItemHeight)
             val centeredNavTop = ((maxHeight - navColumnHeight) / 2).coerceAtLeast(0.dp)
             val availableNavOffset = (maxHeight - navColumnHeight - centeredNavTop).coerceAtLeast(0.dp)
             val navColumnOffset = (minNavTop - centeredNavTop)
@@ -874,6 +870,8 @@ internal fun DesktopHoverSidebar(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = profileStackTop)
+                        .heightIn(max = profileStackMaxHeight)
+                        .onSizeChanged { profileStackHeight = with(density) { it.height.toDp() } }
                         .width(DesktopSidebarExpandedContentWidth)
                         .zIndex(NuvioTokens.Z.sheet),
                 )
