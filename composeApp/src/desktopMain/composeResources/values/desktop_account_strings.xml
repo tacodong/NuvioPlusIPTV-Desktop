@@ -2,6 +2,7 @@
 <resources>
     <string name="desktop_account_switch">Switch account</string>
     <string name="desktop_account_signed_in_action">Signed in as %1$s · %2$s</string>
+    <string name="desktop_account_section">Nuvio account</string>
     <string name="desktop_account_add">Add account</string>
     <string name="desktop_account_add_another">Add another account</string>
     <string name="desktop_account_current">%1$s (current)</string>
