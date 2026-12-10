@@ -874,6 +874,12 @@ const formatTime = milliseconds => {
 };
 
 const setProgress = (positionMs, durationMs, bufferedPositionMs) => {
+  if (state.liveTimeshiftTimeline) {
+    const start = state.liveTimeshiftStartMs;
+    durationMs = Math.max(0, state.liveTimeshiftEndMs - start);
+    positionMs = Math.max(0, Math.min(durationMs, positionMs - start));
+    bufferedPositionMs = durationMs;
+  }
   const percent = durationMs > 0 ? Math.max(0, Math.min(100, positionMs / durationMs * 100)) : 0;
   const bufferPercent = bufferedPositionMs > 0 ?
     Math.max(0, Math.min(100, bufferedPositionMs / durationMs * 100)) : 0;
@@ -1063,6 +1069,10 @@ const normalizedOpeningProgress = () => {
 const playbackErrorText = () => String(state.playbackErrorMessage || "").trim();
 
 const rangePositionMs = () => {
+  if (state.liveTimeshiftTimeline) {
+    const start = state.liveTimeshiftStartMs;
+    return start + Math.round((state.liveTimeshiftEndMs - start) * Number(seek.value) / 1000);
+  }
   const durationMs = Math.max(0, Number(state.durationMs) || 0);
   return durationMs > 0 ? Math.round(durationMs * Number(seek.value) / 1000) : 0;
 };
@@ -3139,7 +3149,9 @@ const fineSeek = (isForward, stepMsOverride) => {
   const currentPosMs = Math.max(0, Number(partySeekTimer ? scrubPositionMs : state.positionMs) || 0);
   const durationMs = Math.max(0, Number(state.durationMs) || 0);
   const bufferedPositionMs = Math.max(0, Number(state.bufferedPositionMs) || 0);
-  const targetPosMs = Math.max(0, durationMs > 0 ? Math.min(durationMs, currentPosMs + stepMs) : currentPosMs + stepMs);
+  const targetPosMs = state.liveTimeshiftTimeline
+    ? Math.max(state.liveTimeshiftStartMs, Math.min(state.liveTimeshiftEndMs, currentPosMs + stepMs))
+    : Math.max(0, durationMs > 0 ? Math.min(durationMs, currentPosMs + stepMs) : currentPosMs + stepMs);
 
   state.positionMs = targetPosMs;
   setProgress(targetPosMs, durationMs, bufferedPositionMs);

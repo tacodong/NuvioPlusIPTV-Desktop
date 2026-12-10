@@ -2,6 +2,8 @@ package com.nuvio.app.features.player.desktop
 
 import androidx.compose.ui.graphics.Color
 import co.touchlab.kermit.Logger
+import com.nuvio.app.features.livetv.data.LiveTvPreferences
+import com.nuvio.app.features.player.LiveTimeshiftState
 import com.nuvio.app.features.player.PlayerControlAddonSubtitleItem
 import com.nuvio.app.features.player.PlayerControlEpisodeItem
 import com.nuvio.app.features.player.PlayerControlFilterItem
@@ -58,14 +60,16 @@ internal typealias NativePlayerCreate = (
     Int,
     Boolean,
     Boolean,
+    Long,
+    Long,
     NativePlayerEventSink,
 ) -> Long
 
 internal class NativePlayerController(
     private val host: NativePlayerHost,
-    private val nativeCreate: NativePlayerCreate = { hostViewPtr, source, headers, lavfOptions, playWhenReady, positionMs, controlsUrl, decoder, rtx, rtxHdr, sink ->
+    private val nativeCreate: NativePlayerCreate = { hostViewPtr, source, headers, lavfOptions, playWhenReady, positionMs, controlsUrl, decoder, rtx, rtxHdr, cacheBackBytes, cacheForwardBytes, sink ->
         NativePlayerBridge.ensureLoaded()
-        NativePlayerBridge.create(hostViewPtr, source, headers, lavfOptions, playWhenReady, positionMs, controlsUrl, decoder, rtx, rtxHdr, sink)
+        NativePlayerBridge.create(hostViewPtr, source, headers, lavfOptions, playWhenReady, positionMs, controlsUrl, decoder, rtx, rtxHdr, cacheBackBytes, cacheForwardBytes, sink)
     },
     private val nativeDispose: (Long) -> Unit = NativePlayerBridge::dispose,
     private val nativeSeekTo: (Long, Long) -> Unit = NativePlayerBridge::seekTo,
@@ -118,6 +122,8 @@ internal class NativePlayerController(
     @Volatile
     private var pendingSource: PendingSource? = null
     @Volatile
+    private var publishedSource: PendingSource? = null
+    @Volatile
     private var fallbackUserAgentHostToRemember: String? = null
     @Volatile
     private var releaseRequested: Boolean = false
@@ -162,7 +168,7 @@ internal class NativePlayerController(
                         ) {
                             source.onError(errorMessage)
                         }
-                    } else {
+                    } else if (!releaseRequested && pendingSource === source) {
                         handlePlayerEvent(type, value)
                     }
                 }
@@ -185,6 +191,7 @@ internal class NativePlayerController(
         decoderPriority: Int,
         nvidiaRtxSuperResolutionEnabled: Boolean,
         nvidiaRtxHdrEnabled: Boolean = false,
+        continuousLive: Boolean = false,
         onError: (String?) -> Unit,
     ) {
         val requestedHeaders = DesktopPlaybackUserAgent.withDefaultUserAgent(sourceHeaders)
@@ -195,6 +202,11 @@ internal class NativePlayerController(
             requestedHeaders
         }
         fallbackUserAgentHostToRemember = null
+        val timeshift = if (continuousLive && !guidePreview) {
+            LiveTvPreferences.settings.value.takeIf { it.timeshiftEnabled }?.let {
+                DesktopLiveTimeshiftOptions(it.timeshiftMinutes, it.rewindAlways)
+            }
+        } else null
         attachSource(
             PendingSource(
                 sourceUrl = sourceUrl,
@@ -208,6 +220,8 @@ internal class NativePlayerController(
                 decoderPriority = decoderPriority,
                 nvidiaRtxSuperResolutionEnabled = nvidiaRtxSuperResolutionEnabled,
                 nvidiaRtxHdrEnabled = nvidiaRtxHdrEnabled,
+                continuousLive = continuousLive && !guidePreview,
+                timeshift = timeshift?.let(::DesktopLiveTimeshift),
                 onError = onError,
             )
         )
@@ -238,7 +252,8 @@ internal class NativePlayerController(
                 headerLines = retryHeaders.toHeaderLines(),
                 fallbackFromHostCache = false,
                 userAgentRetried = true,
-                initialPositionMs = positionMs,
+                initialPositionMs = if (source.continuousLive) 0L else positionMs,
+                timeshift = source.timeshift?.fresh(),
             )
         )
         return true
@@ -420,11 +435,14 @@ internal class NativePlayerController(
                         pending.decoderPriority,
                         pending.nvidiaRtxSuperResolutionEnabled,
                         pending.nvidiaRtxHdrEnabled,
+                        pending.timeshift?.initialBackBytes ?: 0L,
+                        pending.timeshift?.initialForwardBytes ?: 0L,
                         eventSinkFor(pending),
                     ).also { if (it == 0L) error("Native player did not return a handle.") }
                 }.onSuccess { created ->
                     val accepted = synchronized(lifecycleLock) {
                         if (!releaseRequested && terminalReleaseFailure == null && pendingSource === pending) {
+                            publishedSource = pending
                             handle = created
                             true
                         } else {
@@ -558,8 +576,10 @@ internal class NativePlayerController(
         currentVolumeLevel = stateWithVolume.volumeLevel ?: currentVolumeLevel
         controlsState = stateWithVolume
         val isFullscreen = isDesktopAppFullscreen(SwingUtilities.getWindowAncestor(host))
+        val liveTimeline = activeTimeshift()?.timeline
         val structureKey = NativeControlsStructureKey(
             state = stateWithVolume.nativeControlsStructureKey(),
+            liveTimeline = liveTimeline,
             isFullscreen = isFullscreen,
             isInPip = DesktopPlayerPictureInPicture.isEnabled,
             playbackStatsVisible = playbackStatsVisible,
@@ -573,7 +593,7 @@ internal class NativePlayerController(
                 "speed=${stateWithVolume.playbackSpeedLabel} audioLabel=${stateWithVolume.audioLabel} " +
                 "subsLabel=${stateWithVolume.subtitlesLabel} fullscreen=$isFullscreen"
         }
-        NativePlayerBridge.updateControls(current, stateWithVolume.toControlsJson(isFullscreen, playbackStatsVisible, playbackStats, ::refreshControlsForImage))
+        NativePlayerBridge.updateControls(current, stateWithVolume.toControlsJson(isFullscreen, playbackStatsVisible, playbackStats, liveTimeline, ::refreshControlsForImage))
     }
 
     private fun refreshControlsForImage() {
@@ -797,14 +817,16 @@ internal class NativePlayerController(
                 if (isEnded) {
                     NativePlayerBridge.seekTo(current, 0L)
                     NativePlayerBridge.setPaused(current, false)
+                } else if (isPaused) {
+                    play()
                 } else {
-                    NativePlayerBridge.setPaused(current, !isPaused)
+                    pause()
                 }
             }
             PlayerControlsAction.SeekBack,
-            PlayerControlsAction.KeyboardSeekBack -> fallbackSeekBy(-10_000L)
+            PlayerControlsAction.KeyboardSeekBack -> seekBy(-10_000L)
             PlayerControlsAction.SeekForward,
-            PlayerControlsAction.KeyboardSeekForward -> fallbackSeekBy(10_000L)
+            PlayerControlsAction.KeyboardSeekForward -> seekBy(10_000L)
             PlayerControlsAction.KeyboardVolumeDown -> adjustFallbackVolume(-10f)
             PlayerControlsAction.KeyboardVolumeUp -> adjustFallbackVolume(10f)
             PlayerControlsAction.PictureInPicture -> togglePictureInPictureFromShortcut()
@@ -873,13 +895,6 @@ internal class NativePlayerController(
         log.d { "applied remembered volume level=$level handle=$current" }
     }
 
-    private fun fallbackSeekBy(offsetMs: Long) {
-        val current = handle
-        if (current != 0L) {
-            NativePlayerBridge.seekBy(current, offsetMs)
-        }
-    }
-
     private fun cycleFallbackSpeed() {
         val current = handle
         if (current == 0L) return
@@ -899,9 +914,14 @@ internal class NativePlayerController(
                 DesktopPlaybackUserAgent.rememberFallbackUserAgentHost(url)
             }
         }
+        val paused = NativePlayerBridge.isPaused(current)
+        val timeshift = activeTimeshift()
+        val liveWindow = timeshift?.let {
+            it.sample(current, paused, ready = !isLoading && !isEnded)
+        }
         PlayerPlaybackSnapshot(
             isLoading = isLoading,
-            isPlaying = !NativePlayerBridge.isPaused(current) && !isLoading && !isEnded,
+            isPlaying = !paused && !isLoading && !isEnded,
             isEnded = isEnded,
             durationMs = NativePlayerBridge.durationMs(current),
             positionMs = NativePlayerBridge.positionMs(current),
@@ -909,12 +929,19 @@ internal class NativePlayerController(
             playbackSpeed = NativePlayerBridge.speed(current),
             videoWidth = videoSize.width,
             videoHeight = videoSize.height,
+            isSeekable = liveWindow?.canSeek == true,
         )
     }
 
     private inline fun <T> readState(fallback: T, read: (Long) -> T): T = synchronized(stateReadLock) {
         val current = handle
         if (current == 0L) fallback else runCatching { read(current) }.getOrDefault(fallback)
+    }
+
+    // The ordinary native tick supplies time-pos to the existing web scrubber. Send
+    // only cache bounds (quantized to seconds), independent of Compose snapshot changes.
+    fun refreshLiveTimeline() {
+        if (activeTimeshift() != null) updateControls(controlsState)
     }
 
     fun samplePlaybackStats(): List<String>? {
@@ -1142,6 +1169,7 @@ internal class NativePlayerController(
     private fun detachPlayerHandle(): Long = synchronized(lifecycleLock) {
         val current = handle
         handle = 0L
+        publishedSource = null
         lastSentControlsStructureKey = null
         current
     }
@@ -1199,39 +1227,86 @@ internal class NativePlayerController(
             previewPaused = true
             readState(Unit) { current -> NativePlayerBridge.setPaused(current, true) }
         } else {
-            handle.takeIf { it != 0L }?.let { NativePlayerBridge.setPaused(it, true) }
+            readState(Unit) { current ->
+                activeTimeshift()?.beginPause(current)
+                NativePlayerBridge.setPaused(current, true)
+            }
         }
     }
 
-    override fun seekTo(positionMs: Long) {
-        log.d { "seekTo positionMs=$positionMs handle=$handle" }
-        handle.takeIf { it != 0L }?.let { nativeSeekTo(it, positionMs) }
+    private fun activeTimeshift(): DesktopLiveTimeshift? = pendingSource
+        ?.takeIf { it === publishedSource }
+        ?.timeshift
+
+    override fun liveTimeshiftState(): LiveTimeshiftState? = activeTimeshift()?.state?.value
+
+    override fun goToLive(): Boolean = readState(false) { current ->
+        val source = publishedSource?.takeIf { it === pendingSource } ?: return@readState false
+        val shift = source.timeshift ?: return@readState false
+        if (shift.state.value?.canGoLive != true || shift.discarded) return@readState false
+        val window = shift.sample(current, NativePlayerBridge.isPaused(current), ready = true)
+        if (shift.options.rewindAlways && window?.canSeek == true && !window.hasNewerRange && !shift.forwardFull) {
+            nativeSeekTo(current, window.liveSeekMs)
+            NativePlayerBridge.setPaused(current, false)
+        } else {
+            // A full forward cache may no longer be at the broadcaster's live edge.
+            // Pause-only also returns to native playback and drops its captured history.
+            shift.discard(current)
+            attachSource(source.copy(playWhenReady = true, initialPositionMs = 0, timeshift = shift.fresh()))
+        }
+        true
     }
 
-    override fun trySeekTo(positionMs: Long): Boolean {
-        val current = handle.takeIf { it != 0L } ?: return false
-        log.d { "trySeekTo positionMs=$positionMs handle=$current" }
-        nativeSeekTo(current, positionMs)
-        return true
+    override fun discardLiveTimeshift() {
+        readState(Unit) { current -> activeTimeshift()?.discard(current) }
+    }
+
+    override fun seekTo(positionMs: Long) {
+        trySeekTo(positionMs)
+    }
+
+    override fun trySeekTo(positionMs: Long): Boolean = readState(false) { current ->
+        val source = publishedSource
+        if (source?.continuousLive == true) {
+            val shift = activeTimeshift() ?: return@readState false
+            val window = shift.sample(current, NativePlayerBridge.isPaused(current), ready = true)
+                ?.takeIf { it.canSeek } ?: return@readState false
+            shift.allowReadaheadWhileBehind(current)
+            nativeSeekTo(current, window.seekTarget(positionMs))
+        } else {
+            nativeSeekTo(current, positionMs)
+        }
+        true
     }
 
     override fun seekBy(offsetMs: Long) {
         log.d { "seekBy offsetMs=$offsetMs handle=$handle" }
-        handle.takeIf { it != 0L }?.let { NativePlayerBridge.seekBy(it, offsetMs) }
+        readState(Unit) { current ->
+            if (publishedSource?.continuousLive == true) {
+                val shift = activeTimeshift() ?: return@readState
+                val window = shift.sample(current, NativePlayerBridge.isPaused(current), ready = true)
+                    ?.takeIf { it.canSeek } ?: return@readState
+                shift.allowReadaheadWhileBehind(current)
+                nativeSeekTo(current, window.seekTarget(window.positionMs + offsetMs))
+            } else {
+                NativePlayerBridge.seekBy(current, offsetMs)
+            }
+        }
     }
 
     override fun retry() {
-        val pending = pendingSource ?: return
+        val source = pendingSource ?: return
         attach(
-            sourceUrl = pending.sourceUrl,
-            sourceHeaders = pending.requestedHeaders,
-            lavfOptions = pending.lavfOptions,
-            playWhenReady = pending.playWhenReady,
-            initialPositionMs = pending.initialPositionMs,
-            decoderPriority = pending.decoderPriority,
-            nvidiaRtxSuperResolutionEnabled = pending.nvidiaRtxSuperResolutionEnabled,
-            nvidiaRtxHdrEnabled = pending.nvidiaRtxHdrEnabled,
-            onError = pending.onError,
+            sourceUrl = source.sourceUrl,
+            sourceHeaders = source.requestedHeaders,
+            lavfOptions = source.lavfOptions,
+            playWhenReady = source.playWhenReady,
+            initialPositionMs = source.initialPositionMs,
+            decoderPriority = source.decoderPriority,
+            nvidiaRtxSuperResolutionEnabled = source.nvidiaRtxSuperResolutionEnabled,
+            nvidiaRtxHdrEnabled = source.nvidiaRtxHdrEnabled,
+            continuousLive = source.continuousLive,
+            onError = source.onError,
         )
     }
 
@@ -1547,6 +1622,8 @@ private data class PendingSource(
     val decoderPriority: Int,
     val nvidiaRtxSuperResolutionEnabled: Boolean,
     val nvidiaRtxHdrEnabled: Boolean,
+    val continuousLive: Boolean,
+    val timeshift: DesktopLiveTimeshift?,
     val onError: (String?) -> Unit,
 )
 
@@ -1595,6 +1672,7 @@ private fun String.toPlayerControlsAction(): PlayerControlsAction? =
 
 private data class NativeControlsStructureKey(
     val state: PlayerControlsState,
+    val liveTimeline: DesktopLiveTimeline?,
     val isFullscreen: Boolean,
     val isInPip: Boolean,
     val playbackStatsVisible: Boolean,
@@ -1605,6 +1683,7 @@ private fun PlayerControlsState.toControlsJson(
     isFullscreen: Boolean,
     playbackStatsVisible: Boolean,
     playbackStats: List<String>,
+    liveTimeline: DesktopLiveTimeline?,
     onImageReady: () -> Unit,
 ): String =
     buildString {
@@ -1953,6 +2032,12 @@ private fun PlayerControlsState.toControlsJson(
         appendJsonField("showEpisodes", showEpisodes)
         append(',')
         appendJsonField("showExternalPlayer", showExternalPlayer)
+        append(',')
+        appendJsonField("liveTimeshiftTimeline", liveTimeline != null)
+        append(',')
+        appendJsonField("liveTimeshiftStartMs", liveTimeline?.startMs ?: 0L)
+        append(',')
+        appendJsonField("liveTimeshiftEndMs", liveTimeline?.endMs ?: 0L)
         append(',')
         appendJsonField("durationMs", durationMs)
         append(',')

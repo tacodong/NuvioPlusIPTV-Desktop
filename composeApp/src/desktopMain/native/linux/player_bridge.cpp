@@ -1835,7 +1835,8 @@ JNIEXPORT jlong JNICALL NP(create)(
     JNIEnv *env, jobject /*thiz*/, jlong hostViewPtr, jstring sourceUrl,
     jobjectArray headerLines, jstring lavfOptions, jboolean playWhenReady, jlong initialPositionMs,
     jstring controlsPageUrl, jint decoderPriority,
-    jboolean /*nvidiaRtxSuperResolutionEnabled*/, jboolean /*nvidiaRtxHdrEnabled*/, jobject eventSink) {
+    jboolean /*nvidiaRtxSuperResolutionEnabled*/, jboolean /*nvidiaRtxHdrEnabled*/, jlong liveCacheBackBytes, jlong liveCacheForwardBytes,
+    jobject eventSink) {
 
     // libmpv requires LC_NUMERIC=C (e.g. non-"C" locales with comma
     // decimals make mpv_create fail); the JVM uses java.util.Locale, so
@@ -1933,6 +1934,14 @@ JNIEXPORT jlong JNICALL NP(create)(
         mpv_set_option_string(m, "target-colorspace-hint", "yes");
         mpv_set_option_string(m, "target-colorspace-hint-mode", "source");
 
+        if (liveCacheForwardBytes > 0) {
+            mpv_set_option_string(m, "cache", "yes");
+            mpv_set_option_string(m, "cache-on-disk", "no");
+            mpv_set_option_string(m, "demuxer-seekable-cache", "yes");
+            mpv_set_option_string(m, "demuxer-max-bytes", std::to_string(liveCacheForwardBytes).c_str());
+            mpv_set_option_string(m, "demuxer-max-back-bytes", std::to_string(liveCacheBackBytes).c_str());
+            mpv_set_option_string(m, "demuxer-donate-buffer", "no");
+        }
         if (!headerFields.empty()) {
             mpv_set_option_string(m, "http-header-fields", headerFields.c_str());
         }
@@ -2199,6 +2208,13 @@ JNIEXPORT jstring JNICALL NP(stringProperty)(JNIEnv *env, jobject, jlong handle,
     Player *p = asPlayer(handle);
     if (!p) return utf8ToJstring(env, "");
     return utf8ToJstring(env, mpvGetStr(p->mpv, jstringToUtf8(env, name)));
+}
+
+JNIEXPORT jboolean JNICALL NP(setStringProperty)(JNIEnv *env, jobject, jlong handle, jstring name, jstring value) {
+    Player *p = asPlayer(handle);
+    if (!p) return JNI_FALSE;
+    return mpv_set_property_string(p->mpv, jstringToUtf8(env, name).c_str(), jstringToUtf8(env, value).c_str()) >= 0
+        ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jstring JNICALL NP(subtitleTracksJson)(JNIEnv *env, jobject, jlong handle) {

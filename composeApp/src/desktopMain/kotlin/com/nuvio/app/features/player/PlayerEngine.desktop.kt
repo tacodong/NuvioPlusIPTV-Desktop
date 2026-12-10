@@ -93,6 +93,7 @@ actual fun PlatformPlayerSurface(
     ) {
         NativePlayerSurface(
             sourceUrl = sourceUrl,
+            continuousLive = continuousLive,
             sourceAvailable = sourceAvailable,
             sourceHeaders = sourceHeaders,
             clearKeys = clearKeys,
@@ -193,6 +194,7 @@ private fun NativePlayerSurface(
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
     onError: (String?) -> Unit,
+    continuousLive: Boolean = false,
     guidePreview: Boolean = false,
     guidePreviewHidden: Boolean = false,
     onNativeControllerReady: (com.nuvio.app.features.player.desktop.NativePlayerController) -> Unit = {},
@@ -325,6 +327,7 @@ private fun NativePlayerSurface(
         controller,
         sourceAvailable,
         sourceUrl,
+        continuousLive,
         playbackHeaders,
         clearKeys,
         decoderPriority,
@@ -340,6 +343,7 @@ private fun NativePlayerSurface(
         delay(16L)
         controller.attach(
             sourceUrl = sourceUrl,
+            continuousLive = continuousLive,
             sourceHeaders = playbackHeaders,
             lavfOptions = clearKeys?.let(::clearKeyLavfOptions).orEmpty(),
             playWhenReady = playWhenReady,
@@ -426,6 +430,7 @@ private fun NativePlayerSurface(
                 }
                 if (!controller.isReleasing) {
                     latestOnSnapshot.value(snapshot)
+                    controller.refreshLiveTimeline()
                     mprisPlayer?.setPlaying(!paused)
                 }
             }

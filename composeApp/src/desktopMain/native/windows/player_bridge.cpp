@@ -896,6 +896,8 @@ public:
     // ClearKey keys for FFmpeg's DASH/MP4/HLS demuxers (see clearKeyLavfOptions), set before
     // initialize() starts the UI thread that reads it. Never logged.
     std::string lavfOptions;
+    long long liveCacheBackBytes = 0;
+    long long liveCacheForwardBytes = 0;
 
     void initialize(
         HWND host,
@@ -1274,6 +1276,10 @@ public:
 
     std::string mpvStringProperty(const char *name) {
         return stringProperty(name, "");
+    }
+
+    bool setMpvStringProperty(const char *name, const std::string &value) {
+        return setStringProperty(name, value);
     }
 
     std::string audioTracksJson() {
@@ -1924,6 +1930,13 @@ private:
                 setMpvOptionStringLocked("hwdec-extra-frames", "2");
             }
             setMpvOptionStringLocked("demuxer-seekable-cache", "yes");
+            if (!guidePreview && liveCacheForwardBytes > 0) {
+                setMpvOptionStringLocked("cache", "yes");
+                setMpvOptionStringLocked("cache-on-disk", "no");
+                setMpvOptionStringLocked("demuxer-max-bytes", std::to_string(liveCacheForwardBytes).c_str());
+                setMpvOptionStringLocked("demuxer-max-back-bytes", std::to_string(liveCacheBackBytes).c_str());
+                setMpvOptionStringLocked("demuxer-donate-buffer", "no");
+            }
             setMpvOptionStringLocked(
                 "stream-lavf-o",
                 "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_on_http_error=%23%408,429,500,502,503,504,reconnect_delay_max=15"
@@ -2333,10 +2346,9 @@ private:
         return result;
     }
 
-    void setStringProperty(const char *name, const std::string &value) {
+    bool setStringProperty(const char *name, const std::string &value) {
         std::lock_guard<std::mutex> lock(mpvMutex);
-        if (!mpv) return;
-        mpvApi().setPropertyString(mpv, name, value.c_str());
+        return mpv && mpvApi().setPropertyString(mpv, name, value.c_str()) >= 0;
     }
 
     void command(const std::vector<std::string> &args) {
@@ -2616,6 +2628,8 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_create(
     jint decoderPriority,
     jboolean nvidiaRtxSuperResolutionEnabled,
     jboolean nvidiaRtxHdrEnabled,
+    jlong liveCacheBackBytes,
+    jlong liveCacheForwardBytes,
     jobject eventSink
 ) {
     HWND hostHwnd = (HWND)(intptr_t)hostViewPtr;
@@ -2647,6 +2661,8 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_create(
 
     auto player = std::make_shared<WindowsMpvWebPlayer>();
     player->lavfOptions = jstringToUtf8(env, lavfOptions);
+    player->liveCacheBackBytes = liveCacheBackBytes;
+    player->liveCacheForwardBytes = liveCacheForwardBytes;
     try {
         player->initialize(
             hostHwnd,
@@ -3126,6 +3142,15 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_stringProperty(JNIEnv *env, jobject, jlong handle, jstring name) {
     auto player = playerFromHandle(handle);
     return newJavaStringUtf8(env, player ? player->mpvStringProperty(jstringToUtf8(env, name).c_str()) : "");
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setStringProperty(
+    JNIEnv *env, jobject, jlong handle, jstring name, jstring value
+) {
+    auto player = playerFromHandle(handle);
+    return player && player->setMpvStringProperty(jstringToUtf8(env, name).c_str(), jstringToUtf8(env, value))
+        ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL

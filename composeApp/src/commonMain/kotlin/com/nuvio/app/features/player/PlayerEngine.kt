@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.nuvio.app.features.streams.StreamBadge
 
-/** Available only while the Android built-in Live TV engine owns a local, usable buffer. */
+/** Controls offered by an engine that supports Live TV timeshift. */
 data class LiveTimeshiftState(val starting: Boolean, val canSeek: Boolean, val canGoLive: Boolean)
 
 interface PlayerEngineController {

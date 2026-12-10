@@ -137,6 +137,8 @@ static jstring javaStringFromNSString(JNIEnv *env, NSString *value) {
                        sourceUrl:(NSString *)sourceUrl
                     headerLines:(NSArray<NSString *> *)headerLines
                      lavfOptions:(NSString *)lavfOptions
+               liveCacheBackBytes:(long long)liveCacheBackBytes
+            liveCacheForwardBytes:(long long)liveCacheForwardBytes
                    playWhenReady:(BOOL)playWhenReady
                 initialPositionMs:(long long)initialPositionMs
                       controlsUrl:(NSString *)controlsUrl
@@ -1260,6 +1262,8 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
                        sourceUrl:(NSString *)sourceUrl
                     headerLines:(NSArray<NSString *> *)headerLines
                      lavfOptions:(NSString *)lavfOptions
+               liveCacheBackBytes:(long long)liveCacheBackBytes
+            liveCacheForwardBytes:(long long)liveCacheForwardBytes
                    playWhenReady:(BOOL)playWhenReady
                 initialPositionMs:(long long)initialPositionMs
                       controlsUrl:(NSString *)controlsUrl
@@ -1378,6 +1382,8 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
         [self startMpvWithSource:sourceUrl
                      headerLines:headerLines
                      lavfOptions:lavfOptions
+               liveCacheBackBytes:liveCacheBackBytes
+            liveCacheForwardBytes:liveCacheForwardBytes
                     playWhenReady:playWhenReady
                  initialPositionMs:initialPositionMs
                   decoderPriority:decoderPriority];
@@ -1871,6 +1877,8 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
 - (void)startMpvWithSource:(NSString *)sourceUrl
                headerLines:(NSArray<NSString *> *)headerLines
                lavfOptions:(NSString *)lavfOptions
+         liveCacheBackBytes:(long long)liveCacheBackBytes
+      liveCacheForwardBytes:(long long)liveCacheForwardBytes
               playWhenReady:(BOOL)playWhenReady
            initialPositionMs:(long long)initialPositionMs
             decoderPriority:(int)decoderPriority {
@@ -1919,6 +1927,14 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
     setMpvOptionString(_mpv, "hdr-compute-peak", "no");
     setMpvOptionString(_mpv, "dither-depth", "auto");
     setMpvOptionString(_mpv, "demuxer-max-bytes", "150MiB");
+    if (!_guidePreview && liveCacheForwardBytes > 0) {
+        setMpvOptionString(_mpv, "cache", "yes");
+        setMpvOptionString(_mpv, "cache-on-disk", "no");
+        setMpvOptionString(_mpv, "demuxer-seekable-cache", "yes");
+        setMpvOptionString(_mpv, "demuxer-max-bytes", std::to_string(liveCacheForwardBytes).c_str());
+        setMpvOptionString(_mpv, "demuxer-max-back-bytes", std::to_string(liveCacheBackBytes).c_str());
+        setMpvOptionString(_mpv, "demuxer-donate-buffer", "no");
+    }
     if (_guidePreview) {
         // The guide preview is a small silent picture: no audio decode and a small read-ahead.
         setMpvOptionString(_mpv, "aid", "no");
@@ -2948,9 +2964,8 @@ static void nuvioMpvWakeup(void *ctx) {
     return result;
 }
 
-- (void)setStringProperty:(const char *)name value:(NSString *)value {
-    if (!_mpv) return;
-    mpv_set_property_string(_mpv, name, (value ?: @"").UTF8String);
+- (BOOL)setStringProperty:(const char *)name value:(NSString *)value {
+    return _mpv && mpv_set_property_string(_mpv, name, (value ?: @"").UTF8String) >= 0;
 }
 
 - (void)command:(NSArray<NSString *> *)args {
@@ -3530,6 +3545,8 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_create(
     jint decoderPriority,
     jboolean nvidiaRtxSuperResolutionEnabled,
     jboolean /*nvidiaRtxHdrEnabled*/,
+    jlong liveCacheBackBytes,
+    jlong liveCacheForwardBytes,
     jobject eventSink
 ) {
     NSView *hostView = (__bridge NSView *)(void *)(intptr_t)hostViewPtr;
@@ -3575,6 +3592,8 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_create(
                     sourceUrl:[NSString stringWithUTF8String:source.c_str()]
                     headerLines:headers
                      lavfOptions:[NSString stringWithUTF8String:lavf.c_str()]
+               liveCacheBackBytes:liveCacheBackBytes
+            liveCacheForwardBytes:liveCacheForwardBytes
                    playWhenReady:playWhenReady == JNI_TRUE
                 initialPositionMs:initialPositionMs
                      controlsUrl:[NSString stringWithUTF8String:controls.c_str()]
@@ -3951,6 +3970,17 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_stringProperty(
     NSString *value = [player stringProperty:chars fallback:@""];
     env->ReleaseStringUTFChars(name, chars);
     return env->NewStringUTF(value.UTF8String);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setStringProperty(
+    JNIEnv *env, jobject, jlong handle, jstring name, jstring value
+) {
+    if (!handle || !name || !value) return JNI_FALSE;
+    MpvWebPlayer *player = (__bridge MpvWebPlayer *)(void *)(intptr_t)handle;
+    std::string key = jstringToString(env, name);
+    std::string text = jstringToString(env, value);
+    return [player setStringProperty:key.c_str() value:[NSString stringWithUTF8String:text.c_str()]] ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
