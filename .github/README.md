@@ -29,7 +29,7 @@ Sign in to your Nuvio account. To bring your Live TV setup over from a TV or pho
 Everything homelessbrian's app does on phones and TVs comes along. On top of that, this build adds:
 
 ### 📺 Live TV guide made for a big window
-- A **TV-style program guide**, laid out like the Android TV app, that opens on the current half hour
+- A **Tivimate-style program guide**, laid out like the Android TV app, that opens on the current half hour
 - A **group rail** on the left (like TiviMate) that you can collapse, with a wide, easy-to-read channel column
 - An optional **live preview** of the selected channel, plus Recordings and Guide display options right in the guide
 - The guide is stored on disk, so large playlists stay fast and light on memory
