@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.features.auth.PlatformProfilePickerAccountSwitcher
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.isDesktop
@@ -313,6 +314,13 @@ fun ProfileSelectionScreen(
                     color = if (isEditMode) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            if (!isEditMode) {
+                PlatformProfilePickerAccountSwitcher(
+                    modifier = Modifier.graphicsLayer { alpha = manageAlpha.value },
+                    enabled = interactionEnabled,
                 )
             }
 
