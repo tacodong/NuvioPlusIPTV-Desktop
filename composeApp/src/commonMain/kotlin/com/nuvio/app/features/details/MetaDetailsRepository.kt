@@ -44,6 +44,8 @@ import org.jetbrains.compose.resources.getString
 object MetaDetailsRepository {
     private data class CachedMetaEntry(
         val baseMeta: MetaDetails,
+        // Which addons/settings produced baseMeta; an entry from another addon set or profile is stale.
+        val sourceFingerprint: String,
         val metaScreenMeta: MetaDetails? = null,
         val metaScreenSettingsFingerprint: String? = null,
     )
@@ -53,6 +55,7 @@ object MetaDetailsRepository {
     private val _uiState = MutableStateFlow(MetaDetailsUiState())
     val uiState: StateFlow<MetaDetailsUiState> = _uiState.asStateFlow()
     private var activeRequestKey: String? = null
+    private var activeSourceFingerprint: String? = null
     private val cachedMetaByRequestKey = mutableMapOf<String, CachedMetaEntry>()
 
     fun load(type: String, id: String) {
@@ -65,13 +68,16 @@ object MetaDetailsRepository {
         val currentState = _uiState.value
         val mdbListSettings = MdbListSettingsRepository.snapshot()
         val metaScreenSettingsFingerprint = buildMetaScreenSettingsFingerprint(mdbListSettings)
+        val sourceFingerprint = buildMetaSourceFingerprint()
+        val activeSourceMatches = activeSourceFingerprint == sourceFingerprint
 
-        cachedMetaByRequestKey[requestKey]?.let { cachedEntry ->
+        validCachedEntry(requestKey, sourceFingerprint)?.let { cachedEntry ->
             cachedEntry.metaScreenMeta
                 ?.takeIf { cachedEntry.metaScreenSettingsFingerprint == metaScreenSettingsFingerprint }
                 ?.let { cachedMeta ->
                     _uiState.value = MetaDetailsUiState(meta = cachedMeta.withUnreleasedFilter())
                     activeRequestKey = requestKey
+                    activeSourceFingerprint = sourceFingerprint
                     return
                 }
 
@@ -79,15 +85,17 @@ object MetaDetailsRepository {
             if (!shouldEnrichForMetaScreen(cachedBaseMeta, id, mdbListSettings)) {
                 _uiState.value = MetaDetailsUiState(meta = cachedBaseMeta.withUnreleasedFilter())
                 activeRequestKey = requestKey
+                activeSourceFingerprint = sourceFingerprint
                 return
             }
 
-            if (currentState.isLoading && activeRequestKey == requestKey) {
+            if (currentState.isLoading && activeRequestKey == requestKey && activeSourceMatches) {
                 log.d { "Meta screen enrichment already in flight — type=$type id=$id" }
                 return
             }
 
             activeRequestKey = requestKey
+            activeSourceFingerprint = sourceFingerprint
             _uiState.value = MetaDetailsUiState(
                 isLoading = true,
                 meta = cachedBaseMeta,
@@ -102,26 +110,32 @@ object MetaDetailsRepository {
                         fallbackItemType = type,
                         settings = mdbListSettings,
                         settingsFingerprint = metaScreenSettingsFingerprint,
+                        sourceFingerprint = sourceFingerprint,
                     )
                 }
                 _uiState.value = MetaDetailsUiState(meta = enrichedMeta.withUnreleasedFilter())
                 activeRequestKey = requestKey
+                activeSourceFingerprint = sourceFingerprint
             }
             return
         }
 
-        if (currentState.meta?.type == type && currentState.meta.id == id && !currentState.isLoading) {
+        if (
+            currentState.meta?.type == type && currentState.meta.id == id &&
+            !currentState.isLoading && activeSourceMatches
+        ) {
             log.d { "Skipping reload for cached meta — type=$type id=$id" }
             activeRequestKey = requestKey
             return
         }
 
-        if (currentState.isLoading && activeRequestKey == requestKey) {
+        if (currentState.isLoading && activeRequestKey == requestKey && activeSourceMatches) {
             log.d { "Request already in flight — type=$type id=$id" }
             return
         }
 
         activeRequestKey = requestKey
+        activeSourceFingerprint = sourceFingerprint
         _uiState.value = MetaDetailsUiState(isLoading = true)
 
         scope.launch {
@@ -138,6 +152,7 @@ object MetaDetailsRepository {
                         fallbackItemType = type,
                         mdbListSettings = mdbListSettings,
                         metaScreenSettingsFingerprint = metaScreenSettingsFingerprint,
+                        sourceFingerprint = sourceFingerprint,
                     )
                     return@launch
                 }
@@ -163,6 +178,7 @@ object MetaDetailsRepository {
                     fallbackItemType = type,
                     mdbListSettings = mdbListSettings,
                     metaScreenSettingsFingerprint = metaScreenSettingsFingerprint,
+                    sourceFingerprint = sourceFingerprint,
                 )
                 return@launch
             }
@@ -176,6 +192,7 @@ object MetaDetailsRepository {
                     fallbackItemType = type,
                     mdbListSettings = mdbListSettings,
                     metaScreenSettingsFingerprint = metaScreenSettingsFingerprint,
+                    sourceFingerprint = sourceFingerprint,
                 )
                 return@launch
             }
@@ -189,11 +206,13 @@ object MetaDetailsRepository {
 
     fun peek(type: String, id: String): MetaDetails? {
         val requestKey = "$type:$id"
-        val currentMeta = _uiState.value.meta?.takeIf { it.type == type && it.id == id }
+        val sourceFingerprint = buildMetaSourceFingerprint()
+        val currentMeta = _uiState.value.meta
+            ?.takeIf { it.type == type && it.id == id && activeSourceFingerprint == sourceFingerprint }
         if (currentMeta != null) return currentMeta
 
         val metaScreenSettingsFingerprint = buildMetaScreenSettingsFingerprint(MdbListSettingsRepository.snapshot())
-        val cachedEntry = cachedMetaByRequestKey[requestKey] ?: return null
+        val cachedEntry = validCachedEntry(requestKey, sourceFingerprint) ?: return null
         val cachedMeta = cachedEntry.metaScreenMeta
             ?.takeIf { cachedEntry.metaScreenSettingsFingerprint == metaScreenSettingsFingerprint }
             ?: cachedEntry.baseMeta
@@ -202,18 +221,24 @@ object MetaDetailsRepository {
 
     fun clear() {
         activeRequestKey = null
+        activeSourceFingerprint = null
         cachedMetaByRequestKey.clear()
         _uiState.value = MetaDetailsUiState()
     }
 
     suspend fun fetch(type: String, id: String, cacheResult: Boolean = true): MetaDetails? {
         val requestKey = "$type:$id"
-        cachedMetaByRequestKey[requestKey]?.let { return it.baseMeta }
+        val sourceFingerprint = buildMetaSourceFingerprint()
+        validCachedEntry(requestKey, sourceFingerprint)?.let { return it.baseMeta }
         ServerItemRef.parse(id)?.let { ref ->
             return runCatching { ServerCatalog.details(ref).meta }
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrNull()
-                ?.also { if (cacheResult) cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = it) }
+                ?.also {
+                    if (cacheResult) {
+                        cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = it, sourceFingerprint = sourceFingerprint)
+                    }
+                }
         }
 
         val metaLookupId = resolveMetaLookupId(itemId = id, itemType = type)
@@ -227,14 +252,14 @@ object MetaDetailsRepository {
 
         return (meta ?: tryFetchTmdbFallbackMeta(type = type, id = id))?.also { result ->
             if (cacheResult) {
-                cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = result)
+                cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = result, sourceFingerprint = sourceFingerprint)
             }
         }
     }
 
     internal suspend fun movieRecommendations(id: String): List<com.nuvio.app.features.home.MetaPreview> {
         val fingerprint = buildMetaScreenSettingsFingerprint(MdbListSettingsRepository.snapshot())
-        cachedMetaByRequestKey["movie:$id"]?.let { entry ->
+        validCachedEntry("movie:$id", buildMetaSourceFingerprint())?.let { entry ->
             if (entry.metaScreenSettingsFingerprint == fingerprint) {
                 entry.metaScreenMeta?.let { return it.withUnreleasedFilter().moreLikeThis }
             }
@@ -245,10 +270,12 @@ object MetaDetailsRepository {
 
     private fun loadServerMeta(requestKey: String, ref: ServerItemRef) {
         if (_uiState.value.isLoading && activeRequestKey == requestKey) return
+        val sourceFingerprint = buildMetaSourceFingerprint()
         activeRequestKey = requestKey
+        activeSourceFingerprint = sourceFingerprint
         _uiState.value = MetaDetailsUiState(
             isLoading = true,
-            meta = cachedMetaByRequestKey[requestKey]?.baseMeta,
+            meta = validCachedEntry(requestKey, sourceFingerprint)?.baseMeta,
         )
         scope.launch {
             val result = runCatching { ServerCatalog.details(ref) }
@@ -257,13 +284,13 @@ object MetaDetailsRepository {
                 onSuccess = { details ->
                     val meta = details.meta
                     ServerUserStateProjection.apply(details)
-                    cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = meta)
+                    cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = meta, sourceFingerprint = sourceFingerprint)
                     _uiState.value = MetaDetailsUiState(meta = meta)
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     log.w { "Server details failed: ${error.serverFailure()}" }
-                    val cached = cachedMetaByRequestKey[requestKey]?.baseMeta
+                    val cached = validCachedEntry(requestKey, sourceFingerprint)?.baseMeta
                     _uiState.value = MetaDetailsUiState(
                         meta = cached,
                         errorMessage = if (cached == null) getString(error.serverFailure().message()) else null,
@@ -389,13 +416,15 @@ object MetaDetailsRepository {
         fallbackItemType: String,
         mdbListSettings: com.nuvio.app.features.mdblist.MdbListSettings,
         metaScreenSettingsFingerprint: String,
+        sourceFingerprint: String,
     ) {
-        val cachedEntry = CachedMetaEntry(baseMeta = meta)
+        val cachedEntry = CachedMetaEntry(baseMeta = meta, sourceFingerprint = sourceFingerprint)
         cachedMetaByRequestKey[requestKey] = cachedEntry
 
         if (!shouldEnrichForMetaScreen(meta, fallbackItemId, mdbListSettings)) {
             _uiState.value = MetaDetailsUiState(meta = meta.withUnreleasedFilter())
             activeRequestKey = requestKey
+            activeSourceFingerprint = sourceFingerprint
             return
         }
 
@@ -411,6 +440,7 @@ object MetaDetailsRepository {
                 fallbackItemType = fallbackItemType,
                 settings = mdbListSettings,
                 settingsFingerprint = metaScreenSettingsFingerprint,
+                sourceFingerprint = sourceFingerprint,
             )
         }
         cachedMetaByRequestKey[requestKey] = cachedEntry.copy(
@@ -419,6 +449,7 @@ object MetaDetailsRepository {
         )
         _uiState.value = MetaDetailsUiState(meta = enrichedMeta.withUnreleasedFilter())
         activeRequestKey = requestKey
+        activeSourceFingerprint = sourceFingerprint
     }
 
     private suspend fun enrichForMetaScreen(
@@ -428,6 +459,7 @@ object MetaDetailsRepository {
         fallbackItemType: String,
         settings: com.nuvio.app.features.mdblist.MdbListSettings,
         settingsFingerprint: String,
+        sourceFingerprint: String,
     ): MetaDetails {
         val mdbListEnrichedMeta = withTimeoutOrNull(MDBLIST_ENRICH_TIMEOUT_MS) {
             MdbListMetadataService.enrichMeta(
@@ -443,12 +475,14 @@ object MetaDetailsRepository {
         )
 
         cachedMetaByRequestKey[requestKey] = cachedMetaByRequestKey[requestKey]
+            ?.takeIf { it.sourceFingerprint == sourceFingerprint }
             ?.copy(
                 metaScreenMeta = enrichedMeta,
                 metaScreenSettingsFingerprint = settingsFingerprint,
             )
             ?: CachedMetaEntry(
                 baseMeta = meta,
+                sourceFingerprint = sourceFingerprint,
                 metaScreenMeta = enrichedMeta,
                 metaScreenSettingsFingerprint = settingsFingerprint,
             )
@@ -552,6 +586,30 @@ object MetaDetailsRepository {
             isAuthenticated = isTraktAuthenticated,
             source = trackingSettings.moreLikeThisSource,
         ) || !tmdbSettings.enabled || !tmdbSettings.useMoreLikeThis || meta.moreLikeThisSource == null && meta.moreLikeThis.isNotEmpty()
+    }
+
+    private fun validCachedEntry(requestKey: String, sourceFingerprint: String): CachedMetaEntry? {
+        val entry = cachedMetaByRequestKey[requestKey] ?: return null
+        if (entry.sourceFingerprint == sourceFingerprint) return entry
+        log.d { "Dropping cached meta for $requestKey: addons or metadata settings changed" }
+        cachedMetaByRequestKey.remove(requestKey)
+        return null
+    }
+
+    /**
+     * Identifies what a cached [MetaDetails] was built from: the enabled addons that can serve
+     * `meta`, in order (manifest URLs carry each addon's configuration), plus the TMDB settings
+     * that [tryFetchMeta] applies. Switching profiles, installing/removing/reordering/toggling or
+     * reconfiguring a meta addon, or changing TMDB enrichment all change it, so details are fetched
+     * again from the current addons instead of reusing another source's result.
+     */
+    private fun buildMetaSourceFingerprint(): String {
+        TmdbSettingsRepository.ensureLoaded()
+        val metaAddons = AddonRepository.uiState.value.addons
+            .enabledAddons()
+            .filter { addon -> addon.manifest?.resources?.any { it.name == "meta" } ?: true }
+            .joinToString("\n") { it.manifestUrl }
+        return "$metaAddons|tmdb=${TmdbSettingsRepository.snapshot().hashCode()}"
     }
 
     private fun buildMetaScreenSettingsFingerprint(

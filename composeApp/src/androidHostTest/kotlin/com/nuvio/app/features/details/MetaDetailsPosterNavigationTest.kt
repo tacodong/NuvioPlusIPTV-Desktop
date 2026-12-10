@@ -19,6 +19,8 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -93,6 +95,18 @@ class MetaDetailsPosterNavigationTest {
         assertCustomPoster(assertNotNull(MetaDetailsRepository.peek(parent.type, parent.id)))
     }
 
+    @Test
+    fun detailsCachedFromOtherAddonsAreNotReused() {
+        cache(parent, enriched = true, sourceFingerprint = "https://removed-addon.example/manifest.json|tmdb=0")
+
+        assertNull(MetaDetailsRepository.peek(parent.type, parent.id))
+        MetaDetailsRepository.load(parent.type, parent.id)
+
+        val state = MetaDetailsRepository.uiState.value
+        assertTrue(state.isLoading || state.errorMessage != null, "stale details must trigger a fresh addon request")
+        assertNull(state.meta)
+    }
+
     private fun assertPostersAfterOpeningRecommendation(enriched: Boolean) {
         openParentThenRecommendation(enriched)
 
@@ -116,8 +130,11 @@ class MetaDetailsPosterNavigationTest {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun cache(meta: MetaDetails, enriched: Boolean = false) {
+    private fun cache(meta: MetaDetails, enriched: Boolean = false, sourceFingerprint: String? = null) {
         val repositoryClass = MetaDetailsRepository::class.java
+        val currentSource = repositoryClass.getDeclaredMethod("buildMetaSourceFingerprint")
+            .apply { isAccessible = true }
+            .invoke(MetaDetailsRepository) as String
         val fingerprint = repositoryClass.getDeclaredMethod(
             "buildMetaScreenSettingsFingerprint",
             MdbListSettings::class.java,
@@ -126,10 +143,11 @@ class MetaDetailsPosterNavigationTest {
         val entryClass = repositoryClass.declaredClasses.single { it.simpleName == "CachedMetaEntry" }
         val entry = entryClass.getDeclaredConstructor(
             MetaDetails::class.java,
+            String::class.java,
             MetaDetails::class.java,
             String::class.java,
         ).apply { isAccessible = true }
-            .newInstance(meta, meta.takeIf { enriched }, fingerprint.takeIf { enriched })
+            .newInstance(meta, sourceFingerprint ?: currentSource, meta.takeIf { enriched }, fingerprint.takeIf { enriched })
         val cache = repositoryClass.getDeclaredField("cachedMetaByRequestKey")
             .apply { isAccessible = true }
             .get(MetaDetailsRepository) as MutableMap<String, Any>
