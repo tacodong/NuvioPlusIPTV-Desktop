@@ -61,6 +61,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tune
@@ -90,6 +91,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.controller.ControllerFocusZone
+import com.nuvio.app.controller.controllerFocusable
 import com.nuvio.app.core.ui.Chip
 import com.nuvio.app.core.ui.DialogButton
 import com.nuvio.app.core.ui.DialogButtonStyle
@@ -139,6 +142,7 @@ import nuvio.composeapp.generated.resources.livetv_guide_filter_loading_language
 import nuvio.composeapp.generated.resources.livetv_guide_filters
 import nuvio.composeapp.generated.resources.livetv_guide_no_info
 import nuvio.composeapp.generated.resources.livetv_guide_now
+import nuvio.composeapp.generated.resources.livetv_select_channels
 import nuvio.composeapp.generated.resources.livetv_rec_cancel
 import nuvio.composeapp.generated.resources.livetv_rec_record
 import nuvio.composeapp.generated.resources.livetv_rec_series
@@ -440,6 +444,8 @@ fun LiveTvGuideScreen(
         }
     }
 
+    val copyProfile by LiveTvPreferences.activeProfile.collectAsStateWithLifecycle()
+    var selectingCopyChannels by remember(copyProfile, selectedGroupId, playlistId) { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxSize().background(tokens.colors.background).statusBarsPadding().liveTvSideInsets()) {
         NuvioScreenHeader(
             title = stringResource(Res.string.livetv_guide),
@@ -447,6 +453,19 @@ fun LiveTvGuideScreen(
             onBack = onBack,
             modifier = Modifier.padding(horizontal = if (wide) tokens.spacing.screenHorizontal else NuvioTokens.Space.s8),
             actions = {
+                if (channels.isNotEmpty() && !(searching && searchShows)) {
+                    val selectLabel = stringResource(Res.string.livetv_select_channels)
+                    GuideRoundButton(
+                        icon = Icons.Filled.Checklist,
+                        description = selectLabel,
+                        onClick = { selectingCopyChannels = true },
+                        modifier = Modifier.controllerFocusable(
+                            id = "livetv_select_channels", zone = ControllerFocusZone.Content,
+                            selectLabel = selectLabel, onSelect = { selectingCopyChannels = true },
+                        ),
+                    )
+                    Spacer(Modifier.width(NuvioTokens.Space.s8))
+                }
                 GuideRoundButton(
                     icon = if (searching) Icons.Filled.Close else Icons.Filled.Search,
                     description = stringResource(Res.string.livetv_search_hint),
@@ -552,6 +571,15 @@ fun LiveTvGuideScreen(
                 )
             }
         }
+    }
+
+    if (selectingCopyChannels) {
+        SelectChannelsToCopyDialog(
+            channels = channels,
+            state = state,
+            editProfile = copyProfile,
+            onDismiss = { selectingCopyChannels = false },
+        )
     }
 
     if (showFilters) {
@@ -1056,10 +1084,10 @@ private fun GuideSearchNote(text: String) {
 }
 
 @Composable
-private fun GuideRoundButton(icon: ImageVector, description: String, onClick: () -> Unit, active: Boolean = false) {
+private fun GuideRoundButton(icon: ImageVector, description: String, onClick: () -> Unit, active: Boolean = false, modifier: Modifier = Modifier) {
     val tokens = MaterialTheme.nuvio
     Box(
-        modifier = Modifier.size(38.dp).clip(CircleShape).background(tokens.colors.surface).clickable(onClick = onClick),
+        modifier = modifier.size(38.dp).clip(CircleShape).background(tokens.colors.surface).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

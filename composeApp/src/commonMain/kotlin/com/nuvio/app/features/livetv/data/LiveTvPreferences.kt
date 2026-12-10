@@ -2308,14 +2308,25 @@ internal open class LiveTvPreferencesStore {
         }
     }
 
-    /** Copies a channel into another playlist group (it stays in its own group too). */
-    fun copyChannel(groupId: String, key: String) = edit { p ->
-        val m = LiveTvCodec.decodeListMap(p.str(my(LiveTvKeys.channelCopies))).toMutableMap()
-        val cur = m[groupId].orEmpty()
-        // The copy gets its own tag for its spot in this group (see ChannelPlacement).
-        val spot = ChannelPlacement.keyFor(key, groupId)
-        if (spot !in cur) m[groupId] = cur + spot
-        p[my(LiveTvKeys.channelCopies)] = LiveTvCodec.encodeListMap(m)
+    /** Copies channels atomically into another provider group, leaving the originals in place. */
+    fun copyChannel(groupId: String, key: String) = copyChannels(groupId, listOf(key))
+
+    fun copyChannels(groupId: String, keys: List<String>) {
+        if (keys.isEmpty()) return
+        edit { p ->
+            val preferenceKey = my(LiveTvKeys.channelCopies)
+            val copies = LiveTvCodec.decodeListMap(p.str(preferenceKey)).toMutableMap()
+            val existing = copies[groupId].orEmpty()
+            val existingBases = existing.mapTo(mutableSetOf(), ChannelPlacement::baseKeyOf)
+            val additions = keys.mapNotNull { key ->
+                val base = ChannelPlacement.baseKeyOf(key)
+                ChannelPlacement.keyFor(base, groupId).takeIf { existingBases.add(base) }
+            }
+            if (additions.isNotEmpty()) {
+                copies[groupId] = existing + additions
+                p[preferenceKey] = LiveTvCodec.encodeListMap(copies)
+            }
+        }
     }
 
     fun removeChannelCopy(groupId: String, key: String) = edit { p ->
