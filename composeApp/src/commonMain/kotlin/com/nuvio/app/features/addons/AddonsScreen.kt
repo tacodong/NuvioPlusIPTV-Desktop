@@ -22,12 +22,14 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +48,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.controller.ControllerFocusZone
+import com.nuvio.app.controller.controllerFocusable
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.ui.NuvioAsyncImage as AsyncImage
 import com.nuvio.app.core.ui.LocalNuvioReorderSession
@@ -163,7 +167,36 @@ private fun AddonsPageHeader(
             },
         )
 
-        SectionHeader(stringResource(Res.string.addons_section_installed))
+        val canRefresh = uiState.addons.any { it.enabled }
+        val refreshing = uiState.addons.any { it.enabled && it.isRefreshing }
+        val refreshLabel = stringResource(Res.string.addons_refresh_all)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SectionHeader(stringResource(Res.string.addons_section_installed))
+            if (canRefresh) {
+                TextButton(
+                    modifier = if (refreshing) Modifier else Modifier.controllerFocusable(
+                        id = "addons_refresh_all",
+                        zone = ControllerFocusZone.Content,
+                        selectLabel = refreshLabel,
+                        onSelect = AddonRepository::refreshAll,
+                    ),
+                    enabled = !refreshing,
+                    onClick = AddonRepository::refreshAll,
+                ) {
+                    if (refreshing) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (refreshing) stringResource(Res.string.addons_badge_refreshing) else refreshLabel)
+                }
+            }
+        }
         if (uiState.addons.isEmpty()) {
             EmptyStateCard(usePersonalMediaCopy = usePersonalMediaCopy)
         }

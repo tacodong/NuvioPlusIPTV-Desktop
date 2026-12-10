@@ -73,6 +73,7 @@
     <string name="addons_overview_catalogs">Catalogs</string>
     <string name="addons_refresh">Refresh addon</string>
     <string name="addons_section_add_addon">Add Addon</string>
+    <string name="addons_refresh_all">Refresh addons</string>
     <string name="addons_section_installed">Installed Addons</string>
     <string name="addons_section_overview">Overview</string>
     <string name="addons_summary_id_rules">%1$d id rules</string>
@@ -502,6 +503,7 @@
     <string name="compose_search_empty_no_search_catalogs_message">Your enabled addons do not support catalog search.</string>
     <string name="compose_search_empty_no_search_catalogs_title">No searchable catalogs</string>
     <string name="compose_search_placeholder">Search movies, shows...</string>
+    <string name="compose_search_clear_history">Clear search history</string>
     <string name="compose_search_recent_searches">Recent Searches</string>
     <string name="compose_search_remove_recent_search">Remove recent search</string>
     <string name="compose_settings_category_about">About</string>
@@ -3379,6 +3381,8 @@
     <string name="livetv_vod_artwork_tmdb_description">Use the app's existing TMDB artwork matching.</string>
     <string name="livetv_action_renumber">Change channel number</string>
     <string name="livetv_channel_number_hint">Number (leave blank to restore provider number)</string>
+    <string name="livetv_select_channels">Select channels</string>
+    <string name="livetv_copy_channels_to_group">Copy to group… (%1$d)</string>
     <string name="livetv_action_copy_to_group">Copy to another group</string>
     <string name="livetv_action_remove_copy">Remove copy from this group</string>
     <string name="livetv_copy_group_empty">No other visible, unlocked playlist group is available.</string>
@@ -3549,4 +3553,30 @@
     <string name="livetv_network_location_description">Switch addresses for the same shared folder.</string>
     <string name="livetv_network_location_home">Home</string>
     <string name="livetv_network_location_away">Away</string>
+    <string name="player_stats_show">Show playback stats</string>
+    <string name="player_stats_hide">Hide playback stats</string>
+    <string name="player_stats_title">Playback stats</string>
+    <string name="player_stats_resolution">Resolution</string>
+    <string name="player_stats_video_codec">Video codec</string>
+    <string name="player_stats_audio_codec">Audio codec</string>
+    <string name="player_stats_bitrate">Bitrate</string>
+    <string name="player_stats_buffer">Buffer duration</string>
+    <string name="player_stats_dropped">Dropped frames</string>
+    <string name="player_stats_fps">Frame rate</string>
+    <string name="player_stats_hwdec">Hardware decoding</string>
+    <string name="settings_speed_test_network">Network</string>
+    <string name="settings_speed_test_start">Run speed test</string>
+    <string name="settings_speed_test_cancel">Cancel speed test</string>
+    <string name="settings_speed_test_description">Tests latency to Cloudflare and download speed from Fast.com (Netflix CDN). Uses data.</string>
+    <string name="settings_speed_test_latency">Measuring latency to Cloudflare…</string>
+    <string name="settings_speed_test_download">Measuring download speed from Fast.com…</string>
+    <string name="settings_speed_test_result">Cloudflare latency: %1$s ms · Fast.com download: %2$s Mbps</string>
+    <string name="settings_speed_test_failed">Could not complete the Cloudflare / Fast.com speed test.</string>
+    <string name="library_list_move_up">Move %1$s up</string>
+    <string name="library_list_move_down">Move %1$s down</string>
+    <string name="library_list_reorder_failed">Could not reorder Trakt lists.</string>
+    <string name="player_post_play_setting">Post-play recommendations</string>
+    <string name="player_post_play_setting_description">Suggest another movie when playback ends or the credits start.</string>
+    <string name="player_post_play_because">Because you watched %1$s</string>
+    <string name="player_post_play_details">View details</string>
 </resources>

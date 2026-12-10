@@ -3,6 +3,7 @@ package com.nuvio.app.features.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.isDesktop
 import com.nuvio.app.isIos
 import com.nuvio.app.features.livetv.data.LiveTvDns
 import com.nuvio.app.features.livetv.record.NetworkLibraryPlatform
@@ -82,10 +83,10 @@ internal fun liveTvSettingsSearchEntries(): List<SettingsSearchEntry> {
     row(Res.string.livetv_audio_sync_settings, Res.string.livetv_audio_sync_settings_hint)
     if (!isIos) row(Res.string.livetv_captions_by_default, Res.string.livetv_captions_by_default_description)
     if (!isIos) row(Res.string.livetv_adaptive_buffer, Res.string.livetv_adaptive_buffer_description)
-    if (!isIos) row(Res.string.livetv_pause_rewind, Res.string.livetv_pause_rewind_description)
-    if (!isIos) row(Res.string.livetv_rewind_anytime, Res.string.livetv_rewind_anytime_description)
-    if (!isIos) row(Res.string.livetv_rewind_minutes, Res.string.livetv_rewind_minutes_description)
-    if (!isIos) row(Res.string.livetv_catchup_cache_local, Res.string.livetv_catchup_cache_local_description)
+    if (!isIos && !isDesktop) row(Res.string.livetv_pause_rewind, Res.string.livetv_pause_rewind_description)
+    if (!isIos && !isDesktop) row(Res.string.livetv_rewind_anytime, Res.string.livetv_rewind_anytime_description)
+    if (!isIos && !isDesktop) row(Res.string.livetv_rewind_minutes, Res.string.livetv_rewind_minutes_description)
+    if (!isIos && !isDesktop) row(Res.string.livetv_catchup_cache_local, Res.string.livetv_catchup_cache_local_description)
     row(Res.string.livetv_stream_format, Res.string.livetv_stream_format_description)
     row(Res.string.livetv_reconnect_automatically, Res.string.livetv_reconnect_automatically_description)
     row(Res.string.livetv_switch_backup, Res.string.livetv_switch_backup_description)

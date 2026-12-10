@@ -21,6 +21,7 @@ internal actual object PlayerSettingsStorage {
     private const val playbackBrightnessKey = "playback_brightness"
     private const val useLegacyPlayerLayoutKey = "use_legacy_player_layout"
     private const val autoSkipMovieCreditsKey = "auto_skip_movie_credits"
+    private const val postPlayRecommendationsEnabledKey = "post_play_recommendations_enabled"
     private const val preloadNextEpisodeSourcesKey = "preload_next_episode_sources"
     private const val stillWatchingEnabledKey = "still_watching_enabled"
     private const val stillWatchingEpisodeThresholdKey = "still_watching_episode_threshold"
@@ -246,6 +247,9 @@ internal actual object PlayerSettingsStorage {
     actual fun savePlaybackBrightness(level: Float) = saveFloat(playbackBrightnessKey, level)
     actual fun loadUseLegacyPlayerLayout(): Boolean? = loadBoolean(useLegacyPlayerLayoutKey)
     actual fun saveUseLegacyPlayerLayout(enabled: Boolean) = saveBoolean(useLegacyPlayerLayoutKey, enabled)
+    actual fun loadPostPlayRecommendationsEnabled(): Boolean? = loadBoolean(postPlayRecommendationsEnabledKey)
+    actual fun savePostPlayRecommendationsEnabled(enabled: Boolean) = saveBoolean(postPlayRecommendationsEnabledKey, enabled)
+
     actual fun loadPreloadNextEpisodeSources(): Boolean? = loadBoolean(preloadNextEpisodeSourcesKey)
     actual fun savePreloadNextEpisodeSources(enabled: Boolean) = saveBoolean(preloadNextEpisodeSourcesKey, enabled)
     actual fun loadStillWatchingEnabled(): Boolean? = loadBoolean(stillWatchingEnabledKey)

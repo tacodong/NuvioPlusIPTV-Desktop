@@ -89,6 +89,7 @@ internal fun LazyListScope.advancedSettingsContent(
             }
         }
     }
+    item { NetworkSpeedTestSettings(isTablet = isTablet) }
     if (DesktopRendererSettings.isSupported) {
         item {
             val externallyControlled = remember { DesktopRendererSettings.isExternallyControlled }

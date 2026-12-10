@@ -51,6 +51,14 @@ data class TraktLibraryUiState(
     val errorMessage: String? = null,
 )
 
+internal fun traktPersonalListRanks(keys: List<String>): List<Long> =
+    keys.mapNotNull { key ->
+        key.takeIf { it.startsWith(PERSONAL_LIST_PREFIX) }
+            ?.removePrefix(PERSONAL_LIST_PREFIX)?.toLongOrNull()?.takeIf { it > 0 }
+    }.distinct()
+
+@Serializable private data class TraktListRankRequest(val rank: List<Long>)
+
 object TraktLibraryRepository {
     private val log = Logger.withTag("TraktLibrary")
     private val json = Json {
@@ -201,6 +209,33 @@ object TraktLibraryRepository {
             )
             persistSnapshot(_uiState.value)
             lastRefreshAtMs = now
+        }
+    }
+
+    suspend fun reorderPersonalLists(keys: List<String>) {
+        val profileId = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
+        val username = TraktAuthRepository.uiState.value.username
+        fun accountMatches() = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId == profileId &&
+            TraktAuthRepository.isAuthenticated.value && TraktAuthRepository.uiState.value.username == username
+        refreshMutex.withLock {
+            val requestKeys = keys.toSet()
+            val rank = traktPersonalListRanks(keys)
+            val headers = checkNotNull(TraktAuthRepository.authorizedHeaders(profileId))
+            check(accountMatches())
+            val previous = _uiState.value
+            val personal = previous.listTabs.filter { it.type == TraktListType.PERSONAL && it.traktListId != null }
+            check(rank.size >= 2 && rank.size == keys.size && requestKeys == personal.map { it.key }.toSet())
+            val byKey = personal.associateBy { it.key }
+            postJson("$BASE_URL/users/me/lists/reorder", json.encodeToString(TraktListRankRequest(rank)), headers)
+            if (!accountMatches()) return@withLock
+            val latest = _uiState.value
+            val ordered = keys.map(byKey::getValue).iterator()
+            val tabs = latest.listTabs.map { if (it.key in requestKeys) ordered.next() else it }
+            val updated = rebuildUiState(tabs, latest.entriesByList).copy(
+                hasLoaded = latest.hasLoaded, isLoading = latest.isLoading, errorMessage = latest.errorMessage,
+            )
+            _uiState.value = updated
+            persistSnapshot(updated)
         }
     }
 

@@ -15,6 +15,7 @@ import com.nuvio.app.features.player.PlayerLaunch
 import com.nuvio.app.features.player.PlayerLaunchStore
 import com.nuvio.app.features.player.PlayerScreen
 import com.nuvio.app.features.watchprogress.ResumePromptRepository
+import com.nuvio.app.navigation.DetailRoute
 import com.nuvio.app.navigation.NuvioNavigator
 import com.nuvio.app.navigation.PlayerRoute
 import kotlinx.coroutines.launch
@@ -47,10 +48,13 @@ internal fun PlayerDestination(
     }
     val currentFullscreen = com.nuvio.app.core.ui.isFullscreenActionActive()
     val initialFullscreen = remember { currentFullscreen }
+    val pendingRecommendation = remember(route) { arrayOfNulls<DetailRoute>(1) }
+    val getRecommendationRoute = remember(route) { { pendingRecommendation[0] } }
     val onBackBase = rememberGuardedPlayerPopBackStack(
         navController = navController,
         route = route,
         beforePop = ResumePromptRepository::markPlayerExitedNormally,
+        replacement = getRecommendationRoute,
     )
     val onBack = remember(onBackBase, initialFullscreen, currentFullscreen) {
         { releaseBeforeBack: com.nuvio.app.features.player.PlayerReleaseBeforeBack ->
@@ -107,6 +111,14 @@ internal fun PlayerDestination(
         sourceFromLinkCache = launch.sourceFromLinkCache,
         sourceAutoSelected = launch.sourceAutoSelected,
         onBack = onBack,
+        onOpenRecommendation = { recommendation, release ->
+            onBack { complete, fail ->
+                release({
+                    pendingRecommendation[0] = DetailRoute(type = recommendation.type, id = recommendation.id, title = recommendation.name)
+                    try { complete() } finally { pendingRecommendation[0] = null }
+                }, fail)
+            }
+        },
         onSystemBackHandlerChanged = registerSystemBack,
         onOpenInExternalPlayer = if (externalPlayerSupported) { external@{ request ->
             if (launch.stalkerMediaPolicy != null) {

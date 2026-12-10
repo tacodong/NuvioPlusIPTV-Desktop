@@ -753,6 +753,7 @@ internal fun settingsSearchEntries(
         section = playbackNextEpisode,
         page = SettingsPage.PlaybackUpNext,
         rows = listOf(
+            PlaybackSearchRow("post-play", stringResource(Res.string.player_post_play_setting), stringResource(Res.string.player_post_play_setting_description)),
             PlaybackSearchRow("auto-play-next", stringResource(Res.string.settings_playback_auto_play_next_episode), stringResource(Res.string.settings_playback_auto_play_next_episode_description)),
             PlaybackSearchRow("still-watching", stringResource(Res.string.settings_playback_still_watching), stringResource(Res.string.settings_playback_still_watching_description)),
             PlaybackSearchRow("still-watching-threshold", stringResource(Res.string.settings_playback_still_watching_threshold)),

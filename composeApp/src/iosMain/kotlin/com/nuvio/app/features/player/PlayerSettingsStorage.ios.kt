@@ -104,6 +104,7 @@ actual object PlayerSettingsStorage {
     private const val nextEpisodeThresholdModeKey = "next_episode_threshold_mode"
     private const val nextEpisodeThresholdPercentKey = "next_episode_threshold_percent_v2"
     private const val nextEpisodeThresholdMinutesBeforeEndKey = "next_episode_threshold_minutes_before_end_v2"
+    private const val postPlayRecommendationsEnabledKey = "post_play_recommendations_enabled"
     private const val preloadNextEpisodeSourcesKey = "preload_next_episode_sources"
     private const val stillWatchingEnabledKey = "still_watching_enabled"
     private const val stillWatchingEpisodeThresholdKey = "still_watching_episode_threshold"
@@ -1189,6 +1190,12 @@ actual object PlayerSettingsStorage {
 
     actual fun saveNextEpisodeThresholdMinutesBeforeEnd(minutes: Float) {
         NSUserDefaults.standardUserDefaults.setFloat(minutes, forKey = ProfileScopedKey.of(nextEpisodeThresholdMinutesBeforeEndKey))
+    }
+
+    actual fun loadPostPlayRecommendationsEnabled(): Boolean? = loadBoolean(postPlayRecommendationsEnabledKey)
+
+    actual fun savePostPlayRecommendationsEnabled(enabled: Boolean) {
+        saveBoolean(postPlayRecommendationsEnabledKey, enabled)
     }
 
     actual fun loadPreloadNextEpisodeSources(): Boolean? = loadBoolean(preloadNextEpisodeSourcesKey)

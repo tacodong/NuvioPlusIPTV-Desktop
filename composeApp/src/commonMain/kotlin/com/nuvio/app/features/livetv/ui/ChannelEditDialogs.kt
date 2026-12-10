@@ -1,6 +1,7 @@
 package com.nuvio.app.features.livetv.ui
 
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -10,7 +11,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.Role
+import com.nuvio.app.controller.ControllerFocusZone
+import com.nuvio.app.controller.controllerFocusable
+import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import androidx.compose.material3.Text
 import com.nuvio.app.core.ui.DialogButton
 import com.nuvio.app.core.ui.DialogButtonStyle
@@ -28,15 +34,86 @@ import nuvio.composeapp.generated.resources.livetv_action_renumber
 import nuvio.composeapp.generated.resources.livetv_channel_number_hint
 import nuvio.composeapp.generated.resources.livetv_action_copy_to_group
 import nuvio.composeapp.generated.resources.livetv_copy_group_empty
+import nuvio.composeapp.generated.resources.livetv_select_channels
+import nuvio.composeapp.generated.resources.livetv_copy_channels_to_group
 import org.jetbrains.compose.resources.stringResource
 
-/** A copied row never exposes hidden, locked, custom or synthetic groups as provider destinations. */
+/** Provider destinations exclude hidden, locked, custom and synthetic groups. */
 internal fun channelCopyDestinations(channel: LiveChannel, state: LiveTvListState): List<LiveGroupSection> =
+    channelCopyDestinations(listOf(channel), state)
+
+private fun channelCopyDestinations(channels: List<LiveChannel>, state: LiveTvListState): List<LiveGroupSection> =
     state.sections.filter { section ->
         val group = section.group
-        group.sourceId != null && !group.special && !group.locked && group.id != channel.groupId &&
-            section.channels.none { ChannelPlacement.baseKeyOf(it.key) == ChannelPlacement.baseKeyOf(channel.key) }
+        group.sourceId != null && !group.special && !group.locked && eligibleCopies(channels, section).isNotEmpty()
     }
+
+private fun eligibleCopies(channels: List<LiveChannel>, destination: LiveGroupSection): List<String> {
+    val present = destination.channels.mapTo(mutableSetOf()) { ChannelPlacement.baseKeyOf(it.key) }
+    return channels.mapNotNull { channel ->
+        val base = ChannelPlacement.baseKeyOf(channel.key)
+        base.takeIf { channel.groupId != destination.group.id && present.add(base) }
+    }
+}
+
+@Composable
+internal fun SelectChannelsToCopyDialog(
+    channels: List<LiveChannel>,
+    state: LiveTvListState,
+    editProfile: Int,
+    onDismiss: () -> Unit,
+) {
+    var picked by remember { mutableStateOf(emptySet<String>()) }
+    var choosingGroup by remember { mutableStateOf(false) }
+    val selected = remember(channels, picked) { channels.filter { it.key in picked } }
+    if (choosingGroup) {
+        CopyChannelsToGroupDialog(
+            choices = remember(selected, state) { channelCopyDestinations(selected, state) },
+            onDismiss = { choosingGroup = false },
+            onCopy = { groupId ->
+                if (LiveTvPreferences.activeProfile.value == editProfile) {
+                    val latest = LiveTvViewState.list.value
+                    val stillVisible = latest.sections.flatMap { it.channels }.associateBy { it.key }
+                    val currentSelection = selected.mapNotNull { stillVisible[it.key] }
+                    val destination = channelCopyDestinations(currentSelection, latest).firstOrNull { it.group.id == groupId }
+                    if (destination != null) {
+                        LiveTvPreferences.copyChannels(groupId, eligibleCopies(currentSelection, destination))
+                        onDismiss()
+                    }
+                }
+            },
+        )
+    } else {
+        DialogSurface(onDismissRequest = onDismiss, title = stringResource(Res.string.livetv_select_channels)) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
+                items(channels, key = { it.key }) { channel ->
+                    val checked = channel.key in picked
+                    val toggle = { picked = if (checked) picked - channel.key else picked + channel.key }
+                    DialogOption(
+                        text = channel.name,
+                        description = channel.sourceName,
+                        selected = checked,
+                        role = Role.Checkbox,
+                        leading = { Checkbox(checked = checked, onCheckedChange = null) },
+                        modifier = Modifier.controllerFocusable(
+                            id = "copy_channel_${channel.key}", zone = ControllerFocusZone.Content,
+                            selectLabel = channel.name, onSelect = toggle,
+                        ),
+                        onClick = toggle,
+                    )
+                }
+            }
+            DialogButtons {
+                DialogButton(text = stringResource(Res.string.action_cancel), onClick = onDismiss)
+                DialogButton(
+                    text = stringResource(Res.string.livetv_copy_channels_to_group, selected.size),
+                    enabled = selected.isNotEmpty(), style = DialogButtonStyle.Primary,
+                    onClick = { choosingGroup = true },
+                )
+            }
+        }
+    }
+}
 
 @Composable
 internal fun ChannelNumberDialog(initialNumber: Int, onSave: (Int?) -> Unit, onDismiss: () -> Unit) {
@@ -62,7 +139,19 @@ internal fun CopyChannelToGroupDialog(
     onCopy: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val choices = remember(channel, state) { channelCopyDestinations(channel, state) }
+    CopyChannelsToGroupDialog(
+        choices = remember(channel, state) { channelCopyDestinations(channel, state) },
+        onCopy = onCopy,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+private fun CopyChannelsToGroupDialog(
+    choices: List<LiveGroupSection>,
+    onCopy: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     DialogSurface(onDismissRequest = onDismiss, title = stringResource(Res.string.livetv_action_copy_to_group)) {
         if (choices.isEmpty()) {
             Text(stringResource(Res.string.livetv_copy_group_empty), style = MaterialTheme.typography.bodySmall,

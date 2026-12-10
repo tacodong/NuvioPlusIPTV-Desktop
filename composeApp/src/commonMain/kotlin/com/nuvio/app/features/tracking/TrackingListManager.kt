@@ -6,6 +6,7 @@ data class TrackingListManagementCapabilities(
     val privacyOptions: List<LibraryListPrivacy>,
     val supportsDescription: Boolean = false,
     val supportsReordering: Boolean = false,
+    val supportsEditing: Boolean = true,
 )
 
 interface TrackingListManager {

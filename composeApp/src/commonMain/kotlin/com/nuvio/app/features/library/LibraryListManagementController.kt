@@ -61,6 +61,26 @@ class LibraryListManagementController(
     fun setDescription(value: String) = editDraft { it.copy(description = value) }
     fun setPrivacy(value: LibraryListPrivacy) = editDraft { it.copy(privacy = value) }
 
+    suspend fun reorder(keys: List<String>) {
+        val draft = mutableState.value ?: return
+        if (draft.isPending || draft.mode != LibraryListDialogMode.MANAGE) return
+        if (currentContext() != draft.context) return dismiss()
+        val target = manager(draft.context)
+        if (!target.capabilities.supportsReordering) return
+        mutableState.value = draft.copy(isPending = true, error = null)
+        try {
+            target.reorderLists(keys)
+            if (isCurrent(draft)) mutableState.value = draft.copy(error = null)
+        } catch (error: CancellationException) {
+            if (isCurrent(draft)) mutableState.value = draft
+            throw error
+        } catch (error: Exception) {
+            if (isCurrent(draft)) mutableState.value = draft.copy(error = error)
+        } finally {
+            if (mutableState.value?.instance == draft.instance && currentContext() != draft.context) dismiss()
+        }
+    }
+
     suspend fun submit() {
         val draft = mutableState.value ?: return
         if (draft.isPending || draft.mode == LibraryListDialogMode.MANAGE) return

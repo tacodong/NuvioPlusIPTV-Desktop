@@ -69,6 +69,14 @@ object SearchHistoryRepository {
         persist()
     }
 
+    fun clearHistory() {
+        ensureLoaded()
+        if (recentSearches.isEmpty()) return
+        recentSearches = emptyList()
+        publish()
+        persist()
+    }
+
     private fun loadFromDisk() {
         hasLoaded = true
         _enabled.value = SearchHistoryStorage.loadEnabled() ?: true

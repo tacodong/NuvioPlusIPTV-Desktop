@@ -433,6 +433,14 @@ private fun NativePlayerSurface(
         }
     }
 
+    if (!guidePreview) LaunchedEffect(controller) {
+        while (true) {
+            val stats = withContext(Dispatchers.IO) { controller.samplePlaybackStats() }
+            controller.publishPlaybackStats(stats)
+            delay(1000L)
+        }
+    }
+
     val pipChanges by DesktopPlayerPictureInPicture.changes.collectAsState()
     val isInPip = pipChanges >= 0 && DesktopPlayerPictureInPicture.isEnabled
 

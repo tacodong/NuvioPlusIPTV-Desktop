@@ -56,6 +56,23 @@ class ChannelPlacementTest {
     }
 
     @Test
+    fun bulkCopyWritesOnceAndDeduplicatesPlacements() {
+        var writes = 0
+        val store = LiveTvPreferencesStore().apply { installPersistence(load = { null }, save = { writes++ }) }
+        store.copyChannel("Sports", "weather")
+        writes = 0
+        val fromAnotherGroup = ChannelPlacement.keyFor("news", "Favorites")
+        store.copyChannels("Sports", listOf(fromAnotherGroup, "news", "music", "weather"))
+        assertEquals(1, writes)
+        assertEquals(
+            listOf("weather", "news", "music").map { ChannelPlacement.keyFor(it, "Sports") },
+            store.currentUserState().channelCopies["Sports"],
+        )
+        store.copyChannels("Sports", listOf("news", "music"))
+        assertEquals(1, writes)
+    }
+
+    @Test
     fun hidingTheOriginalLeavesTheCopyAndTheOtherWayRound() {
         val store = TestStore()
         val spot = ChannelPlacement.keyFor("news", "Sports")

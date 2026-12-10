@@ -214,6 +214,10 @@
         </div>
       </section>
 
+      <aside class="playback-stats" id="playbackStats" hidden>
+        <strong id="playbackStatsTitle"></strong>
+        <div id="playbackStatsText"></div>
+      </aside>
       <section class="pause-metadata-overlay" id="pauseMetadataOverlay" aria-hidden="true">
         <div class="pause-metadata-content">
           <div class="pause-kicker" id="pauseWatchingLabel">You're watching</div>
@@ -255,6 +259,18 @@
           </span>
         </span>
       </button>
+
+      <aside class="next-episode-card movie-recommendation-card" id="movieRecommendationCard" hidden>
+        <span class="next-episode-thumb"><img id="movieRecommendationPoster" alt=""></span>
+        <div class="next-episode-copy">
+          <span class="next-episode-header" id="movieRecommendationHeader"></span>
+          <span class="next-episode-title" id="movieRecommendationTitle"></span>
+          <div class="movie-recommendation-actions">
+            <button type="button" class="panel-button" id="movieRecommendationDetails" data-command="openMovieRecommendation"></button>
+            <button type="button" class="panel-button" id="movieRecommendationDismiss" data-command="dismissMovieRecommendation"><svg><use href="#icon-close"></use></svg></button>
+          </div>
+        </div>
+      </aside>
 
       <section class="progress" aria-label="Playback progress">
         <section class="metadata" aria-label="Playback metadata">
@@ -461,7 +477,10 @@
         </div>
       </section>
       <section class="modal-layer stream-info-modal" id="streamInfoModal" aria-label="Stream info" hidden>
-        <div class="stream-info-content" id="streamInfoContent"></div>
+        <div class="stream-info-content">
+          <button class="panel-button" id="playbackStatsToggle" type="button" data-command="togglePlaybackStats" aria-keyshortcuts="Shift+I"></button>
+          <div id="streamInfoContent"></div>
+        </div>
       </section>
       <section class="modal-layer" id="subtitleFontModal" aria-label="Font" hidden>
         <div class="track-panel font-picker-panel">

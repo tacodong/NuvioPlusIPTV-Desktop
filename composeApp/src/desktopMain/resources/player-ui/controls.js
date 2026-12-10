@@ -2899,6 +2899,12 @@ const renderChrome = () => {
 
   setVisible(submitIntroButton, Boolean(state.showSubmitIntro));
   setVisible(videoSettingsButton, Boolean(state.showVideoSettings));
+  const statsToggle = document.getElementById("playbackStatsToggle");
+  setTextContent(statsToggle, state.playbackStatsToggle || "");
+  setAttr(statsToggle, "aria-pressed", state.playbackStatsVisible ? "true" : "false");
+  setVisible(document.getElementById("playbackStats"), Boolean(state.playbackStatsVisible && !state.isInPip && !showOpening && !showError));
+  setTextContent(document.getElementById("playbackStatsTitle"), state.playbackStatsTitle || "");
+  setTextContent(document.getElementById("playbackStatsText"), state.playbackStatsText || "");
   setVisible(sourcesButton, Boolean(state.showSources));
   setVisible(episodesButton, Boolean(state.showEpisodes));
   setVisible(externalPlayerButton, Boolean(state.showExternalPlayer));
@@ -2935,6 +2941,16 @@ const renderChrome = () => {
   setAttr(submitIntroButton, "aria-label", state.submitIntroLabel || "Submit Intro");
   setAttr(videoSettingsButton, "aria-label", state.videoSettingsLabel || "Video settings");
   setProgress(positionMs, durationMs, bufferedPositionMs);
+  const movieCard = document.getElementById("movieRecommendationCard");
+  const showMovie = Boolean(state.movieRecommendationTitle && !showError && !activeModal && !state.isInPip && !state.nextEpisodeVisible);
+  setVisible(movieCard, showMovie);
+  movieCard.classList.toggle("visible", showMovie);
+  const moviePoster = setImageSource(document.getElementById("movieRecommendationPoster"), state.movieRecommendationPoster);
+  movieCard.classList.toggle("has-thumb", Boolean(moviePoster));
+  setTextContent(document.getElementById("movieRecommendationHeader"), state.movieRecommendationHeader || "");
+  setTextContent(document.getElementById("movieRecommendationTitle"), state.movieRecommendationTitle || "");
+  setTextContent(document.getElementById("movieRecommendationDetails"), state.movieRecommendationDetailsLabel || "");
+  setAttr(document.getElementById("movieRecommendationDismiss"), "aria-label", state.closeLabel || "");
   if (showError) {
     skipPrompt.classList.remove("visible", "show-progress");
     setAttr(skipPrompt, "aria-hidden", "true");
@@ -3328,6 +3344,12 @@ document.querySelectorAll("[data-command]").forEach(button => {
     }
     if (command === "chapters") {
       openPlayerModal("chapters");
+      return;
+    }
+    if (command === "togglePlaybackStats") {
+      closePlayerModal(true);
+      focusShortcutRoot();
+      send(command, 0);
       return;
     }
     if (command === "streamInfo") {
@@ -4286,6 +4308,15 @@ document.addEventListener("keydown", event => {
     return;
   }
   if (isTextEntryTarget(event.target)) {
+    return;
+  }
+
+  if (event.code === "KeyI" && event.shiftKey && !state.isInPip && (!activeModal || activeModal === "streamInfo")) {
+    event.preventDefault();
+    if (!event.repeat) {
+      if (activeModal) closePlayerModal(true);
+      send("togglePlaybackStats", 0);
+    }
     return;
   }
 

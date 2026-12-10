@@ -38,6 +38,7 @@ import com.nuvio.app.features.player.toStorageHexString
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import java.util.Locale
 import java.awt.Component
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
@@ -129,6 +130,8 @@ internal class NativePlayerController(
     private var releaseTimedOut: Boolean = false
     private var terminalReleaseFailure: String? = null
     private var controlsState = PlayerControlsState()
+    @Volatile private var playbackStatsVisible = false
+    private var playbackStats = emptyList<String>()
     private var pictureInPictureActive = false
     @Volatile
     private var currentVolumeLevel = rememberedVolumeLevel.coerceDesktopPlayerVolumeLevel()
@@ -559,6 +562,8 @@ internal class NativePlayerController(
             state = stateWithVolume.nativeControlsStructureKey(),
             isFullscreen = isFullscreen,
             isInPip = DesktopPlayerPictureInPicture.isEnabled,
+            playbackStatsVisible = playbackStatsVisible,
+            playbackStats = playbackStats,
         )
         if (structureKey == lastSentControlsStructureKey) return
         lastSentControlsStructureKey = structureKey
@@ -568,7 +573,7 @@ internal class NativePlayerController(
                 "speed=${stateWithVolume.playbackSpeedLabel} audioLabel=${stateWithVolume.audioLabel} " +
                 "subsLabel=${stateWithVolume.subtitlesLabel} fullscreen=$isFullscreen"
         }
-        NativePlayerBridge.updateControls(current, stateWithVolume.toControlsJson(isFullscreen, ::refreshControlsForImage))
+        NativePlayerBridge.updateControls(current, stateWithVolume.toControlsJson(isFullscreen, playbackStatsVisible, playbackStats, ::refreshControlsForImage))
     }
 
     private fun refreshControlsForImage() {
@@ -718,6 +723,13 @@ internal class NativePlayerController(
             log.d { "event received handle=$handle type=$type value=$value" }
         }
         when (type) {
+            "togglePlaybackStats" -> {
+                if (!DesktopPlayerPictureInPicture.isEnabled) {
+                    playbackStatsVisible = !playbackStatsVisible
+                    playbackStats = emptyList()
+                    updateControls(controlsState)
+                }
+            }
             "cursorActivity" -> host.noteCursorActivity()
             "scrubChange" -> {
                 val handled = onScrubChange(value.toLong())
@@ -903,6 +915,34 @@ internal class NativePlayerController(
     private inline fun <T> readState(fallback: T, read: (Long) -> T): T = synchronized(stateReadLock) {
         val current = handle
         if (current == 0L) fallback else runCatching { read(current) }.getOrDefault(fallback)
+    }
+
+    fun samplePlaybackStats(): List<String>? {
+        if (!playbackStatsVisible || DesktopPlayerPictureInPicture.isEnabled) return null
+        return readState<List<String>?>(null) { current ->
+            fun property(name: String) = NativePlayerBridge.stringProperty(current, name).takeIf(String::isNotBlank)
+            fun number(name: String) = property(name)?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+            fun decimal(value: Double, suffix: String) = String.format(Locale.ROOT, "%.2f%s", value, suffix)
+            val size = desktopMpvVideoSize { name -> NativePlayerBridge.stringProperty(current, name) }
+            val bitrates = listOfNotNull(number("video-bitrate"), number("audio-bitrate"))
+            listOf(
+                if (size.width > 0 && size.height > 0) "${size.width} × ${size.height}" else "",
+                property("video-codec").orEmpty(),
+                property("audio-codec-name").orEmpty(),
+                bitrates.takeIf { it.isNotEmpty() }?.let { decimal(it.sum() / 1_000_000, " Mbps") }.orEmpty(),
+                number("demuxer-cache-duration")?.let { decimal(it, " s") }.orEmpty(),
+                property("frame-drop-count").orEmpty(),
+                (number("estimated-vf-fps") ?: number("container-fps"))?.let { decimal(it, "") }.orEmpty(),
+                property("hwdec-current").orEmpty(),
+            )
+        }
+    }
+
+    @Synchronized
+    fun publishPlaybackStats(stats: List<String>?) {
+        if (!playbackStatsVisible || stats == null || stats == playbackStats || releaseRequested) return
+        playbackStats = stats
+        updateControls(controlsState)
     }
 
     private fun awaitStateReads() = synchronized(stateReadLock) {}
@@ -1557,11 +1597,28 @@ private data class NativeControlsStructureKey(
     val state: PlayerControlsState,
     val isFullscreen: Boolean,
     val isInPip: Boolean,
+    val playbackStatsVisible: Boolean,
+    val playbackStats: List<String>,
 )
 
-private fun PlayerControlsState.toControlsJson(isFullscreen: Boolean, onImageReady: () -> Unit): String =
+private fun PlayerControlsState.toControlsJson(
+    isFullscreen: Boolean,
+    playbackStatsVisible: Boolean,
+    playbackStats: List<String>,
+    onImageReady: () -> Unit,
+): String =
     buildString {
         append('{')
+        appendJsonField("playbackStatsVisible", playbackStatsVisible)
+        append(',')
+        appendJsonField("playbackStatsTitle", playbackStatsTitle)
+        append(',')
+        appendJsonField("playbackStatsToggle", if (playbackStatsVisible) playbackStatsHideLabel else playbackStatsShowLabel)
+        append(',')
+        appendJsonField("playbackStatsText", playbackStatsLabels.mapIndexed { index, label ->
+            "$label: ${playbackStats.getOrNull(index)?.ifBlank { "—" } ?: "—"}"
+        }.joinToString("\n"))
+        append(',')
         appendJsonField("title", title)
         append(',')
         appendJsonField("episodeText", episodeText)
@@ -1860,6 +1917,14 @@ private fun PlayerControlsState.toControlsJson(isFullscreen: Boolean, onImageRea
         appendJsonField("skipPromptEndMs", skipPromptEndMs)
         append(',')
         appendJsonField("skipPromptDismissed", skipPromptDismissed)
+        append(',')
+        appendJsonField("movieRecommendationTitle", movieRecommendationTitle)
+        append(',')
+        appendJsonField("movieRecommendationHeader", movieRecommendationHeader)
+        append(',')
+        appendJsonField("movieRecommendationPoster", movieRecommendationPoster)
+        append(',')
+        appendJsonField("movieRecommendationDetailsLabel", movieRecommendationDetailsLabel)
         append(',')
         appendJsonField("nextEpisodeVisible", nextEpisodeVisible)
         append(',')

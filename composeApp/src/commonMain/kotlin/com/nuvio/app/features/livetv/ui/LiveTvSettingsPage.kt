@@ -71,6 +71,7 @@ import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioSectionLabel
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.isDesktop
 import com.nuvio.app.isIos
 import com.nuvio.app.features.livetv.data.LiveTvKeys
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
@@ -1072,40 +1073,42 @@ internal fun LiveTvSettingsBody(
                         onCheckedChange = { on -> update { it.copy(adaptiveLiveBufferEnabled = on) } },
                     )
                     SettingsGroupDivider(isTablet = isTablet)
-                    SettingsSwitchRow(
-                        title = stringResource(Res.string.livetv_pause_rewind),
-                        description = stringResource(Res.string.livetv_pause_rewind_description),
-                        checked = settings.timeshiftEnabled,
-                        isTablet = isTablet,
-                        onCheckedChange = { on -> update { it.copy(timeshiftEnabled = on) } },
-                    )
-                    SettingsGroupDivider(isTablet = isTablet)
-                    SettingsSwitchRow(
-                        title = stringResource(Res.string.livetv_rewind_anytime),
-                        description = stringResource(Res.string.livetv_rewind_anytime_description),
-                        checked = settings.rewindAlways,
-                        enabled = settings.timeshiftEnabled,
-                        isTablet = isTablet,
-                        onCheckedChange = { on -> update { it.copy(rewindAlways = on) } },
-                    )
-                    SettingsGroupDivider(isTablet = isTablet)
-                    SettingsNavigationRow(
-                        title = stringResource(Res.string.livetv_rewind_minutes),
-                        description = stringResource(Res.string.livetv_rewind_minutes_description),
-                        enabled = settings.timeshiftEnabled,
-                        isTablet = isTablet,
-                        trailingContent = { ValueLabel(minutesLabel(settings.timeshiftMinutes)) },
-                        onClick = { dialog = LiveDialog.RewindMinutes },
-                    )
-                    SettingsGroupDivider(isTablet = isTablet)
-                    SettingsSwitchRow(
-                        title = stringResource(Res.string.livetv_catchup_cache_local),
-                        description = stringResource(Res.string.livetv_catchup_cache_local_description),
-                        checked = settings.catchupCache,
-                        isTablet = isTablet,
-                        onCheckedChange = { on -> update { it.copy(catchupCache = on) } },
-                    )
-                    SettingsGroupDivider(isTablet = isTablet)
+                    if (!isDesktop) {
+                        SettingsSwitchRow(
+                            title = stringResource(Res.string.livetv_pause_rewind),
+                            description = stringResource(Res.string.livetv_pause_rewind_description),
+                            checked = settings.timeshiftEnabled,
+                            isTablet = isTablet,
+                            onCheckedChange = { on -> update { it.copy(timeshiftEnabled = on) } },
+                        )
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsSwitchRow(
+                            title = stringResource(Res.string.livetv_rewind_anytime),
+                            description = stringResource(Res.string.livetv_rewind_anytime_description),
+                            checked = settings.rewindAlways,
+                            enabled = settings.timeshiftEnabled,
+                            isTablet = isTablet,
+                            onCheckedChange = { on -> update { it.copy(rewindAlways = on) } },
+                        )
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsNavigationRow(
+                            title = stringResource(Res.string.livetv_rewind_minutes),
+                            description = stringResource(Res.string.livetv_rewind_minutes_description),
+                            enabled = settings.timeshiftEnabled,
+                            isTablet = isTablet,
+                            trailingContent = { ValueLabel(minutesLabel(settings.timeshiftMinutes)) },
+                            onClick = { dialog = LiveDialog.RewindMinutes },
+                        )
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsSwitchRow(
+                            title = stringResource(Res.string.livetv_catchup_cache_local),
+                            description = stringResource(Res.string.livetv_catchup_cache_local_description),
+                            checked = settings.catchupCache,
+                            isTablet = isTablet,
+                            onCheckedChange = { on -> update { it.copy(catchupCache = on) } },
+                        )
+                        SettingsGroupDivider(isTablet = isTablet)
+                    }
                 }
                 SettingsNavigationRow(
                     title = stringResource(Res.string.livetv_stream_format),

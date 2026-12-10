@@ -9,6 +9,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.IconButton
+import com.nuvio.app.controller.ControllerFocusZone
+import com.nuvio.app.controller.controllerFocusable
+import com.nuvio.app.features.trakt.traktPersonalListRanks
+import nuvio.composeapp.generated.resources.library_list_move_up
+import nuvio.composeapp.generated.resources.library_list_move_down
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material3.Icon
@@ -30,7 +38,8 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun LibraryListRows(
     tabs: List<TrackingLibraryTab>,
-    onEdit: (TrackingLibraryTab) -> Unit,
+    onEdit: ((TrackingLibraryTab) -> Unit)?,
+    onReorder: ((List<String>) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -45,9 +54,10 @@ internal fun LibraryListRows(
         }
         return
     }
+    val reorderKeys = tabs.map { it.key }.filter { traktPersonalListRanks(listOf(it)).isNotEmpty() }
     LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(tabs, key = { it.key }) { tab ->
-            Surface(onClick = { onEdit(tab) }, shape = tokens.shapes.compactCard,
+            Surface(onClick = { onEdit?.invoke(tab) }, enabled = onEdit != null, shape = tokens.shapes.compactCard,
                 color = tokens.colors.surfaceCard, contentColor = tokens.colors.textPrimary) {
                 Row(
                     Modifier.fillMaxWidth().padding(16.dp),
@@ -60,7 +70,29 @@ internal fun LibraryListRows(
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                         tab.privacy?.let { Text(privacyLabel(it), style = MaterialTheme.typography.bodySmall, color = tokens.colors.textMuted) }
                     }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,
+                    if (onReorder != null) {
+                        val index = reorderKeys.indexOf(tab.key)
+                        if (index >= 0) {
+                            for (offset in listOf(-1, 1)) {
+                                val target = index + offset
+                                val enabled = target in reorderKeys.indices
+                                val label = stringResource(
+                                    if (offset < 0) Res.string.library_list_move_up else Res.string.library_list_move_down, tab.title,
+                                )
+                                val move = {
+                                    if (enabled) onReorder(reorderKeys.toMutableList().apply { add(target, removeAt(index)) })
+                                }
+                                IconButton(
+                                    enabled = enabled,
+                                    modifier = if (enabled) Modifier.controllerFocusable(
+                                        id = "library_move_${tab.key}_$offset", zone = ControllerFocusZone.Content,
+                                        selectLabel = label, onSelect = move,
+                                    ) else Modifier,
+                                    onClick = move,
+                                ) { Icon(if (offset < 0) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, label) }
+                            }
+                        }
+                    } else if (onEdit != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,
                         modifier = Modifier.size(20.dp), tint = tokens.colors.textMuted)
                 }
             }

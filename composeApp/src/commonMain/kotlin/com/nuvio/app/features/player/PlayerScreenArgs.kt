@@ -2,6 +2,7 @@ package com.nuvio.app.features.player
 
 import androidx.compose.ui.Modifier
 import com.nuvio.app.features.party.PartyMedia
+import com.nuvio.app.features.home.MetaPreview
 
 internal typealias PlayerReleaseBeforeBack = (
     onReleased: () -> Unit,
@@ -22,6 +23,7 @@ internal data class PlayerScreenArgs(
     val streamSubtitle: String?,
     val initialBingeGroup: String?,
     val pauseDescription: String?,
+    val onOpenRecommendation: ((MetaPreview, PlayerReleaseBeforeBack) -> Unit)? = null,
     val onBack: PlayerBackRequest,
     val onSystemBackHandlerChanged: (handler: (() -> Unit)?) -> Unit = {},
     val onOpenInExternalPlayer: ((ExternalPlayerPlaybackRequest) -> Unit)?,

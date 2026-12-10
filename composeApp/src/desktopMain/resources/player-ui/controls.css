@@ -3932,3 +3932,25 @@ svg {
   align-items: center;
   gap: 6px;
 }
+
+.playback-stats {
+  position: absolute;
+  top: calc(var(--header-button) + 24px);
+  left: var(--hp);
+  z-index: 8;
+  padding: 10px 14px;
+  border-radius: 8px;
+  color: white;
+  background: rgba(0, 0, 0, .68);
+  font: 13px/1.5 monospace;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+#playbackStatsToggle {
+  margin-bottom: 12px;
+}
+
+.movie-recommendation-card { cursor: default; }
+.movie-recommendation-actions { display: flex; gap: 6px; margin-top: 6px; }
+.movie-recommendation-actions svg { width: 14px; height: 14px; }

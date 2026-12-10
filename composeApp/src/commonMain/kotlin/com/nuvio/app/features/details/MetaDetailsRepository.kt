@@ -232,6 +232,17 @@ object MetaDetailsRepository {
         }
     }
 
+    internal suspend fun movieRecommendations(id: String): List<com.nuvio.app.features.home.MetaPreview> {
+        val fingerprint = buildMetaScreenSettingsFingerprint(MdbListSettingsRepository.snapshot())
+        cachedMetaByRequestKey["movie:$id"]?.let { entry ->
+            if (entry.metaScreenSettingsFingerprint == fingerprint) {
+                entry.metaScreenMeta?.let { return it.withUnreleasedFilter().moreLikeThis }
+            }
+        }
+        val base = fetch("movie", id) ?: return emptyList()
+        return applyMoreLikeThisSource(base, id, "movie").withUnreleasedFilter().moreLikeThis
+    }
+
     private fun loadServerMeta(requestKey: String, ref: ServerItemRef) {
         if (_uiState.value.isLoading && activeRequestKey == requestKey) return
         activeRequestKey = requestKey
