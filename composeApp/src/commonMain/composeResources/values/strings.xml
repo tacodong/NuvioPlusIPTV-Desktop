@@ -3553,4 +3553,15 @@
     <string name="livetv_network_location_description">Switch addresses for the same shared folder.</string>
     <string name="livetv_network_location_home">Home</string>
     <string name="livetv_network_location_away">Away</string>
+    <string name="player_stats_show">Show playback stats</string>
+    <string name="player_stats_hide">Hide playback stats</string>
+    <string name="player_stats_title">Playback stats</string>
+    <string name="player_stats_resolution">Resolution</string>
+    <string name="player_stats_video_codec">Video codec</string>
+    <string name="player_stats_audio_codec">Audio codec</string>
+    <string name="player_stats_bitrate">Bitrate</string>
+    <string name="player_stats_buffer">Buffer duration</string>
+    <string name="player_stats_dropped">Dropped frames</string>
+    <string name="player_stats_fps">Frame rate</string>
+    <string name="player_stats_hwdec">Hardware decoding</string>
 </resources>

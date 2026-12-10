@@ -312,6 +312,15 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         )
     }
     val playerControlsState = PlayerControlsState(
+        playbackStatsShowLabel = if (isDesktop) stringResource(Res.string.player_stats_show) else "",
+        playbackStatsHideLabel = if (isDesktop) stringResource(Res.string.player_stats_hide) else "",
+        playbackStatsTitle = if (isDesktop) stringResource(Res.string.player_stats_title) else "",
+        playbackStatsLabels = if (isDesktop) listOf(
+            stringResource(Res.string.player_stats_resolution), stringResource(Res.string.player_stats_video_codec),
+            stringResource(Res.string.player_stats_audio_codec), stringResource(Res.string.player_stats_bitrate),
+            stringResource(Res.string.player_stats_buffer), stringResource(Res.string.player_stats_dropped),
+            stringResource(Res.string.player_stats_fps), stringResource(Res.string.player_stats_hwdec),
+        ) else emptyList(),
         chapters = controlChapters,
         chapterTitleEnabled = playerSettingsUiState.chapterTitleEnabled,
         chaptersLabel = stringResource(Res.string.compose_player_chapters),
