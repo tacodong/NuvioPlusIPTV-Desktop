@@ -3564,4 +3564,12 @@
     <string name="player_stats_dropped">Dropped frames</string>
     <string name="player_stats_fps">Frame rate</string>
     <string name="player_stats_hwdec">Hardware decoding</string>
+    <string name="settings_speed_test_network">Network</string>
+    <string name="settings_speed_test_start">Run speed test</string>
+    <string name="settings_speed_test_cancel">Cancel speed test</string>
+    <string name="settings_speed_test_description">Tests latency to Cloudflare and download speed from Fast.com (Netflix CDN). Uses data.</string>
+    <string name="settings_speed_test_latency">Measuring latency to Cloudflare…</string>
+    <string name="settings_speed_test_download">Measuring download speed from Fast.com…</string>
+    <string name="settings_speed_test_result">Cloudflare latency: %1$s ms · Fast.com download: %2$s Mbps</string>
+    <string name="settings_speed_test_failed">Could not complete the Cloudflare / Fast.com speed test.</string>
 </resources>
