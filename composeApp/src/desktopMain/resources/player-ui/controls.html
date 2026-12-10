@@ -260,6 +260,18 @@
         </span>
       </button>
 
+      <aside class="next-episode-card movie-recommendation-card" id="movieRecommendationCard" hidden>
+        <span class="next-episode-thumb"><img id="movieRecommendationPoster" alt=""></span>
+        <div class="next-episode-copy">
+          <span class="next-episode-header" id="movieRecommendationHeader"></span>
+          <span class="next-episode-title" id="movieRecommendationTitle"></span>
+          <div class="movie-recommendation-actions">
+            <button type="button" class="panel-button" id="movieRecommendationDetails" data-command="openMovieRecommendation"></button>
+            <button type="button" class="panel-button" id="movieRecommendationDismiss" data-command="dismissMovieRecommendation"><svg><use href="#icon-close"></use></svg></button>
+          </div>
+        </div>
+      </aside>
+
       <section class="progress" aria-label="Playback progress">
         <section class="metadata" aria-label="Playback metadata">
           <div class="title" id="title"></div>

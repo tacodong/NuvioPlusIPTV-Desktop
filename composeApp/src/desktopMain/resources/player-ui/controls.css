@@ -3950,3 +3950,7 @@ svg {
 #playbackStatsToggle {
   margin-bottom: 12px;
 }
+
+.movie-recommendation-card { cursor: default; }
+.movie-recommendation-actions { display: flex; gap: 6px; margin-top: 6px; }
+.movie-recommendation-actions svg { width: 14px; height: 14px; }

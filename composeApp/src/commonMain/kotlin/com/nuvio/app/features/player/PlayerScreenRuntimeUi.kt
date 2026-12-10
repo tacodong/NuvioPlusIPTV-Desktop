@@ -6,6 +6,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Card
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import com.nuvio.app.controller.ControllerFocusZone
+import com.nuvio.app.controller.controllerFocusable
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -311,7 +319,16 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             title = chapter.title ?: stringResource(Res.string.compose_player_chapter_number, index + 1),
         )
     }
+    val movieRecommendation = postPlayMovieRecommendation.takeIf {
+        showMovieRecommendation && !isInPip && !playerControlsLocked && !isSeries
+    }
+    val recommendationHeader = stringResource(Res.string.player_post_play_because, title)
+    val recommendationDetailsLabel = stringResource(Res.string.player_post_play_details)
     val playerControlsState = PlayerControlsState(
+        movieRecommendationTitle = movieRecommendation?.name.orEmpty(),
+        movieRecommendationHeader = recommendationHeader,
+        movieRecommendationPoster = movieRecommendation?.poster.orEmpty(),
+        movieRecommendationDetailsLabel = recommendationDetailsLabel,
         playbackStatsShowLabel = if (isDesktop) stringResource(Res.string.player_stats_show) else "",
         playbackStatsHideLabel = if (isDesktop) stringResource(Res.string.player_stats_hide) else "",
         playbackStatsTitle = if (isDesktop) stringResource(Res.string.player_stats_title) else "",
@@ -782,6 +799,24 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             )
         }
         Box(modifier = videoModifier) {
+            if (!isDesktop && movieRecommendation != null) {
+                Card(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 96.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(recommendationHeader, style = MaterialTheme.typography.labelMedium)
+                        Text(movieRecommendation.name, style = MaterialTheme.typography.titleMedium)
+                        Row {
+                            TextButton(onClick = { postPlayMovieDismissed = true }) { Text(stringResource(Res.string.action_close)) }
+                            TextButton(
+                                modifier = Modifier.controllerFocusable(
+                                    id = "movie_recommendation_details", zone = ControllerFocusZone.Content,
+                                    selectLabel = recommendationDetailsLabel, onSelect = { openMovieRecommendation() },
+                                ),
+                                onClick = { openMovieRecommendation() },
+                            ) { Text(recommendationDetailsLabel) }
+                        }
+                    }
+                }
+            }
             RenderPlaybackOverlays(
                 runtime = runtime,
                 displayedPositionMs = displayedPositionMs,
@@ -1019,10 +1054,17 @@ internal fun releaseRetainedPlayerBeforeNavigation(
     }
 }
 
-internal fun PlayerScreenRuntime.requestBack() {
+private fun PlayerScreenRuntime.openMovieRecommendation() {
+    if (!showMovieRecommendation || postPlayMovieDismissed || isSeries || partyBlocksControl()) return
+    val target = postPlayMovieRecommendation ?: return
+    val open = args.onOpenRecommendation ?: return
+    requestBack { release -> open(target, release) }
+}
+
+internal fun PlayerScreenRuntime.requestBack(navigate: PlayerBackRequest = args.onBack) {
     flushWatchProgress()
     val exitingController = playerLifecycleController
-    args.onBack { afterRelease, releaseFailed ->
+    navigate { afterRelease, releaseFailed ->
         val releaseAttemptId = playerReleaseSurfaceRetention.begin()
         try {
             releaseRetainedPlayerBeforeNavigation(
@@ -1219,6 +1261,8 @@ internal fun PlayerScreenRuntime.handlePlayerControlsEvent(type: String, value: 
                 if (!partyBlocksControl()) playNextEpisode()
             }
         }
+        "openMovieRecommendation" -> openMovieRecommendation()
+        "dismissMovieRecommendation" -> { postPlayMovieDismissed = true }
         "exitStillWatching" -> exitFromStillWatching()
         "dismissNextEpisode" -> {
             if (stillWatchingCountdown != null) {

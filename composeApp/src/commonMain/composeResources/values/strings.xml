@@ -3575,4 +3575,8 @@
     <string name="library_list_move_up">Move %1$s up</string>
     <string name="library_list_move_down">Move %1$s down</string>
     <string name="library_list_reorder_failed">Could not reorder Trakt lists.</string>
+    <string name="player_post_play_setting">Post-play recommendations</string>
+    <string name="player_post_play_setting_description">Suggest another movie when playback ends or the credits start.</string>
+    <string name="player_post_play_because">Because you watched %1$s</string>
+    <string name="player_post_play_details">View details</string>
 </resources>

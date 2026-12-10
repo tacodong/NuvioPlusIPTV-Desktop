@@ -2941,6 +2941,16 @@ const renderChrome = () => {
   setAttr(submitIntroButton, "aria-label", state.submitIntroLabel || "Submit Intro");
   setAttr(videoSettingsButton, "aria-label", state.videoSettingsLabel || "Video settings");
   setProgress(positionMs, durationMs, bufferedPositionMs);
+  const movieCard = document.getElementById("movieRecommendationCard");
+  const showMovie = Boolean(state.movieRecommendationTitle && !showError && !activeModal && !state.isInPip && !state.nextEpisodeVisible);
+  setVisible(movieCard, showMovie);
+  movieCard.classList.toggle("visible", showMovie);
+  const moviePoster = setImageSource(document.getElementById("movieRecommendationPoster"), state.movieRecommendationPoster);
+  movieCard.classList.toggle("has-thumb", Boolean(moviePoster));
+  setTextContent(document.getElementById("movieRecommendationHeader"), state.movieRecommendationHeader || "");
+  setTextContent(document.getElementById("movieRecommendationTitle"), state.movieRecommendationTitle || "");
+  setTextContent(document.getElementById("movieRecommendationDetails"), state.movieRecommendationDetailsLabel || "");
+  setAttr(document.getElementById("movieRecommendationDismiss"), "aria-label", state.closeLabel || "");
   if (showError) {
     skipPrompt.classList.remove("visible", "show-progress");
     setAttr(skipPrompt, "aria-hidden", "true");

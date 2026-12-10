@@ -180,6 +180,9 @@ internal expect object PlayerSettingsStorage {
     fun saveNextEpisodeThresholdPercent(percent: Float)
     fun loadNextEpisodeThresholdMinutesBeforeEnd(): Float?
     fun saveNextEpisodeThresholdMinutesBeforeEnd(minutes: Float)
+    fun loadPostPlayRecommendationsEnabled(): Boolean?
+    fun savePostPlayRecommendationsEnabled(enabled: Boolean)
+
     fun loadPreloadNextEpisodeSources(): Boolean?
     fun savePreloadNextEpisodeSources(enabled: Boolean)
     fun loadStillWatchingEnabled(): Boolean?

@@ -31,6 +31,8 @@ import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.streams.StreamAutoPlayMode
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
+import nuvio.composeapp.generated.resources.player_post_play_setting
+import nuvio.composeapp.generated.resources.player_post_play_setting_description
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.features.player.PlayerSettingsUiState
 
@@ -46,6 +48,14 @@ internal fun PlaybackUpNextSettings(
             isTablet = isTablet,
         ) {
             SettingsGroup(isTablet = isTablet) {
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.player_post_play_setting),
+                    description = stringResource(Res.string.player_post_play_setting_description),
+                    checked = settings.postPlayRecommendationsEnabled,
+                    isTablet = isTablet,
+                    onCheckedChange = PlayerSettingsRepository::setPostPlayRecommendationsEnabled,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
                     title = stringResource(Res.string.settings_playback_auto_play_next_episode),
                     description = stringResource(Res.string.settings_playback_auto_play_next_episode_description),

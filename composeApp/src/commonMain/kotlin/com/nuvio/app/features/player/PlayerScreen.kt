@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import com.nuvio.app.features.party.PartyMedia
+import com.nuvio.app.features.home.MetaPreview
 
 @Composable
 internal fun PlayerScreen(
@@ -20,6 +21,7 @@ internal fun PlayerScreen(
     streamSubtitle: String?,
     initialBingeGroup: String? = null,
     pauseDescription: String? = null,
+    onOpenRecommendation: ((MetaPreview, PlayerReleaseBeforeBack) -> Unit)? = null,
     onBack: PlayerBackRequest,
     onSystemBackHandlerChanged: (handler: (() -> Unit)?) -> Unit = {},
     onOpenInExternalPlayer: ((ExternalPlayerPlaybackRequest) -> Unit)? = null,
@@ -74,6 +76,7 @@ internal fun PlayerScreen(
             initialBingeGroup = initialBingeGroup,
             pauseDescription = pauseDescription,
             onBack = onBack,
+            onOpenRecommendation = onOpenRecommendation,
             onSystemBackHandlerChanged = onSystemBackHandlerChanged,
             onOpenInExternalPlayer = onOpenInExternalPlayer,
             onOpenExternalUrl = onOpenExternalUrl,

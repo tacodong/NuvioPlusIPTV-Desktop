@@ -115,6 +115,7 @@ import com.nuvio.app.isDesktop
 import com.nuvio.app.features.watching.domain.isSeriesLikeWatchingContentType
 import com.nuvio.app.navigation.AppRoute
 import com.nuvio.app.navigation.NuvioNavigator
+import com.nuvio.app.navigation.PlayerRoute
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.flow.Flow
@@ -232,10 +233,11 @@ internal fun rememberGuardedPlayerPopBackStack(
     navController: NuvioNavigator,
     route: AppRoute,
     beforePop: () -> Unit = {},
+    replacement: (() -> AppRoute?)? = null,
 ): PlayerBackRequest {
     val guard = remember(route) { PlayerBackReleaseGuard() }
 
-    return remember(navController, route, beforePop, guard) {
+    return remember(navController, route, beforePop, guard, replacement) {
         { releaseBeforeBack ->
             guard.request(
                 canStart = {
@@ -245,8 +247,17 @@ internal fun rememberGuardedPlayerPopBackStack(
                 releaseBeforeBack = releaseBeforeBack,
                 beforePop = beforePop,
                 pop = {
-                    navController.currentRoute == route &&
-                        navController.popBackStack(expectedRoute = route)
+                    if (navController.currentRoute != route) {
+                        false
+                    } else {
+                        val nextRoute = replacement?.invoke()
+                        if (nextRoute != null) {
+                            navController.navigate(nextRoute) { popUpTo<PlayerRoute> { inclusive = true } }
+                            true
+                        } else {
+                            navController.popBackStack(expectedRoute = route)
+                        }
+                    }
                 },
             )
         }
