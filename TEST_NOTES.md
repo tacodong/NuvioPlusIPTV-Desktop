@@ -9,13 +9,18 @@ headings as changes land on dev. Typing in the box uses the box instead and leav
 
 ## Live TV
 
+- Channels matched by hand (Assign EPG) to another playlist's built-in guide now keep that guide when syncing between the TV and phone apps
+
 ## Recordings
-- Series recordings: if catch-up keeps failing on the series' playlist, the episode is saved from the same channel in your other playlists (Backup channels in the series sheet: Automatic, Off, or untick copies)
+
 
 ## Faster and lighter
+
+- Smoother start: Live TV's saved channels and guide load just after the app's first screen appears (straight away when you open Live TV, Sports, Multiview or a Home Live TV row), and Sports reads the other leagues' saved scores only when they're needed or a few minutes later
+- Opening the app while a movie or episode plays no longer re-reads an out-of-date channel list or guide until it ends, and automatic playlist/guide updates wait until it ends (stops the video stalling)
 
 ## Sports
 
 ## Other
-- VPN import: falls back to your own file manager when the phone's file picker is missing; you can also open a .ovpn, .conf or ZIP file with the app from a file manager to import it
-- Updated to Nuvio Mobile 1.1.0-beta.6: Calendar wide and landscape layouts, a Premieres switch, direct trailer streams, next-episode sources ready before the post-credits skip, Debrid "link expired" false alarms fixed, Usenet connection fixes, movie resume on MDBList and Simkl, and translation updates
+
+- Long-press Favorites or one of your own groups: new "Sort by name (A–Z)" puts that list in A–Z order (you can still rearrange it afterwards)
