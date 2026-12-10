@@ -1,10 +1,26 @@
 package com.nuvio.app.features.auth
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.TooltipArea
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -115,28 +131,52 @@ internal actual fun PlatformSidebarAccountSwitcher() {
     val index by accounts.state.collectAsState()
     val restarting by DesktopAccountRelaunch.requested.collectAsState()
     var failed by remember { mutableStateOf(false) }
+    val tokens = MaterialTheme.nuvio
 
     fun changeAccount(change: () -> Unit) {
         failed = runCatching(change).isFailure
     }
 
-    Column(Modifier.fillMaxWidth()) {
+    val current = index.accounts.firstOrNull { it.id == accounts.currentId }
+    val others = index.accounts.filter { it.id != accounts.currentId }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            color = MaterialTheme.nuvio.colors.borderDefault,
+            color = tokens.colors.borderDefault,
         )
-        for (account in index.accounts) {
-            if (account.id == accounts.currentId) continue
+        Text(
+            text = stringResource(Res.string.desktop_account_section),
+            modifier = Modifier.padding(horizontal = 8.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = tokens.colors.textMuted,
+        )
+        if (current != null) {
+            SidebarAccountRow(
+                id = "sidebar_account_current",
+                fullLabel = savedAccountLabel(current),
+                shortLabel = shortAccountLabel(current),
+                isCurrent = true,
+                enabled = false,
+                onClick = {},
+            )
+        }
+        for (account in others) {
             SidebarAccountRow(
                 id = "sidebar_account_${account.id}",
-                label = savedAccountLabel(account),
+                fullLabel = savedAccountLabel(account),
+                shortLabel = shortAccountLabel(account),
+                isCurrent = false,
                 enabled = !restarting,
                 onClick = { changeAccount { accounts.switchAndRelaunch(account.id) } },
             )
         }
         SidebarAccountRow(
             id = "sidebar_account_add",
-            label = stringResource(Res.string.desktop_account_add),
+            fullLabel = null,
+            shortLabel = stringResource(Res.string.desktop_account_add),
+            isCurrent = false,
+            isAdd = true,
             enabled = !restarting,
             onClick = { changeAccount { accounts.addAndRelaunch() } },
         )
@@ -144,35 +184,107 @@ internal actual fun PlatformSidebarAccountSwitcher() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SidebarAccountRow(id: String, label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun SidebarAccountRow(
+    id: String,
+    fullLabel: String?,
+    shortLabel: String,
+    isCurrent: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    isAdd: Boolean = false,
+) {
     val tokens = MaterialTheme.nuvio
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 32.dp)
-            .clip(tokens.shapes.compactCard)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .controllerFocusable(
-                id = id,
-                zone = ControllerFocusZone.Overlay,
-                groupKey = "profile_switcher",
-                enabled = enabled,
-                selectLabel = label,
-                onSelect = onClick,
+    val row: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .clip(tokens.shapes.compactCard)
+                .background(if (isCurrent) tokens.colors.overlaySelected else Color.Transparent)
+                .then(
+                    if (isCurrent) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                            .controllerFocusable(
+                                id = id,
+                                zone = ControllerFocusZone.Overlay,
+                                groupKey = "profile_switcher",
+                                enabled = enabled,
+                                selectLabel = fullLabel ?: shortLabel,
+                                onSelect = onClick,
+                            )
+                    },
+                )
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(tokens.colors.surfaceCard)
+                    .then(
+                        if (isCurrent) Modifier.border(1.5.dp, tokens.colors.borderSelected, CircleShape) else Modifier,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isAdd) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = tokens.colors.textMuted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                } else {
+                    Text(
+                        text = shortLabel.take(1).uppercase(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isCurrent) tokens.colors.textPrimary else tokens.colors.textMuted,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = shortLabel,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium,
+                color = when {
+                    isCurrent -> tokens.colors.textPrimary
+                    enabled -> tokens.colors.textMuted
+                    else -> tokens.colors.textMuted.copy(alpha = 0.5f)
+                },
+                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = tokens.colors.textMuted.copy(alpha = if (enabled) 1f else 0.5f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        }
+    }
+    if (fullLabel == null) {
+        row()
+    } else {
+        TooltipArea(
+            tooltip = {
+                Surface(shape = tokens.shapes.compactCard, color = tokens.colors.surfaceCard, shadowElevation = 4.dp) {
+                    Text(
+                        text = if (isCurrent) stringResource(Res.string.desktop_account_current, fullLabel) else fullLabel,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tokens.colors.textPrimary,
+                    )
+                }
+            },
+            delayMillis = 400,
+        ) { row() }
     }
 }
+
+private fun shortAccountLabel(account: SavedDesktopAccount): String =
+    account.email?.substringBefore('@')?.ifBlank { null } ?: account.userId.take(8)
 
 @Composable
 private fun savedAccountLabel(account: SavedDesktopAccount): String =
