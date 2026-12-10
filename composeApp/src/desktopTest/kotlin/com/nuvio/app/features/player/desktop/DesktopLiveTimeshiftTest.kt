@@ -3,6 +3,7 @@ package com.nuvio.app.features.player.desktop
 import com.nuvio.app.features.player.LiveTimeshiftState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -40,6 +41,34 @@ class DesktopLiveTimeshiftTest {
         assertEquals(LiveTimeshiftState(false, true, false), window.state(paused = false))
         assertEquals(LiveTimeshiftState(false, true, true), window.state(paused = true))
     }
+
+    @Test fun normalHlsLeadIsNotBehindLiveWhilePlaying() {
+        val window = hlsWindow(positionSeconds = 282.0)
+        assertEquals(18_000L, window.behindLiveMs)
+        assertFalse(window.state(paused = false, liveLeadMs = 18_000).canGoLive)
+        assertTrue(window.state(paused = true, liveLeadMs = 18_000).canGoLive)
+    }
+
+    @Test fun rewoundHlsPlaybackOffersGoLiveAndPreservesLead() {
+        val window = hlsWindow(positionSeconds = 222.0)
+        assertEquals(60_000L, window.delayFromLiveMs(liveLeadMs = 18_000))
+        assertTrue(window.state(paused = false, liveLeadMs = 18_000).canGoLive)
+        assertEquals(281_000L, window.goLiveTarget(liveLeadMs = 18_000))
+    }
+
+    @Test fun liveLeadOnlyLearnsBeforeTheFirstPauseOrSeek() {
+        val lead = DesktopLiveLead()
+        lead.observe(24_000)
+        lead.observe(18_000)
+        lead.freeze()
+        lead.observe(0)
+        lead.observe(78_000)
+        assertEquals(18_000L, lead.baselineMs)
+    }
+
+    private fun hlsWindow(positionSeconds: Double) = mapDesktopLiveWindow(
+        """{"cache-end":300,"seekable-ranges":[{"start":180,"end":299}]}""", positionSeconds, 10,
+    )!!
 
     @Test fun pauseOnlyDoesNotExposePrePauseHistory() {
         val window = mapDesktopLiveWindow(

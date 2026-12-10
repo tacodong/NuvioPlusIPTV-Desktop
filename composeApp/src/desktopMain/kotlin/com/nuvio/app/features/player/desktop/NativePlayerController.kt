@@ -1245,8 +1245,9 @@ internal class NativePlayerController(
         val shift = source.timeshift ?: return@readState false
         if (shift.state.value?.canGoLive != true || shift.discarded) return@readState false
         val window = shift.sample(current, NativePlayerBridge.isPaused(current), ready = true)
-        if (shift.options.rewindAlways && window?.canSeek == true && !window.hasNewerRange && !shift.forwardFull) {
-            nativeSeekTo(current, window.liveSeekMs)
+        val liveLeadMs = shift.liveLead.baselineMs
+        if (shift.options.rewindAlways && window?.canSeek == true && !window.hasNewerRange && !shift.forwardFull && liveLeadMs != null) {
+            nativeSeekTo(current, window.goLiveTarget(liveLeadMs))
             NativePlayerBridge.setPaused(current, false)
         } else {
             // A full forward cache may no longer be at the broadcaster's live edge.

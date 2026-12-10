@@ -11,7 +11,10 @@ import kotlinx.serialization.json.doubleOrNull
 private const val MIB = 1024L * 1024
 internal const val LIVE_PLAYBACK_FORWARD_BYTES = 16 * MIB
 internal const val LIVE_BACK_BUFFER_GUARD_BYTES = 8 * MIB // Keep enough packets around the decoder/keyframe.
-internal const val LIVE_EDGE_TOLERANCE_MS = 2_000L
+private const val LIVE_EDGE_TOLERANCE_MS = 3_000L
+private const val MIN_SEEK_WINDOW_MS = 2_000L
+private const val MAX_LIVE_LEAD_MS = 60_000L
+private const val LIVE_LEAD_SAMPLES = 8
 private const val SEEK_END_MARGIN_MS = 250L
 
 internal fun desktopTimeshiftBytes(minutes: Int): Long =
@@ -28,15 +31,19 @@ internal data class DesktopLiveWindow(
     val behindLiveMs: Long,
     val hasNewerRange: Boolean,
 ) {
-    val canSeek: Boolean get() = endMs - startMs >= LIVE_EDGE_TOLERANCE_MS
+    val canSeek: Boolean get() = endMs - startMs >= MIN_SEEK_WINDOW_MS
     val liveSeekMs: Long get() = (endMs - SEEK_END_MARGIN_MS).coerceAtLeast(startMs)
 
     fun seekTarget(absoluteMs: Long): Long = absoluteMs.coerceIn(startMs, liveSeekMs)
 
-    fun state(paused: Boolean) = LiveTimeshiftState(
+    fun delayFromLiveMs(liveLeadMs: Long): Long = (behindLiveMs - liveLeadMs).coerceAtLeast(0)
+
+    fun goLiveTarget(liveLeadMs: Long): Long = seekTarget(endMs - liveLeadMs)
+
+    fun state(paused: Boolean, liveLeadMs: Long = 0, hasShifted: Boolean = true) = LiveTimeshiftState(
         starting = false,
         canSeek = canSeek,
-        canGoLive = paused || hasNewerRange || (canSeek && endMs - positionMs > LIVE_EDGE_TOLERANCE_MS),
+        canGoLive = paused || hasNewerRange || (hasShifted && canSeek && delayFromLiveMs(liveLeadMs) > LIVE_EDGE_TOLERANCE_MS),
     )
 }
 
@@ -65,7 +72,7 @@ private fun mapDesktopLiveWindow(cache: JsonObject, positionSeconds: Double, min
             val end = it.time("end") ?: return@mapNotNull null
             if (end > start) start to end else null
         }
-    val range = ranges.filter { (start, end) -> position >= start && position <= end + LIVE_EDGE_TOLERANCE_MS }
+    val range = ranges.filter { (start, end) -> position >= start && position <= end + MIN_SEEK_WINDOW_MS }
         .maxWithOrNull(compareBy<Pair<Long, Long>> { it.second }.thenByDescending { it.first }) ?: return null
     val (first, end) = range
     val start = maxOf(first, floorMs, end - minutes.coerceIn(1, 30) * 60_000L)
@@ -79,8 +86,26 @@ private fun Double.toTimestampMs(): Long? =
 
 internal data class DesktopLiveTimeline(val startMs: Long, val endMs: Long)
 
+/** Learn normal mpv read-ahead only before the viewer starts timeshifting. */
+internal class DesktopLiveLead {
+    private val samples = ArrayDeque<Long>()
+    var frozen = false
+        private set
+    val baselineMs: Long?
+        get() = if (samples.isEmpty()) null else samples.sorted()[(samples.size - 1) / 2]
+
+    fun observe(cacheAheadMs: Long) {
+        if (frozen) return
+        if (samples.size == LIVE_LEAD_SAMPLES) samples.removeFirst()
+        samples.addLast(cacheAheadMs.coerceIn(0, MAX_LIVE_LEAD_MS))
+    }
+
+    fun freeze() { frozen = true }
+}
+
 /** State owned by one source/handle; transitions run under the controller's state read lock. */
 internal class DesktopLiveTimeshift(val options: DesktopLiveTimeshiftOptions) {
+    val liveLead = DesktopLiveLead()
     var floorMs: Long? = if (options.rewindAlways) 0 else null
     var discarded = false
     var holding = false
@@ -96,11 +121,13 @@ internal fun DesktopLiveTimeshift.fresh() = DesktopLiveTimeshift(options)
 
 internal fun DesktopLiveTimeshift.beginPause(handle: Long) {
     if (discarded || holding) return
+    liveLead.freeze()
     if (floorMs == null) floorMs = livePosition(handle)?.toTimestampMs() ?: return
     allowReadaheadWhileBehind(handle)
 }
 
 internal fun DesktopLiveTimeshift.allowReadaheadWhileBehind(handle: Long) {
+    liveLead.freeze()
     if (holding) return
     setBudget(handle, options.backBytes, options.backBytes)
     holding = true
@@ -120,9 +147,14 @@ internal fun DesktopLiveTimeshift.sample(handle: Long, paused: Boolean, ready: B
         return null
     }
     if (paused) beginPause(handle)
-    val floor = floorMs ?: return null
+    if (floorMs == null && liveLead.frozen) return null
     val cache = decodeCacheState(NativePlayerBridge.stringProperty(handle, "demuxer-cache-state"))
     val position = livePosition(handle)
+    val cacheAheadMs = (cache?.get("cache-end") as? JsonPrimitive)?.doubleOrNull?.toTimestampMs()
+        ?.let { end -> position?.toTimestampMs()?.let { (end - it).coerceAtLeast(0) } }
+    if (!paused && cacheAheadMs != null) liveLead.observe(cacheAheadMs)
+    val floor = floorMs ?: return null
+    val liveLeadMs = liveLead.baselineMs ?: 0L
     val current = if (cache != null && position != null) mapDesktopLiveWindow(cache, position, options.minutes, floor) else null
     if (holding && cache != null) {
         val forwardBytes = (cache["fw-bytes"] as? JsonPrimitive)?.doubleOrNull ?: 0.0
@@ -131,7 +163,8 @@ internal fun DesktopLiveTimeshift.sample(handle: Long, paused: Boolean, ready: B
         if (forwardBytes >= options.backBytes * 0.95) forwardFull = true
     }
     if (holding && !forwardFull && !paused && position != null &&
-        (current?.behindLiveMs ?: forwardDurationMs(cache)) <= LIVE_EDGE_TOLERANCE_MS) {
+        current?.hasNewerRange != true &&
+        (current?.delayFromLiveMs(liveLeadMs) ?: ((cacheAheadMs ?: forwardDurationMs(cache)) - liveLeadMs)) <= LIVE_EDGE_TOLERANCE_MS) {
         setBudget(handle, initialBackBytes, initialForwardBytes)
         holding = false
         if (!options.rewindAlways) {
@@ -144,7 +177,7 @@ internal fun DesktopLiveTimeshift.sample(handle: Long, paused: Boolean, ready: B
     timeline = if (current?.canSeek == true) {
         DesktopLiveTimeline(current.startMs / 1000 * 1000, current.endMs / 1000 * 1000)
     } else DesktopLiveTimeline(0, 0)
-    state.value = current?.state(paused)?.let { if (forwardFull) it.copy(canGoLive = true) else it }
+    state.value = current?.state(paused, liveLeadMs, hasShifted = liveLead.frozen)?.let { if (forwardFull) it.copy(canGoLive = true) else it }
         ?: LiveTimeshiftState(false, false, paused || forwardFull)
     return current
 }
