@@ -3302,6 +3302,9 @@
     <string name="livetv_rewind_anytime_description">Keep a rolling local copy while watching, so you can rewind without pausing first.</string>
     <string name="livetv_rewind_minutes">Time to keep</string>
     <string name="livetv_rewind_minutes_description">The available rewind time also depends on free storage and stream size.</string>
+    <string name="livetv_pause_rewind_description_desktop">Keep recent live TV in memory so you can pause and rewind. Applies the next time you start a channel.</string>
+    <string name="livetv_rewind_anytime_description_desktop">Keep recent live TV in memory while watching, so you can rewind without pausing first.</string>
+    <string name="livetv_rewind_minutes_description_desktop">Uses about 32 MB of memory per minute. The available rewind time also depends on stream quality.</string>
     <string name="livetv_catchup_cache_local">Cache catch-up on this phone</string>
     <string name="livetv_catchup_cache_local_description">Keep a temporary local copy while playing supported catch-up streams with the Android built-in player.</string>
     <string name="livetv_player_go_live">Go live</string>
