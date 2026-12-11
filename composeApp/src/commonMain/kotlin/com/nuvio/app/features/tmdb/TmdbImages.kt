@@ -39,4 +39,5 @@ internal data class TmdbImage(
     @SerialName("file_path") val filePath: String? = null,
     @SerialName("iso_639_1") val iso6391: String? = null,
     @SerialName("iso_3166_1") val iso31661: String? = null,
+    @SerialName("vote_average") val voteAverage: Double? = null,
 )

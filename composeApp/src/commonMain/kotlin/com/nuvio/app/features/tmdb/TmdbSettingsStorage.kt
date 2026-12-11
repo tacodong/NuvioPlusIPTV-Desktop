@@ -31,6 +31,12 @@ internal expect object TmdbSettingsStorage {
     fun saveUseMoreLikeThis(enabled: Boolean)
     fun loadUseCollections(): Boolean?
     fun saveUseCollections(enabled: Boolean)
+    fun loadPreferOriginalLanguage(): Boolean?
+    fun savePreferOriginalLanguage(value: Boolean)
+    fun loadOriginalLanguageOnly(): Set<String>?
+    fun saveOriginalLanguageOnly(value: Set<String>)
+    fun loadOriginalLanguageOptOut(): Set<String>?
+    fun saveOriginalLanguageOptOut(value: Set<String>)
     fun exportToSyncPayload(): JsonObject
     fun replaceFromSyncPayload(payload: JsonObject)
 }

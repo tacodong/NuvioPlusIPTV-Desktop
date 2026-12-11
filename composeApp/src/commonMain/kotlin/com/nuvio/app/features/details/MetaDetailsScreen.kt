@@ -458,6 +458,7 @@ fun MetaDetailsScreen(
         tmdbSettingsUiState.enabled,
         tmdbSettingsUiState.useMoreLikeThis,
         tmdbSettingsUiState.language,
+        tmdbSettingsUiState.originalLanguageDetailsFingerprint(),
         mdbListSettings,
     ) {
         if (displayedMeta != null && !uiState.isLoading) {
@@ -1485,6 +1486,7 @@ fun MetaDetailsScreen(
                                                             onPlayLongClick = if (showManualPlayOption) onPrimaryPlayLongClick else null,
                                                             onShuffleClick = onShuffleClick,
                                                             onWatchedClick = toggleWatched,
+                                                            tmdbOriginalLanguageKey = meta.tmdbOriginalLanguageKey,
                                                             onSaveClick = toggleSaved,
                                                             onSaveLongClick = openLibraryListPicker,
                                                         )
@@ -2665,6 +2667,7 @@ private fun ConfiguredMetaSections(
                     onPlayLongClick = if (showManualPlayOption) onPrimaryPlayLongClick else null,
                     onShuffleClick = onShuffleClick,
                     onWatchedClick = onWatchedClick,
+                    tmdbOriginalLanguageKey = meta.tmdbOriginalLanguageKey,
                     onSaveClick = onSaveClick,
                     onSaveLongClick = onSaveLongClick,
                 )
