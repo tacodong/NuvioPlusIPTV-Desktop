@@ -53,6 +53,13 @@ import nuvio.composeapp.generated.resources.settings_tmdb_module_trailers
 import nuvio.composeapp.generated.resources.settings_tmdb_module_trailers_description
 import nuvio.composeapp.generated.resources.settings_tmdb_personal_api_key
 import nuvio.composeapp.generated.resources.settings_tmdb_preferred_language
+import nuvio.composeapp.generated.resources.settings_tmdb_original_language
+import nuvio.composeapp.generated.resources.settings_tmdb_original_language_description
+import nuvio.composeapp.generated.resources.settings_tmdb_original_language_list
+import nuvio.composeapp.generated.resources.settings_tmdb_original_language_list_description
+import nuvio.composeapp.generated.resources.settings_tmdb_original_language_list_label
+import com.nuvio.app.features.tmdb.normalizeOriginalLanguageOnly
+import org.jetbrains.compose.resources.StringResource
 import nuvio.composeapp.generated.resources.settings_tmdb_preferred_language_description
 import nuvio.composeapp.generated.resources.settings_tmdb_section_localization
 import nuvio.composeapp.generated.resources.settings_tmdb_section_modules
@@ -99,6 +106,26 @@ internal fun LazyListScope.tmdbSettingsContent(
                     value = settings.language,
                     enabled = true,
                     onLanguageCommitted = TmdbSettingsRepository::setLanguage,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_tmdb_original_language),
+                    description = stringResource(Res.string.settings_tmdb_original_language_description),
+                    checked = settings.preferOriginalLanguage,
+                    enabled = enrichmentControlsEnabled,
+                    isTablet = isTablet,
+                    onCheckedChange = TmdbSettingsRepository::setPreferOriginalLanguage,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                TmdbLanguageRow(
+                    isTablet = isTablet,
+                    value = settings.originalLanguageOnly.joinToString(", "),
+                    enabled = enrichmentControlsEnabled && settings.preferOriginalLanguage,
+                    title = Res.string.settings_tmdb_original_language_list,
+                    description = Res.string.settings_tmdb_original_language_list_description,
+                    label = Res.string.settings_tmdb_original_language_list_label,
+                    normalizeDraft = { normalizeOriginalLanguageOnly(it.split(',')).joinToString(", ") },
+                    onLanguageCommitted = { TmdbSettingsRepository.setOriginalLanguageOnly(it.split(',')) },
                 )
             }
         }
@@ -267,12 +294,16 @@ private fun TmdbLanguageRow(
     isTablet: Boolean,
     value: String,
     enabled: Boolean,
+    title: StringResource = Res.string.settings_tmdb_preferred_language,
+    description: StringResource = Res.string.settings_tmdb_preferred_language_description,
+    label: StringResource = Res.string.settings_tmdb_language_code_label,
+    normalizeDraft: (String) -> String = ::normalizeLanguage,
     onLanguageCommitted: (String) -> Unit,
 ) {
     val horizontalPadding = if (isTablet) 20.dp else 16.dp
     val verticalPadding = if (isTablet) 16.dp else 14.dp
     var draft by rememberSaveable(value) { mutableStateOf(value) }
-    val normalizedDraft = normalizeLanguage(draft)
+    val normalizedDraft = normalizeDraft(draft)
 
     Column(
         modifier = Modifier
@@ -281,17 +312,17 @@ private fun TmdbLanguageRow(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(
-            modifier = Modifier.settingsSearchRow(stringResource(Res.string.settings_tmdb_preferred_language)),
+            modifier = Modifier.settingsSearchRow(stringResource(title)),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = stringResource(Res.string.settings_tmdb_preferred_language),
+                text = stringResource(title),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Medium,
             )
             Text(
-                text = stringResource(Res.string.settings_tmdb_preferred_language_description),
+                text = stringResource(description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -305,7 +336,7 @@ private fun TmdbLanguageRow(
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text(stringResource(Res.string.settings_tmdb_language_code_label)) },
+            label = { Text(stringResource(label)) },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),

@@ -27,6 +27,9 @@ object TmdbSettingsRepository {
     private var useSeasonPosters = true
     private var useMoreLikeThis = true
     private var useCollections = true
+    private var preferOriginalLanguage = false
+    private var originalLanguageOnly = emptyList<String>()
+    private var originalLanguageOptOut = emptySet<String>()
 
     fun ensureLoaded() {
         if (hasLoaded) return
@@ -148,6 +151,32 @@ object TmdbSettingsRepository {
         persist = TmdbSettingsStorage::saveUseCollections,
     )
 
+    fun setPreferOriginalLanguage(value: Boolean) {
+        ensureLoaded()
+        if (preferOriginalLanguage == value) return
+        preferOriginalLanguage = value
+        TmdbSettingsStorage.savePreferOriginalLanguage(value)
+        publish()
+    }
+
+    fun setOriginalLanguageOnly(value: List<String>) {
+        ensureLoaded()
+        val normalized = normalizeOriginalLanguageOnly(value)
+        if (originalLanguageOnly == normalized) return
+        originalLanguageOnly = normalized
+        TmdbSettingsStorage.saveOriginalLanguageOnly(normalized.toSet())
+        publish()
+    }
+
+    fun setOriginalLanguageOptOut(key: String, optedOut: Boolean) {
+        ensureLoaded()
+        val next = if (optedOut) originalLanguageOptOut + key else originalLanguageOptOut - key
+        if (originalLanguageOptOut == next) return
+        originalLanguageOptOut = next
+        TmdbSettingsStorage.saveOriginalLanguageOptOut(next)
+        publish()
+    }
+
     private fun setBoolean(
         current: Boolean,
         next: Boolean,
@@ -180,6 +209,9 @@ object TmdbSettingsRepository {
         useSeasonPosters = TmdbSettingsStorage.loadUseSeasonPosters() ?: true
         useMoreLikeThis = TmdbSettingsStorage.loadUseMoreLikeThis() ?: true
         useCollections = TmdbSettingsStorage.loadUseCollections() ?: true
+        preferOriginalLanguage = TmdbSettingsStorage.loadPreferOriginalLanguage() ?: false
+        originalLanguageOnly = normalizeOriginalLanguageOnly(TmdbSettingsStorage.loadOriginalLanguageOnly().orEmpty())
+        originalLanguageOptOut = TmdbSettingsStorage.loadOriginalLanguageOptOut().orEmpty()
         publish()
         if (wasLoaded && previousApiKey != apiKey) {
             invalidateMetadata()
@@ -202,6 +234,9 @@ object TmdbSettingsRepository {
             useSeasonPosters = useSeasonPosters,
             useMoreLikeThis = useMoreLikeThis,
             useCollections = useCollections,
+            preferOriginalLanguage = preferOriginalLanguage,
+            originalLanguageOnly = originalLanguageOnly,
+            originalLanguageOptOut = originalLanguageOptOut,
         )
     }
 

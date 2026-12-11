@@ -19,6 +19,7 @@ import com.nuvio.app.features.servers.message
 import com.nuvio.app.features.servers.serverFailure
 import com.nuvio.app.features.tmdb.TmdbMetadataService
 import com.nuvio.app.features.tmdb.TmdbService
+import com.nuvio.app.features.tmdb.TmdbSettings
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.features.trakt.TraktAuthRepository
 import com.nuvio.app.features.trakt.TraktConnectionMode
@@ -55,9 +56,16 @@ object MetaDetailsRepository {
     private var activeRequestKey: String? = null
     private val cachedMetaByRequestKey = mutableMapOf<String, CachedMetaEntry>()
 
+    private fun metaRequestKey(type: String, id: String, settings: TmdbSettings = TmdbSettingsRepository.snapshot()): String {
+        if (ServerItemRef.parse(id) != null) return "$type:$id"
+        val languageFingerprint = settings.originalLanguageDetailsFingerprint()
+        return if (languageFingerprint.isEmpty()) "$type:$id" else "$type:$id|$languageFingerprint"
+    }
+
     fun load(type: String, id: String) {
         log.d { "load() called — type=$type id=$id" }
-        val requestKey = "$type:$id"
+        val tmdbSettings = TmdbSettingsRepository.snapshot()
+        val requestKey = metaRequestKey(type, id, tmdbSettings)
         ServerItemRef.parse(id)?.let { ref ->
             loadServerMeta(requestKey, ref)
             return
@@ -104,13 +112,14 @@ object MetaDetailsRepository {
                         settingsFingerprint = metaScreenSettingsFingerprint,
                     )
                 }
+                if (activeRequestKey != requestKey) return@launch
                 _uiState.value = MetaDetailsUiState(meta = enrichedMeta.withUnreleasedFilter())
                 activeRequestKey = requestKey
             }
             return
         }
 
-        if (currentState.meta?.type == type && currentState.meta.id == id && !currentState.isLoading) {
+        if (activeRequestKey == requestKey && currentState.meta?.type == type && currentState.meta.id == id && !currentState.isLoading) {
             log.d { "Skipping reload for cached meta — type=$type id=$id" }
             activeRequestKey = requestKey
             return
@@ -129,7 +138,7 @@ object MetaDetailsRepository {
             val manifests = findReadyMetaManifests(type = type, id = metaLookupId)
 
             if (manifests.isEmpty()) {
-                val tmdbMeta = tryFetchTmdbFallbackMeta(type = type, id = id)
+                val tmdbMeta = tryFetchTmdbFallbackMeta(type = type, id = id, settings = tmdbSettings)
                 if (tmdbMeta != null) {
                     publishLoadedMeta(
                         requestKey = requestKey,
@@ -142,6 +151,7 @@ object MetaDetailsRepository {
                     return@launch
                 }
 
+                if (activeRequestKey != requestKey) return@launch
                 log.w { "No addon provides meta for type=$type id=$id" }
                 _uiState.value = MetaDetailsUiState(
                     errorMessage = getString(Res.string.details_no_addon_meta),
@@ -152,7 +162,7 @@ object MetaDetailsRepository {
 
             val result = withContext(Dispatchers.Default) {
                 resolveMetaFromManifests(type, manifests) { manifest ->
-                    tryFetchMeta(manifest, type, metaLookupId, includeMdbList = false)
+                    tryFetchMeta(manifest, type, metaLookupId, includeMdbList = false, tmdbSettings = tmdbSettings)
                 }
             }
             if (result != null) {
@@ -167,7 +177,7 @@ object MetaDetailsRepository {
                 return@launch
             }
 
-            val tmdbMeta = tryFetchTmdbFallbackMeta(type = type, id = id)
+            val tmdbMeta = tryFetchTmdbFallbackMeta(type = type, id = id, settings = tmdbSettings)
             if (tmdbMeta != null) {
                 publishLoadedMeta(
                     requestKey = requestKey,
@@ -180,6 +190,7 @@ object MetaDetailsRepository {
                 return@launch
             }
 
+            if (activeRequestKey != requestKey) return@launch
             _uiState.value = MetaDetailsUiState(
                 errorMessage = getString(Res.string.details_load_failed_all_addons),
             )
@@ -188,8 +199,8 @@ object MetaDetailsRepository {
     }
 
     fun peek(type: String, id: String): MetaDetails? {
-        val requestKey = "$type:$id"
-        val currentMeta = _uiState.value.meta?.takeIf { it.type == type && it.id == id }
+        val requestKey = metaRequestKey(type, id)
+        val currentMeta = _uiState.value.meta?.takeIf { activeRequestKey == requestKey && it.type == type && it.id == id }
         if (currentMeta != null) return currentMeta
 
         val metaScreenSettingsFingerprint = buildMetaScreenSettingsFingerprint(MdbListSettingsRepository.snapshot())
@@ -207,7 +218,8 @@ object MetaDetailsRepository {
     }
 
     suspend fun fetch(type: String, id: String, cacheResult: Boolean = true): MetaDetails? {
-        val requestKey = "$type:$id"
+        val tmdbSettings = TmdbSettingsRepository.snapshot()
+        val requestKey = metaRequestKey(type, id, tmdbSettings)
         cachedMetaByRequestKey[requestKey]?.let { return it.baseMeta }
         ServerItemRef.parse(id)?.let { ref ->
             return runCatching { ServerCatalog.details(ref).meta }
@@ -221,11 +233,11 @@ object MetaDetailsRepository {
 
         val meta = resolveMetaFromManifests(type, manifests) { manifest ->
             withTimeoutOrNull(FETCH_TIMEOUT_MS) {
-                tryFetchMeta(manifest, type, metaLookupId, includeMdbList = false)
+                tryFetchMeta(manifest, type, metaLookupId, includeMdbList = false, tmdbSettings = tmdbSettings)
             }
         }
 
-        return (meta ?: tryFetchTmdbFallbackMeta(type = type, id = id))?.also { result ->
+        return (meta ?: tryFetchTmdbFallbackMeta(type = type, id = id, settings = tmdbSettings))?.also { result ->
             if (cacheResult) {
                 cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = result)
             }
@@ -234,7 +246,7 @@ object MetaDetailsRepository {
 
     internal suspend fun movieRecommendations(id: String): List<com.nuvio.app.features.home.MetaPreview> {
         val fingerprint = buildMetaScreenSettingsFingerprint(MdbListSettingsRepository.snapshot())
-        cachedMetaByRequestKey["movie:$id"]?.let { entry ->
+        cachedMetaByRequestKey[metaRequestKey("movie", id)]?.let { entry ->
             if (entry.metaScreenSettingsFingerprint == fingerprint) {
                 entry.metaScreenMeta?.let { return it.withUnreleasedFilter().moreLikeThis }
             }
@@ -284,6 +296,7 @@ object MetaDetailsRepository {
         type: String,
         id: String,
         includeMdbList: Boolean,
+        tmdbSettings: TmdbSettings,
     ): MetaDetails? {
         val url = buildAddonResourceUrl(
             manifestUrl = manifest.transportUrl,
@@ -293,7 +306,6 @@ object MetaDetailsRepository {
         )
 
         return try {
-            TmdbSettingsRepository.ensureLoaded()
             log.d { "Fetching meta from: $url" }
             val payload = fetchAddonResponseText(url)
             log.d { "Raw payload length=${payload.length}, first 500 chars: ${payload.take(500)}" }
@@ -302,7 +314,7 @@ object MetaDetailsRepository {
                 TmdbMetadataService.enrichMeta(
                     meta = result,
                     fallbackItemId = id,
-                    settings = TmdbSettingsRepository.snapshot(),
+                    settings = tmdbSettings,
                 )
             } ?: result
             val enriched = if (includeMdbList) {
@@ -373,12 +385,12 @@ object MetaDetailsRepository {
             ?: itemId
     }
 
-    private suspend fun tryFetchTmdbFallbackMeta(type: String, id: String): MetaDetails? =
+    private suspend fun tryFetchTmdbFallbackMeta(type: String, id: String, settings: TmdbSettings): MetaDetails? =
         withTimeoutOrNull(TMDB_ENRICH_TIMEOUT_MS) {
             TmdbMetadataService.fetchStandaloneMeta(
                 type = type,
                 id = id,
-                settings = TmdbSettingsRepository.snapshot(),
+                settings = settings,
             )
         }
 
@@ -390,6 +402,7 @@ object MetaDetailsRepository {
         mdbListSettings: com.nuvio.app.features.mdblist.MdbListSettings,
         metaScreenSettingsFingerprint: String,
     ) {
+        if (activeRequestKey != requestKey) return
         val cachedEntry = CachedMetaEntry(baseMeta = meta)
         cachedMetaByRequestKey[requestKey] = cachedEntry
 
@@ -413,6 +426,7 @@ object MetaDetailsRepository {
                 settingsFingerprint = metaScreenSettingsFingerprint,
             )
         }
+        if (activeRequestKey != requestKey) return
         cachedMetaByRequestKey[requestKey] = cachedEntry.copy(
             metaScreenMeta = enrichedMeta,
             metaScreenSettingsFingerprint = metaScreenSettingsFingerprint,
@@ -569,6 +583,7 @@ object MetaDetailsRepository {
             append("|mdblist_account=${settings.accountScope.takeUnless { settings.hasApiKey }}")
             append("|more_like=${trackingSettings.moreLikeThisSource}:$traktAuthMode")
             append("|tmdb=${tmdbSettings.enabled}:${tmdbSettings.useMoreLikeThis}:${tmdbSettings.language}")
+            append(tmdbSettings.originalLanguageDetailsFingerprint())
         }
     }
 

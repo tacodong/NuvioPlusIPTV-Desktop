@@ -5,6 +5,8 @@ import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaPerson
 import com.nuvio.app.features.details.MetaTrailer
 import com.nuvio.app.features.details.MetaVideo
+import io.ktor.http.Url
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -12,6 +14,89 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TmdbMetadataServiceTest {
+    @Test
+    fun `original language partitions the cache and keeps the localized logo as fallback`() = runTest {
+        val queries = mutableListOf<String?>()
+        val imageLanguages = mutableListOf<String?>()
+        val englishLogo = """{"file_path":"/english.png","iso_639_1":"en"}"""
+        val chineseLogo = """{"file_path":"/chinese.png","iso_639_1":"zh","iso_3166_1":"CN"}"""
+        val request: suspend (String) -> String = { rawUrl ->
+            val url = Url(rawUrl)
+            when {
+                url.encodedPath.endsWith("/movie/10997") -> {
+                    queries += url.parameters["append_to_response"]
+                    """{"title":"Farewell My Concubine","original_title":"霸王别姬","original_language":"zh","overview":"Two Peking opera performers."}"""
+                }
+                url.encodedPath.endsWith("/images") -> {
+                    val languages = url.parameters["include_image_language"]
+                    imageLanguages += languages
+                    val logos = if (languages?.startsWith("zh,") == true && imageLanguages.size == 2) "$englishLogo,$chineseLogo" else englishLogo
+                    """{"logos":[$logos]}"""
+                }
+                else -> "{}"
+            }
+        }
+        val settings = TmdbSettings(enabled = true, apiKey = "test-key", useMoreLikeThis = false, useTrailers = false)
+        suspend fun fetch(settings: TmdbSettings) = TmdbMetadataService.fetchEnrichment("10997", "movie", "en_US", settings, request)
+
+        val off = fetch(settings)
+        val on = fetch(settings.copy(preferOriginalLanguage = true))
+        assertEquals("Farewell My Concubine", off?.localizedTitle)
+        assertEquals("霸王别姬", on?.localizedTitle)
+        assertEquals(off?.description, on?.description)
+        assertEquals("https://image.tmdb.org/t/p/w500/chinese.png", on?.logo)
+        assertEquals(off, fetch(settings.copy(originalLanguageOnly = listOf("zh"))))
+        assertEquals(off, fetch(settings.copy(preferOriginalLanguage = true, originalLanguageOptOut = setOf("movie:10997"))))
+        val restricted = settings.copy(preferOriginalLanguage = true, originalLanguageOnly = listOf("zh", "ja"))
+        val restrictedResult = fetch(restricted)
+        assertEquals(on?.localizedTitle, restrictedResult?.localizedTitle)
+        assertEquals(off?.logo, restrictedResult?.logo)
+        assertEquals(restrictedResult, fetch(restricted.copy(originalLanguageOnly = listOf(" JA ", "zh", "ja"))))
+        assertEquals(listOf(null, "translations", "translations"), queries)
+        assertEquals(listOf<String?>("en,en-US,null", "zh,cn,en,en-US,null", "zh,cn,en,en-US,null"), imageLanguages)
+    }
+
+    @Test
+    fun `episode translations only replace nonblank text and partition the season cache`() = runTest {
+        val requests = mutableListOf<String>()
+        val request: suspend (String) -> String = { rawUrl ->
+            val language = Url(rawUrl).parameters["language"].orEmpty()
+            requests += language
+            when (language) {
+                "en-US" -> """{"poster_path":"/season.jpg","episodes":[
+                    {"episode_number":1,"name":"Display title","overview":"Display overview","still_path":"/still.jpg","air_date":"2024-01-01","runtime":45},
+                    {"episode_number":2,"name":"Display title 2","overview":"Display overview 2"},
+                    {"episode_number":3,"name":"Display title 3","overview":"Display overview 3"}]}
+                """.trimIndent()
+                "ko-KR" -> """{"poster_path":"/other-season.jpg","episodes":[
+                    {"episode_number":1,"name":"원제","overview":" ","still_path":"/other.jpg","air_date":"2020-01-01","runtime":60},
+                    {"episode_number":2,"name":" ","overview":"원문"}]}
+                """.trimIndent()
+                else -> error("Unexpected language $language")
+            }
+        }
+        suspend fun fetch(preference: OriginalLanguagePreference? = null) = TmdbMetadataService.fetchEpisodeEnrichment(
+            tmdbId = "118759",
+            seasonNumbers = listOf(1),
+            language = "en_US",
+            originalLocale = originalEpisodeLocale(preference, "ko", "KR", "en-US"),
+            apiKey = "test-key",
+            request = request,
+        )
+
+        val plain = fetch()
+        assertEquals(plain, fetch(OriginalLanguagePreference(listOf("ja"))))
+        assertEquals(listOf("en-US"), requests)
+        val original = fetch(OriginalLanguagePreference())
+        assertEquals("Display title", plain[1 to 1]?.title)
+        assertEquals(plain[1 to 1]?.copy(title = "원제"), original[1 to 1])
+        assertEquals(plain[1 to 2]?.copy(overview = "원문"), original[1 to 2])
+        assertEquals(plain[1 to 3], original[1 to 3])
+        assertEquals(original, fetch(OriginalLanguagePreference(listOf("ko"))))
+        assertEquals(plain, fetch())
+        assertEquals(listOf("en-US", "en-US", "ko-KR"), requests)
+    }
+
     @Test
     fun `buildStandaloneMeta maps tmdb enrichment without addon meta`() {
         val enrichment = TmdbEnrichment(

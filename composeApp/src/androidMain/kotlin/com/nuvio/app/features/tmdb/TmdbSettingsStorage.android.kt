@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.nuvio.app.core.sync.decodeSyncBoolean
 import com.nuvio.app.core.sync.decodeSyncString
+import com.nuvio.app.core.sync.decodeSyncStringSet
 import com.nuvio.app.core.sync.encodeSyncBoolean
 import com.nuvio.app.core.sync.encodeSyncString
+import com.nuvio.app.core.sync.encodeSyncStringSet
 import com.nuvio.app.core.storage.ProfileScopedKey
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -27,6 +29,9 @@ actual object TmdbSettingsStorage {
     private const val useSeasonPostersKey = "tmdb_use_season_posters"
     private const val useMoreLikeThisKey = "tmdb_use_more_like_this"
     private const val useCollectionsKey = "tmdb_use_collections"
+    private const val preferOriginalLanguageKey = "tmdb_prefer_original_language"
+    private const val originalLanguageOnlyKey = "tmdb_original_language_only"
+    private const val originalLanguageOptOutKey = "tmdb_original_language_opt_out"
     private val syncKeys = listOf(
         enabledKey,
         languageKey,
@@ -41,6 +46,9 @@ actual object TmdbSettingsStorage {
         useSeasonPostersKey,
         useMoreLikeThisKey,
         useCollectionsKey,
+        preferOriginalLanguageKey,
+        originalLanguageOnlyKey,
+        originalLanguageOptOutKey,
     )
 
     private var preferences: SharedPreferences? = null
@@ -141,6 +149,28 @@ actual object TmdbSettingsStorage {
         saveBoolean(useCollectionsKey, enabled)
     }
 
+    actual fun loadPreferOriginalLanguage(): Boolean? = loadBoolean(preferOriginalLanguageKey)
+    actual fun savePreferOriginalLanguage(value: Boolean) {
+        saveBoolean(preferOriginalLanguageKey, value)
+    }
+
+    actual fun loadOriginalLanguageOnly(): Set<String>? = loadStringSet(originalLanguageOnlyKey)
+    actual fun saveOriginalLanguageOnly(value: Set<String>) {
+        saveStringSet(originalLanguageOnlyKey, normalizeOriginalLanguageOnly(value).toSet())
+    }
+
+    actual fun loadOriginalLanguageOptOut(): Set<String>? = loadStringSet(originalLanguageOptOutKey)
+    actual fun saveOriginalLanguageOptOut(value: Set<String>) {
+        saveStringSet(originalLanguageOptOutKey, value)
+    }
+
+    private fun loadStringSet(key: String): Set<String>? =
+        preferences?.getStringSet(ProfileScopedKey.of(key), null)?.toSet()
+
+    private fun saveStringSet(key: String, value: Set<String>) {
+        preferences?.edit()?.putStringSet(ProfileScopedKey.of(key), value)?.apply()
+    }
+
     private fun loadBoolean(key: String): Boolean? =
         preferences?.let { sharedPreferences ->
             val scopedKey = ProfileScopedKey.of(key)
@@ -172,6 +202,9 @@ actual object TmdbSettingsStorage {
         loadUseSeasonPosters()?.let { put(useSeasonPostersKey, encodeSyncBoolean(it)) }
         loadUseMoreLikeThis()?.let { put(useMoreLikeThisKey, encodeSyncBoolean(it)) }
         loadUseCollections()?.let { put(useCollectionsKey, encodeSyncBoolean(it)) }
+        loadPreferOriginalLanguage()?.let { put(preferOriginalLanguageKey, encodeSyncBoolean(it)) }
+        loadOriginalLanguageOnly()?.let { put(originalLanguageOnlyKey, encodeSyncStringSet(it)) }
+        loadOriginalLanguageOptOut()?.let { put(originalLanguageOptOutKey, encodeSyncStringSet(it)) }
     }
 
     actual fun replaceFromSyncPayload(payload: JsonObject) {
@@ -192,5 +225,8 @@ actual object TmdbSettingsStorage {
         payload.decodeSyncBoolean(useSeasonPostersKey)?.let(::saveUseSeasonPosters)
         payload.decodeSyncBoolean(useMoreLikeThisKey)?.let(::saveUseMoreLikeThis)
         payload.decodeSyncBoolean(useCollectionsKey)?.let(::saveUseCollections)
+        payload.decodeSyncBoolean(preferOriginalLanguageKey)?.let(::savePreferOriginalLanguage)
+        payload.decodeSyncStringSet(originalLanguageOnlyKey)?.let(::saveOriginalLanguageOnly)
+        payload.decodeSyncStringSet(originalLanguageOptOutKey)?.let(::saveOriginalLanguageOptOut)
     }
 }

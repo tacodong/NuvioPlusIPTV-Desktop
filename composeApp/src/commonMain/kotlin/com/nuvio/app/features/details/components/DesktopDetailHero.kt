@@ -329,6 +329,7 @@ fun DesktopDetailHero(
                     onClick = onClick,
                 )
             }
+            val originalLanguageAction = originalLanguageDetailAction(meta.tmdbOriginalLanguageKey)
             DetailActionButtons(
                 modifier = Modifier.widthIn(max = 520.dp),
                 playLabel = if (isPrimaryPlayEnabled) playButtonLabel else stringResource(Res.string.playback_unavailable),
@@ -350,6 +351,7 @@ fun DesktopDetailHero(
                         isActive = isWatched,
                         onClick = onWatchedClick,
                     ))
+                    originalLanguageAction?.let(::add)
                     add(DetailSecondaryAction(
                         label = if (isSaved) {
                             stringResource(Res.string.hero_remove_from_library)

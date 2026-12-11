@@ -26,6 +26,7 @@ import com.nuvio.app.features.livetv.calendar.CalendarRepository
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -61,6 +62,9 @@ import nuvio.composeapp.generated.resources.hero_add_to_library
 import nuvio.composeapp.generated.resources.home_download_episodes
 import nuvio.composeapp.generated.resources.home_download_movie
 import nuvio.composeapp.generated.resources.hero_mark_unwatched
+import nuvio.composeapp.generated.resources.hero_show_display_language
+import nuvio.composeapp.generated.resources.hero_show_original_language
+import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import nuvio.composeapp.generated.resources.hero_mark_watched
 import nuvio.composeapp.generated.resources.hero_remove_from_library
 import nuvio.composeapp.generated.resources.playback_unavailable
@@ -275,6 +279,7 @@ fun DetailActions(
     onWatchedClick: () -> Unit,
     onSaveClick: () -> Unit,
     onSaveLongClick: (() -> Unit)?,
+    tmdbOriginalLanguageKey: String? = null,
 ) {
     val shuffleAction = onShuffleClick?.let { onClick ->
         DetailSecondaryAction(
@@ -287,6 +292,7 @@ fun DetailActions(
     // The Calendar bell (Live TV): on = the show's new episodes are on your Calendar.
     val bellTarget by CalendarBellHost.target.collectAsState()
     val bellFollows by CalendarRepository.follows.collectAsState()
+    val originalLanguageAction = originalLanguageDetailAction(tmdbOriginalLanguageKey)
     val downloadAction = LocalDetailDownloadAction.current
     val bellOn = bellTarget?.let { t -> bellFollows.any { it.id == t.id || it.imdbId == t.id || (t.imdb != null && (it.id == t.imdb || it.imdbId == t.imdb)) } } == true
     DetailActionButtons(
@@ -303,6 +309,7 @@ fun DetailActions(
                     onClick = onWatchedClick,
                 ),
             )
+            originalLanguageAction?.let(::add)
             add(
                 DetailSecondaryAction(
                     label = stringResource(if (isSaved) Res.string.hero_remove_from_library else Res.string.hero_add_to_library),
@@ -390,4 +397,18 @@ internal fun DetailIconAction(
             )
         }
     }
+}
+
+@Composable
+internal fun originalLanguageDetailAction(key: String?): DetailSecondaryAction? {
+    if (key == null) return null
+    val settings by TmdbSettingsRepository.uiState.collectAsState()
+    if (settings.originalLanguagePreference == null) return null
+    val showingOriginal = key !in settings.originalLanguageOptOut
+    return DetailSecondaryAction(
+        label = stringResource(if (showingOriginal) Res.string.hero_show_display_language else Res.string.hero_show_original_language),
+        icon = Icons.Default.Language,
+        isActive = showingOriginal,
+        onClick = { TmdbSettingsRepository.setOriginalLanguageOptOut(key, showingOriginal) },
+    )
 }
