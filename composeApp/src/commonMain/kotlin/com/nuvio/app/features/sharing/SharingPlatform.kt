@@ -11,3 +11,8 @@ internal expect object SharingPlatform {
     fun export(backup:Boolean=false): JsonObject
     fun restore(data: JsonObject,backup:Boolean=false)
 }
+
+/** Platforms can hide catalog rows that have no corresponding local setting. */
+internal object SharingUiFields {
+    var supported: (SharingField) -> Boolean = { true }
+}
