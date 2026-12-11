@@ -146,6 +146,10 @@ internal fun FeaturedGames(
     label: String? = null,
 ) {
     if (games.isEmpty()) return
+    if (sportsDesktopSkin) {
+        DesktopSportsHero(games, matches, follows, now, use24h, hideScores, onOpen, modifier, label)
+        return
+    }
     val pager = rememberPagerState { games.size }
     Box(modifier = modifier.fillMaxWidth().height(188.dp)) {
         val pageSize = if (isWideLiveTvWindow()) remember(games.size) {
@@ -295,6 +299,10 @@ internal fun LiveOnChannelsRow(
     actions: SportsActions,
 ) {
     if (games.isEmpty()) return
+    if (sportsDesktopSkin) {
+        DesktopLiveOnChannelsRow(games, now, use24h, hideScores, actions)
+        return
+    }
     val tokens = MaterialTheme.nuvio
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
@@ -381,6 +389,11 @@ internal fun LeagueGroupHeader(
     onOpenLeague: (() -> Unit)?,
     wide: Boolean = false,
 ) {
+    if (sportsDesktopSkin) {
+        DesktopLeagueGroupHeader(name, live, onChannels, total, open, onToggle, onOpenLeague,
+            hasTable = league != null && SportsRepository.mayHaveTable(league))
+        return
+    }
     val tokens = MaterialTheme.nuvio
     val interaction = if (wide) remember { MutableInteractionSource() } else null
     val highlighted = interaction?.isHoveredOrFocused() == true
