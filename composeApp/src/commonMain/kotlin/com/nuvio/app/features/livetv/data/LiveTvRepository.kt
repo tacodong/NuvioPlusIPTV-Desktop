@@ -25,6 +25,7 @@ import com.nuvio.app.features.livetv.model.LiveTvSettings
 import com.nuvio.app.features.livetv.model.PlaylistGroupOrder
 import com.nuvio.app.features.livetv.model.PlaylistSource
 import io.ktor.http.Url
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -116,7 +118,11 @@ internal object LiveTvRepository {
     val epgLogos: StateFlow<Map<String, String>> = _epgLogos.asStateFlow()
 
     private val _status = MutableStateFlow(LiveTvStatus())
-    val status: StateFlow<LiveTvStatus> = _status.asStateFlow()
+    private val addonProgress = MutableStateFlow<String?>(null)
+    val status: StateFlow<LiveTvStatus> = combine(_status, addonProgress) { main, progress ->
+        if (main.loading || progress == null) main
+        else main.copy(loading = true, message = progress, silent = false)
+    }.stateIn(scope, SharingStarted.Eagerly, LiveTvStatus())
 
     /** Goes up each time the stored guide changes (screens reading from [EpgStore] reload). */
     private val _guideGeneration = MutableStateFlow(0)
@@ -557,12 +563,20 @@ internal object LiveTvRepository {
         refreshQueue.submit(GuideRefreshRequest(download = false, rebuildChannels = true, quiet = true))
     }
 
+    // Wake the guide queue without requesting another pass of playlist downloads.
+    private val publishAddonRefresh = GuideRefreshRequest(download = false, quiet = true)
+    private val addonRefreshResult = MutableStateFlow<AddonRefreshResult?>(null)
+
     private val refreshQueue = GuideRefreshQueue(scope) { initial, drain ->
         mutex.withLock {
             var request = drain()?.let(initial::merge) ?: initial
             var forceRead = false
             var routine = request.quiet
+            var previousError = if (request == publishAddonRefresh) _status.value.error else null
             var firstError: String? = null
+            var addonResult = addonRefreshResult.getAndUpdate { null }
+            // A preceding pass may already have included the result before the wake-up arrived.
+            if (request == publishAddonRefresh && addonResult == null) return@withLock
             val t0 = LiveTvClock.nowMs()
             REPORT.add(if (routine) "Update check started" else "Update started")
             try {
@@ -571,17 +585,28 @@ internal object LiveTvRepository {
                     routineRun = routine
                     forceRead = forceRead || request.forceEpg
                     request.discardSources.forEach { discardStalkerSnapshots(it) }
-                    if (request.rebuildChannels) rebuildLocked(matchGuide = false)
-                    routineRun = routine
-                    if (request.download) {
-                        val error = refreshBody(request.forcePlaylists, request.forceEpg, request.forceIds)
-                        if (firstError == null) firstError = error
+                    val addon = addonResult
+                    val adding = addon?.adding
+                    if (adding != null) {
+                        setStatus(loading = true, message = adding)
+                        buildChannels(adding)
+                    } else if (request.rebuildChannels || addon?.changed == true) {
+                        rebuildLocked(matchGuide = false)
                     }
+                    routineRun = routine
+                    val error = if (request.download) {
+                        refreshBody(request.forcePlaylists, request.forceEpg, request.forceIds)
+                    } else if (addon?.refreshGuide == true) {
+                        downloadGuides(prefs.currentSettings(), LiveTvClock.nowMs(), addonId = addon.id)
+                    } else null
+                    if (firstError == null) firstError = error ?: addon?.error
                     val next = drain() ?: break
                     REPORT.add("Update: queued changes included before matching the guide")
                     request = next
+                    if (request != publishAddonRefresh) previousError = null
+                    addonResult = addonRefreshResult.getAndUpdate { null }
                 } while (true)
-                finishGuideRefresh(forceRead, firstError)
+                finishGuideRefresh(forceRead, firstError, previousError)
                 REPORT.add("Update finished in ${(LiveTvClock.nowMs() - t0) / 1000} s")
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -625,11 +650,14 @@ internal object LiveTvRepository {
                 }
                 continue
             }
+            if (pl.isAddon) {
+                enqueueAddonList(pl)
+                continue
+            }
             setStatus(loading = true, message = "Updating playlist \"${pl.name}\"…")
             REPORT.add("Checking playlist \"${pl.name}\" for updates")
             val result = runCatching {
                 if (pl.isStalker) downloadStalker(pl, file)
-                else if (pl.isAddon) downloadAddonList(pl, file)
                 else if (pl.isXtream) downloadXtream(pl, file)
                 else if (!pl.isM3u) throw StalkerException(StalkerError.UNSUPPORTED)
                 else downloadM3u(pl, file)
@@ -659,9 +687,18 @@ internal object LiveTvRepository {
         }
 
         REPORT.add("Guide update: playlist downloads/channel preparation took ${LiveTvClock.nowMs() - playlistsT0} ms")
+        val guideError = downloadGuides(settings, now, forceEpg, forceIds)
+        return firstError ?: guideError
+    }
+
+    private suspend fun downloadGuides(
+        settings: LiveTvSettings, now: Long, forceEpg: Boolean = false, forceIds: Set<String> = emptySet(),
+        addonId: String? = null,
+    ): String? {
+        var firstError: String? = null
         val guidesT0 = LiveTvClock.nowMs()
-        val targets = collectEpgTargets()
-        for (target in targets) {
+        for (target in collectEpgTargets()) {
+            if (addonId != null && target.addonSource?.id != addonId) continue
             val file = epgFile(target.fileId)
             val exists = LiveTvFiles.exists(LiveTvDirs.EPG, file)
             val stale = !exists || now - LiveTvFiles.lastModified(LiveTvDirs.EPG, file) > settings.epgRefreshHours.coerceAtLeast(1) * HOUR
@@ -702,7 +739,6 @@ internal object LiveTvRepository {
                     setStatus(loading = true, message = "Downloading guide \"${target.name}\" (${sizeLabel(bytes)})…")
                 }
             }
-            if (result.getOrNull() == true) changed = true
             val err = result.exceptionOrNull()?.let {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 else if (isStorageFull(it)) STORAGE_FULL
@@ -726,7 +762,7 @@ internal object LiveTvRepository {
         return firstError
     }
 
-    private suspend fun finishGuideRefresh(forceRead: Boolean, firstError: String?) {
+    private suspend fun finishGuideRefresh(forceRead: Boolean, firstError: String?, previousError: String?) {
         val settings = prefs.currentSettings()
         val targets = collectEpgTargets()
         guideStoreError = null
@@ -736,7 +772,7 @@ internal object LiveTvRepository {
             buildPrograms(settings, targets)
             REPORT.add("Guide update: final matching/storage took ${LiveTvClock.nowMs() - t0} ms")
         } else REPORT.add("Guide update: matching inputs unchanged; kept the stored guide")
-        _status.value = LiveTvStatus(loading = false, loadedOnce = true, error = firstError ?: guideStoreError)
+        _status.value = LiveTvStatus(loading = false, loadedOnce = true, error = firstError ?: guideStoreError ?: previousError)
     }
 
     /**
@@ -839,6 +875,85 @@ internal object LiveTvRepository {
         }
     }
 
+    private data class AddonRefreshResult(
+        val id: String, val changed: Boolean, val adding: String?, val refreshGuide: Boolean, val error: String?,
+    )
+
+    private val addonQueueLock = Mutex()
+    private val pendingAddonLists = LinkedHashMap<String, PlaylistSource>()
+    private var activeAddonList: PlaylistSource? = null
+    private var addonListJob: Job? = null
+
+    private suspend fun enqueueAddonList(pl: PlaylistSource) = addonQueueLock.withLock {
+        val active = activeAddonList
+        if (active?.id == pl.id && active.sameConnection(pl)) return@withLock
+        pendingAddonLists[pl.id] = pl
+        if (addonListJob?.isActive != true) addonListJob = scope.launch { refreshAddonLists() }
+    }
+
+    private suspend fun refreshAddonLists() {
+        while (true) {
+            val queued = addonQueueLock.withLock {
+                pendingAddonLists.entries.firstOrNull()?.key?.let { pendingAddonLists.remove(it) }
+                    .also {
+                        activeAddonList = it
+                        if (it == null) addonListJob = null
+                    }
+            } ?: return
+            val pl = prefs.currentPlaylists().firstOrNull {
+                it.id == queued.id && it.liveEnabled && it.isAddon && it.sameConnection(queued)
+            } ?: continue
+            val now = LiveTvClock.nowMs()
+            val file = playlistFile(pl.id)
+            val exists = LiveTvFiles.exists(LiveTvDirs.PLAYLISTS, file)
+            val hadGuide = hasAddonGuide(pl)
+            val message = "Updating playlist \"${pl.name}\""
+            addonProgress.value = "$message…"
+            try {
+                REPORT.add("Checking playlist \"${pl.name}\" for updates")
+                var downloadedSource = pl
+                val result = runCatching {
+                    downloadAddonList(pl, file, onMove = { downloadedSource = it }) { done, total ->
+                        addonProgress.value = "$message ($done of $total groups)…"
+                    }
+                }
+                val err = result.exceptionOrNull()?.let {
+                    if (it is CancellationException) throw it
+                    it.message ?: "Download failed"
+                }
+                // A long download must not write status for a removed, disabled or edited source.
+                var stillCurrent = false
+                prefs.updatePlaylists { list ->
+                    list.map {
+                        if (it.id != pl.id || !it.liveEnabled || !it.sameConnection(downloadedSource)) it
+                        else {
+                            stillCurrent = true
+                            it.copy(lastUpdatedMs = if (err == null) now else it.lastUpdatedMs, lastError = err)
+                        }
+                    }
+                }
+                if (!stillCurrent) continue
+                REPORT.add(when {
+                    err != null -> "Playlist \"${pl.name}\" failed: $err"
+                    result.getOrNull() == true || !exists -> "Playlist \"${pl.name}\": new content"
+                    else -> "Playlist \"${pl.name}\": no changes"
+                })
+                val added = !exists && LiveTvFiles.exists(LiveTvDirs.PLAYLISTS, file)
+                val changed = result.getOrNull() == true || added
+                val hasGuide = hasAddonGuide(downloadedSource)
+                if (changed || hasGuide || hadGuide || err != null) {
+                    addonRefreshResult.value = AddonRefreshResult(pl.id, changed,
+                        addingMessage(if (added) listOf(pl.name) else emptyList()),
+                        hasGuide && err == null, err?.let { "${pl.name}: $it" })
+                    addonProgress.value = null
+                    refreshQueue.submit(publishAddonRefresh)
+                }
+            } finally {
+                addonProgress.value = null
+            }
+        }
+    }
+
     /**
      * An add-on list whose add-on changed (reinstalled with a new address, or the list's id
      * renamed): looked for in the saved add-on and the installed ones, and saved where it was
@@ -849,9 +964,17 @@ internal object LiveTvRepository {
         val installed = runCatching { com.nuvio.app.features.addons.AddonRepository.uiState.value.addons }.getOrDefault(emptyList())
         val moved = try { AddonChannels.relocate(pl, installed) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { null }
             ?: return null
+        var saved = false
         prefs.updatePlaylists { list ->
-            list.map { if (it.id == pl.id) it.copy(url = moved.url, addonType = moved.type, addonCatalog = moved.catalog) else it }
+            list.map {
+                if (it.id != pl.id || !it.liveEnabled || !it.sameConnection(pl)) it
+                else {
+                    saved = true
+                    it.copy(url = moved.url, addonType = moved.type, addonCatalog = moved.catalog)
+                }
+            }
         }
+        if (!saved) return null
         REPORT.add("Add-on list \"${pl.name}\": the add-on changed; found the list again" +
             (if (!AddonChannels.sameAddon(moved.url, pl.url)) " at the installed add-on's new address" else "") +
             (if (moved.catalog != pl.addonCatalog) " under its new id \"${moved.catalog}\"" else "") + " and saved it")
@@ -862,26 +985,35 @@ internal object LiveTvRepository {
      * An add-on's channel list, saved like any playlist. Its channels' links are placeholders the
      * add-on is asked about when a channel is tuned (see [AddonChannels]).
      */
-    private suspend fun downloadAddonList(pl: PlaylistSource, file: String): Boolean {
+    private suspend fun downloadAddonList(
+        pl: PlaylistSource, file: String, onMove: (PlaylistSource) -> Unit, onProgress: (Int, Int) -> Unit,
+    ): Boolean {
         val lines = ArrayList<String>()
+        var source = pl
         // Read in full first, so a list cut off half-way leaves the saved one as it was.
         val result = try {
-            AddonChannels.download(pl) { lines += it }
+            AddonChannels.download(pl, onProgress) { lines += it }
         } catch (e: AddonChannels.AddonLinkException) {
             // The add-on changed (new address or list id): found again and saved, then read from there.
-            val moved = addonListMoved(pl) ?: throw e
+            source = addonListMoved(pl) ?: throw e
+            onMove(source)
             lines.clear()
-            AddonChannels.download(moved) { lines += it }
+            AddonChannels.download(source, onProgress) { lines += it }
         }
-        val order = result.order
-        // Lists that bring their own guide (Stremio's native EPG) get it as their built-in guide.
-        runCatching {
-            if (result.guide) LiveTvFiles.writeSmall(LiveTvDirs.PLAYLISTS, addonGuideFile(pl.id), "1")
-            else LiveTvFiles.delete(LiveTvDirs.PLAYLISTS, addonGuideFile(pl.id))
-        }
-        if (order.isNotEmpty()) runCatching { LiveTvFiles.writeSmall(LiveTvDirs.PLAYLISTS, groupOrderFile(pl.id), order.joinToString("\n")) }
-        // One line each (the writer adds no line breaks of its own).
-        return LiveTvFiles.writeTextStream(LiveTvDirs.PLAYLISTS, file) { emit -> lines.forEach { emit(it + "\n") } }
+        // A source may be edited or removed while its groups are being downloaded.
+        return LiveTvFiles.writeTextStream(LiveTvDirs.PLAYLISTS, file, publish = { commit ->
+            prefs.withCurrentPlaylist(source) {
+                commit()
+                // Lists that bring their own guide get it as their built-in guide.
+                runCatching {
+                    if (result.guide) LiveTvFiles.writeSmall(LiveTvDirs.PLAYLISTS, addonGuideFile(pl.id), "1")
+                    else LiveTvFiles.delete(LiveTvDirs.PLAYLISTS, addonGuideFile(pl.id))
+                }
+                if (result.order.isNotEmpty()) runCatching {
+                    LiveTvFiles.writeSmall(LiveTvDirs.PLAYLISTS, groupOrderFile(pl.id), result.order.joinToString("\n"))
+                }
+            }
+        }) { emit -> lines.forEach { emit(it + "\n") } }
     }
 
     private fun playlistFile(id: String) = "$id.m3u"

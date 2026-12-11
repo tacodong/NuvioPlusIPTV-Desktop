@@ -184,7 +184,9 @@ object AddonChannels {
      * say one. Throws when nothing could be read at all. Also says whether the list brings its
      * own guide.
      */
-    suspend fun download(pl: PlaylistSource, emit: (String) -> Unit): Downloaded {
+    suspend fun download(
+        pl: PlaylistSource, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }, emit: (String) -> Unit,
+    ): Downloaded {
         val manifest = try { fetch(manifestUrl(pl.url)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
             LiveTvLoadReport.add("Add-on list \"${pl.name}\": the add-on's details couldn't be read (${reason(e)})")
             throw unreachable(pl.name, e)
@@ -199,8 +201,11 @@ object AddonChannels {
         var failures = 0
         var firstError: Throwable? = null
         val gate = Semaphore(PARALLEL)
+        val requestedGroups = genres.ifEmpty { listOf<String?>(null) }
+        var done = 0
+        onProgress(done, requestedGroups.size)
         var groups: List<Pair<String, List<Meta>>> = coroutineScope {
-            (genres.ifEmpty { listOf<String?>(null) }).map { genre ->
+            requestedGroups.map { genre ->
                 async {
                     gate.withPermit {
                         val result = try {
@@ -210,7 +215,10 @@ object AddonChannels {
                         } catch (e: Throwable) {
                             Result.failure(e)
                         }
-                        result.exceptionOrNull()?.let { e -> totalLock.withLock { failures++; if (firstError == null) firstError = e } }
+                        totalLock.withLock {
+                            result.exceptionOrNull()?.let { e -> failures++; if (firstError == null) firstError = e }
+                            onProgress(++done, requestedGroups.size)
+                        }
                         (genre ?: "") to result.getOrDefault(emptyList())
                     }
                 }
