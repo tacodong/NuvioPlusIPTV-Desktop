@@ -1,6 +1,8 @@
 package com.nuvio.app.core.storage
 
 import co.touchlab.kermit.Logger
+import com.nuvio.app.features.sharing.DesktopSharingKeys
+import com.nuvio.app.features.sharing.SharingPlatform
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.nio.file.Files
@@ -38,7 +40,7 @@ internal object DesktopStorage {
     }
 
     fun store(name: String): Store = synchronized(stores) {
-        stores.getOrPut(name) { Store(rootDir.resolve("$name.properties")) }
+        stores.getOrPut(name) { Store(rootDir.resolve("$name.properties"), name) }
     }
 
     fun acquireInstanceLock() = lockDesktopAccountStorage(appDataDir)
@@ -89,6 +91,7 @@ internal object DesktopStorage {
 
     internal class Store(
         private val file: Path,
+        private val name: String = file.fileName.toString().removeSuffix(".properties"),
     ) {
         private val lock = Any()
         private val properties = Properties()
@@ -99,24 +102,55 @@ internal object DesktopStorage {
             properties.stringPropertyNames()
         }
 
-        fun contains(key: String): Boolean = synchronized(lock) {
-            ensureLoaded()
-            properties.containsKey(key)
+        fun contains(key: String): Boolean = getString(key) != null
+
+        fun getString(key: String): String? {
+            val route = DesktopSharingKeys.route(name, key)
+            return synchronized(lock) {
+                ensureLoaded()
+                route.read(properties::getProperty)
+            }
         }
 
-        fun getString(key: String): String? = synchronized(lock) {
+        fun putString(key: String, value: String?) = editRouted(listOf(key), value)
+
+        private fun editRouted(keys: Iterable<String>, value: String?) {
+            val routes = keys.map { DesktopSharingKeys.route(name, it) }
+            updateRaw { read ->
+                val updates = linkedMapOf<String, String?>()
+                for (route in routes) {
+                    updates.putAll(route.write(value) { if (it in updates) updates[it] else read(it) })
+                }
+                updates
+            }
+        }
+
+        fun getRawString(key: String): String? = synchronized(lock) {
             ensureLoaded()
             properties.getProperty(key)
         }
 
-        fun putString(key: String, value: String?) = synchronized(lock) {
-            ensureLoaded()
-            val changed = if (value == null) {
-                properties.remove(key) != null
-            } else {
-                properties.setProperty(key, value) != value
+        /** Change a group of physical keys in one file write, bypassing profile routing. */
+        fun updateRaw(strict: Boolean = false, updates: ((String) -> String?) -> Map<String, String?>) {
+            val changed = synchronized(lock) {
+                ensureLoaded()
+                val edits = updates(properties::getProperty).filter { (key, value) -> properties.getProperty(key) != value }
+                val previous = if (strict) edits.keys.associateWith(properties::getProperty) else emptyMap()
+                for ((key, value) in edits) setRaw(key, value)
+                if (edits.isNotEmpty()) {
+                    val result = persist()
+                    if (strict && result.isFailure) {
+                        for ((key, value) in previous) setRaw(key, value)
+                        throw IllegalStateException("Settings could not be saved.", result.exceptionOrNull())
+                    }
+                }
+                edits.keys
             }
-            if (changed) persist()
+            if (changed.isNotEmpty()) SharingPlatform.storeChanged(name, changed)
+        }
+
+        private fun setRaw(key: String, value: String?) {
+            if (value == null) properties.remove(key) else properties.setProperty(key, value)
         }
 
         fun getBoolean(key: String): Boolean? =
@@ -149,19 +183,9 @@ internal object DesktopStorage {
             putString(key, json.encodeToString(values.toList()))
         }
 
-        fun remove(key: String) = synchronized(lock) {
-            ensureLoaded()
-            if (properties.remove(key) != null) persist()
-        }
+        fun remove(key: String) = putString(key, null)
 
-        fun removeAll(keys: Iterable<String>) = synchronized(lock) {
-            ensureLoaded()
-            var changed = false
-            keys.forEach { key ->
-                if (properties.remove(key) != null) changed = true
-            }
-            if (changed) persist()
-        }
+        fun removeAll(keys: Iterable<String>) = editRouted(keys, null)
 
         fun clearInMemory() = synchronized(lock) {
             properties.clear()
@@ -180,7 +204,7 @@ internal object DesktopStorage {
             }
         }
 
-        private fun persist() {
+        private fun persist(): Result<Unit> =
             runCatching {
                 DesktopCache.writeAtomically(file) { pending ->
                     Files.newOutputStream(pending).use { output ->
@@ -188,6 +212,5 @@ internal object DesktopStorage {
                     }
                 }
             }.onFailure { error -> log.w(error) { "could not save ${file.fileName}" } }
-        }
     }
 }
