@@ -28,9 +28,71 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.livetv.sports.*
 import com.nuvio.app.features.livetv.ui.isHoveredOrFocused
 import kotlinx.coroutines.launch
+
+private val desktopSportsHeroHeight = 184.dp
+
+@Composable
+internal fun DesktopMySportsHero(
+    games: List<SportsEvent>, matches: Map<String, List<ChannelMatch>>, follows: SportsFollows,
+    tables: Map<String, Standings>, now: Long, use24h: Boolean, hideScores: Boolean,
+    actions: SportsActions, modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 1068.dp // 1100 dp including the hub's side padding.
+        val standings = if (wide && !hideScores) remember(games, tables, follows) {
+            games.asSequence().map { it.leagueId }.distinct().firstNotNullOfOrNull { id ->
+                val league = SportsCatalog.league(id) ?: return@firstNotNullOfOrNull null
+                val table = tables[id] ?: return@firstNotNullOfOrNull null
+                val preview = previewRows(table, follows)
+                val rows = (preview.filter { follows.followsTeam(id, it.id) } + preview)
+                    .distinctBy { it.id }.take(4).sortedBy { it.pos }
+                if (rows.isEmpty()) null else Triple(league, table, rows)
+            }
+        } else null
+        val channels = if (wide && standings == null) remember(games, matches, now) {
+            liveOnChannels(games.filter { it.state == GameState.LIVE }, matches, now).take(2)
+        } else emptyList()
+        if (standings == null && channels.isEmpty()) {
+            DesktopSportsHero(games, matches, follows, now, use24h, hideScores, actions.onOpenGame, label = "Your teams")
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                DesktopSportsHero(games, matches, follows, now, use24h, hideScores, actions.onOpenGame,
+                    Modifier.weight(1f), label = "Your teams")
+                val panel = Modifier.width(320.dp).height(desktopSportsHeroHeight).padding(vertical = 3.dp)
+                if (standings != null) {
+                    val (league, table, rows) = standings
+                    LeagueTablePreview(league, follows, table, rows, panel, compact = true) { actions.onOpenLeague(league) }
+                } else {
+                    DesktopHeroChannels(channels, actions, panel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DesktopHeroChannels(games: List<LiveOnChannel>, actions: SportsActions, modifier: Modifier) {
+    val tokens = MaterialTheme.nuvio
+    Column(modifier.clip(desktopSportsShape).background(tokens.colors.surface).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Live on your channels", style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold, color = tokens.colors.textPrimary)
+        games.forEach { item ->
+            Column(Modifier.fillMaxWidth().clip(desktopSportsShape).clickable(onClickLabel = "Watch") {
+                actions.onPlay(item.match.channel, item.event.title)
+            }.padding(8.dp)) {
+                Text(item.event.title, style = MaterialTheme.typography.bodySmall, color = tokens.colors.textPrimary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.match.channel.name, style = MaterialTheme.typography.labelMedium, color = tokens.colors.accent,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
 
 @Composable
 internal fun DesktopSportsHero(
@@ -41,7 +103,7 @@ internal fun DesktopSportsHero(
     val pager = rememberPagerState { games.size }
     val scope = rememberCoroutineScope()
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().height(184.dp), key = { games[it].id }) { index ->
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().height(desktopSportsHeroHeight), key = { games[it].id }) { index ->
             val game = games[index]
             DesktopSportsHeroCard(game, matches[game.id], follows, now, use24h, hideScores, label) { onOpen(game) }
         }

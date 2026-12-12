@@ -340,11 +340,16 @@ private fun MySportsTab(
     ) {
         if (page.heroes.isNotEmpty()) {
             item(key = "hero") {
-                FeaturedGames(
-                    page.heroes, matches, follows, now, use24h, settings.hideScores,
-                    onOpen = actions.onOpenGame, label = "Your teams",
-                    modifier = Modifier.padding(horizontal = NuvioTokens.Space.s16),
-                )
+                if (sportsDesktopSkin) {
+                    DesktopMySportsHero(page.heroes, matches, follows, tables, now, use24h, settings.hideScores,
+                        actions, Modifier.padding(horizontal = NuvioTokens.Space.s16))
+                } else {
+                    FeaturedGames(
+                        page.heroes, matches, follows, now, use24h, settings.hideScores,
+                        onOpen = actions.onOpenGame, label = "Your teams",
+                        modifier = Modifier.padding(horizontal = NuvioTokens.Space.s16),
+                    )
+                }
             }
         }
         if (rows.isEmpty() && (!sportsDesktopSkin || page.heroes.isEmpty())) {

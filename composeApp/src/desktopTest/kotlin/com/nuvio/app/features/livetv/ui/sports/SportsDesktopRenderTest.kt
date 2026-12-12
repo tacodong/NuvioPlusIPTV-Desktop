@@ -20,15 +20,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
@@ -51,7 +60,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 
 /** Optional visual review, not a golden-image comparison. No window, app startup, or feeds. */
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class SportsDesktopRenderTest {
     @Test
     fun renderSportsHub() {
@@ -108,7 +117,7 @@ class SportsDesktopRenderTest {
             advance()
             assertFalse(before.contentEquals(png("03-card-hover")), "The offscreen pointer did not highlight the card")
         }
-        capture(content = { HubChrome(data, mine = false); AllEvents(data) }) {
+        capture(height = 968, content = { HubChrome(data, mine = false); AllEvents(data) }) {
             png("04-all-events")
         }
         var live by mutableStateOf(data.nflLive)
@@ -125,23 +134,43 @@ class SportsDesktopRenderTest {
             onOpenGame = { details++ }, onOpenLeague = {})
         capture(width = 738, height = 210, content = {
             Box(Modifier.padding(22.dp)) {
-                DesktopLiveOnChannelsRow(liveOnChannels(data.today, data.matches, data.now), data.now, true, false, playActions)
+                DesktopLiveOnChannelsRow(liveOnChannels(data.today.filter { it.state == GameState.LIVE }, data.matches, data.now), data.now, true, false, playActions)
             }
         }) {
             val before = pngBytes()
             sendPointerEvent(PointerEventType.Move, Offset(126f, 97f), type = PointerType.Mouse)
             advance()
+            fun detailsChip() = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+                .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Game details" } == true }
+            val chipPosition = assertNotNull(detailsChip(), "Mouse hover should reveal Game details").boundsInRoot.center
             assertFalse(before.contentEquals(png("06-card-details-hover")), "The watch card did not highlight")
             fun click(at: Offset) {
-                sendPointerEvent(PointerEventType.Press, at, type = PointerType.Mouse)
-                sendPointerEvent(PointerEventType.Release, at, type = PointerType.Mouse)
+                sendPointerEvent(PointerEventType.Move, at, type = PointerType.Mouse)
+                sendPointerEvent(PointerEventType.Press, at, type = PointerType.Mouse,
+                    button = PointerButton.Primary, buttons = PointerButtons(isPrimaryPressed = true))
+                sendPointerEvent(PointerEventType.Release, at, type = PointerType.Mouse, button = PointerButton.Primary)
                 advance()
             }
             click(Offset(126f, 97f))
             assertEquals(1, watches)
-            click(Offset(198f, 146f))
+            click(chipPosition)
             assertEquals(1, details)
             assertEquals(1, watches, "Clicking details also started playback")
+        }
+        capture(width = 400, height = 170, content = {
+            DesktopSportsGameCard(data.nflLive, data.follows, data.now, true, false, 2,
+                Modifier.width(222.dp), channelName = "FOX Sports", onOpenGame = { details++ }) { watches++ }
+        }) {
+            fun key(key: Key) {
+                sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
+                sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+                advance()
+            }
+            key(Key.Tab)
+            key(Key.Tab)
+            key(Key.Enter)
+            assertEquals(2, details, "Keyboard focus should reveal and reach Game details")
+            assertEquals(1, watches, "Keyboard details activation also started playback")
         }
     }
 
@@ -181,8 +210,8 @@ class SportsDesktopRenderTest {
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item(key = "hero") {
-                FeaturedGames(page.heroes, data.matches, data.follows, data.now, true, false, {},
-                    Modifier.padding(horizontal = 16.dp), label = "Your teams")
+                DesktopMySportsHero(page.heroes, data.matches, data.follows, data.tables, data.now, true, false,
+                    data.actions, Modifier.padding(horizontal = 16.dp))
             }
             items(rows, key = { it.key }) { row ->
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -205,7 +234,7 @@ class SportsDesktopRenderTest {
     @Composable
     private fun AllEvents(data: Fixtures) {
         // AllEventsTab observes live channels, repository settings and day-load side effects.
-        // Rebuild only its stateless layout, using the production hero, cards, headers and grid rows.
+        // Render the live channel strip and league grids, as when scrolled past the hero.
         listOf(listOf("All", "🏈 Football", "🏀 Basketball"), listOf("Yesterday", "Today", "Tomorrow", "Tue", "Wed", "Thu", "Fri", "Sat"))
             .forEachIndexed { index, labels ->
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -215,14 +244,11 @@ class SportsDesktopRenderTest {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val columns = ((maxWidth - 22.dp) / 232.dp).toInt().coerceIn(1, 8)
             val live = data.today.filter { it.state == GameState.LIVE }
-            // Start at Leagues to show both six-column grids within the 900 px viewport.
-            val state = rememberLazyListState(initialFirstVisibleItemIndex = 2)
             LazyColumn(
-                Modifier.fillMaxSize(), state = state,
+                Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = nuvioSafeBottomPadding(16.dp)),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { FeaturedGames(live, data.matches, data.follows, data.now, true, false, {}) }
                 item { DesktopLiveOnChannelsRow(liveOnChannels(live, data.matches, data.now), data.now, true, false, data.actions) }
                 item {
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -322,11 +348,18 @@ class SportsDesktopRenderTest {
             leagues = setOf(nfl, nba),
             reminders = listOf(SportsReminder(upcoming.id, upcoming.title, upcoming.startMs)),
         )
-        val tables = mapOf(nfl to table(det, "NFC North", "NFC", "WWLWW"), nba to table(bos, "Atlantic", "Eastern", "WLWWW"))
-        private fun table(team: TeamInfo, division: String, conference: String, form: String) = Standings(
-            team.leagueId, "2025", StandingsKind.RECORD, emptyList(),
-            listOf(StandingsGroup(division, conference,
-                listOf(StandingsRow(team.id, team.name, team.name, team.abbr, null, 1, emptyMap(), form = form)))),
+        val tables = mapOf(
+            nfl to table(listOf(det, gb, chi, phi), "NFC North", "NFC", "WWLWW"),
+            nba to table(listOf(bos, nyk, den, lal), "Atlantic", "Eastern", "WLWWW"),
+        )
+        private fun table(teams: List<TeamInfo>, division: String, conference: String, form: String) = Standings(
+            teams.first().leagueId, "2025", StandingsKind.RECORD,
+            listOf(StandingsColumn("w", "W"), StandingsColumn("l", "L"), StandingsColumn("pct", "PCT")),
+            listOf(StandingsGroup(division, conference, teams.mapIndexed { i, team ->
+                val (w, l) = checkNotNull(team.record).split('-').map(String::toInt)
+                StandingsRow(team.id, team.name, team.name, team.abbr, null, i + 1,
+                    mapOf("w" to w.toString(), "l" to l.toString(), "pct" to "0.${w * 1000 / (w + l)}"), form = form)
+            })),
             "Fixture", now,
         )
 
