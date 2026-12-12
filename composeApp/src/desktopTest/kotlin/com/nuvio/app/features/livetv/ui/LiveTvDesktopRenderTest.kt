@@ -339,7 +339,7 @@ class LiveTvDesktopRenderTest {
                 }
             }.withScene {
                 assertTrue(text("Search games, teams, leagues…").boundsInRoot.width < 470)
-                text("● LIVE") // A clipped hero rail hid the status row at initial scroll position.
+                text("LIVE") // A clipped hero rail hid the status row at initial scroll position (desktop skin badge).
                 // The last occurrence is in the league grid, after the featured rail.
                 assertTrue(text("Wolves", last = true).boundsInRoot.left < text("Bears", last = true).boundsInRoot.left)
                 assertEquals(text("Wolves", last = true).boundsInRoot.top, text("Bears", last = true).boundsInRoot.top, 2f)
