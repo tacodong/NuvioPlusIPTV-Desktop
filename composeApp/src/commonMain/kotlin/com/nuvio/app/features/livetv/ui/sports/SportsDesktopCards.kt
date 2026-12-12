@@ -3,6 +3,7 @@ package com.nuvio.app.features.livetv.ui.sports
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -140,13 +142,16 @@ internal fun DesktopSportsGameCard(
     val sport = league?.sport ?: Sport.OTHER
     val sides = ev.ordered(sport)
     val interaction = remember { MutableInteractionSource() }
+    val detailsInteraction = if (onOpenGame != null) remember { MutableInteractionSource() } else null
+    val cardActive = interaction.isHoveredOrFocused()
+    val detailsActive = detailsInteraction?.isHoveredOrFocused() == true
     val scoreVisible = ev.hasScore && !hideScores
     val isLive = ev.state == GameState.LIVE
     val hasReminder = ev.state == GameState.PRE && ev.hasTime
     val recording = ev.state != GameState.POST && ev.hasTime && SportsRecordings.forEvent(ev) != null
     Column(
         modifier.heightIn(min = 96.dp).desktopSportsFrame(interaction)
-            .combinedClickable(interactionSource = interaction, onClickLabel = if (channelName != null) "Watch" else null,
+            .combinedClickable(interactionSource = interaction, onClickLabel = if (onOpenGame != null || channelName != null) "Watch" else null,
                 onLongClickLabel = if (onOpenGame != null) "Open game" else null, onLongClick = onOpenGame, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -190,9 +195,28 @@ internal fun DesktopSportsGameCard(
         } else {
             val detail = channelName ?: ev.situation?.takeIf { isLive && !hideScores }
                 ?: if (channels == 0 && ev.state != GameState.POST) "Not on your channels" else null
-            detail?.let { DesktopSportsNote(it) }
+            if (onOpenGame != null) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.weight(1f)) { detail?.let { DesktopSportsNote(it) } }
+                    if (detailsInteraction != null && (cardActive || detailsActive)) DesktopGameDetailsChip(detailsInteraction, onOpenGame)
+                }
+            } else detail?.let { DesktopSportsNote(it) }
         }
         DesktopSportsLiveProgress(ev, hideScores)
+    }
+}
+
+@Composable
+private fun DesktopGameDetailsChip(interaction: MutableInteractionSource, onClick: () -> Unit) {
+    val active = interaction.isHoveredOrFocused()
+    val accent = MaterialTheme.nuvio.colors.accent
+    Box(Modifier.heightIn(min = 28.dp).clip(CircleShape)
+        .background(if (active) accent else Color.White.copy(alpha = 0.13f))
+        .clickable(interactionSource = interaction, role = Role.Button, onClick = onClick).padding(horizontal = 9.dp),
+        contentAlignment = Alignment.Center) {
+        Text("Game details", color = if (active) MaterialTheme.colorScheme.onPrimary else Color.White,
+            style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 

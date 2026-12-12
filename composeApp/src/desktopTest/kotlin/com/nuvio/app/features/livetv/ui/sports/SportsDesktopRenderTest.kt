@@ -46,6 +46,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 
@@ -117,6 +118,30 @@ class SportsDesktopRenderTest {
             live = live.copy(home = checkNotNull(live.home).copy(score = "27"))
             advance()
             assertFalse(before.contentEquals(png("05-cards-closeup")), "The score update did not render")
+        }
+        var watches = 0
+        var details = 0
+        val playActions = SportsActions(onPlay = { _, _ -> watches++ }, onPlayCatchup = { _, _ -> },
+            onOpenGame = { details++ }, onOpenLeague = {})
+        capture(width = 738, height = 210, content = {
+            Box(Modifier.padding(22.dp)) {
+                DesktopLiveOnChannelsRow(liveOnChannels(data.today, data.matches, data.now), data.now, true, false, playActions)
+            }
+        }) {
+            val before = pngBytes()
+            sendPointerEvent(PointerEventType.Move, Offset(126f, 97f), type = PointerType.Mouse)
+            advance()
+            assertFalse(before.contentEquals(png("06-card-details-hover")), "The watch card did not highlight")
+            fun click(at: Offset) {
+                sendPointerEvent(PointerEventType.Press, at, type = PointerType.Mouse)
+                sendPointerEvent(PointerEventType.Release, at, type = PointerType.Mouse)
+                advance()
+            }
+            click(Offset(126f, 97f))
+            assertEquals(1, watches)
+            click(Offset(198f, 146f))
+            assertEquals(1, details)
+            assertEquals(1, watches, "Clicking details also started playback")
         }
     }
 
