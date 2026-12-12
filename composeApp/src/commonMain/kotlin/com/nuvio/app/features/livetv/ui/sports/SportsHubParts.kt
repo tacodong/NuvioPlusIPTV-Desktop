@@ -146,6 +146,10 @@ internal fun FeaturedGames(
     label: String? = null,
 ) {
     if (games.isEmpty()) return
+    if (sportsDesktopSkin) {
+        DesktopSportsHero(games, matches, follows, now, use24h, hideScores, onOpen, modifier, label)
+        return
+    }
     val pager = rememberPagerState { games.size }
     Box(modifier = modifier.fillMaxWidth().height(188.dp)) {
         val pageSize = if (isWideLiveTvWindow()) remember(games.size) {
@@ -295,6 +299,10 @@ internal fun LiveOnChannelsRow(
     actions: SportsActions,
 ) {
     if (games.isEmpty()) return
+    if (sportsDesktopSkin) {
+        DesktopLiveOnChannelsRow(games, now, use24h, hideScores, actions)
+        return
+    }
     val tokens = MaterialTheme.nuvio
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
@@ -381,6 +389,11 @@ internal fun LeagueGroupHeader(
     onOpenLeague: (() -> Unit)?,
     wide: Boolean = false,
 ) {
+    if (sportsDesktopSkin) {
+        DesktopLeagueGroupHeader(name, live, onChannels, total, open, onToggle, onOpenLeague,
+            hasTable = league != null && SportsRepository.mayHaveTable(league))
+        return
+    }
     val tokens = MaterialTheme.nuvio
     val interaction = if (wide) remember { MutableInteractionSource() } else null
     val highlighted = interaction?.isHoveredOrFocused() == true
@@ -465,7 +478,6 @@ internal fun NextMatchDayNote(title: String, detail: String?) {
  */
 @Composable
 internal fun LeagueTablePreview(league: League, follows: SportsFollows, hideScores: Boolean, onFullTable: () -> Unit) {
-    val tokens = MaterialTheme.nuvio
     val repo = SportsRepository
     val mayHave = remember(league.id) { repo.mayHaveTable(league) }
     if (!mayHave || hideScores) return
@@ -474,15 +486,25 @@ internal fun LeagueTablePreview(league: League, follows: SportsFollows, hideScor
     val table = tables[league.id] ?: return
     val rows = remember(table, follows) { previewRows(table, follows) }
     if (rows.isEmpty()) return
+    LeagueTablePreview(league, follows, table, rows, onFullTable = onFullTable)
+}
+
+@Composable
+internal fun LeagueTablePreview(
+    league: League, follows: SportsFollows, table: Standings, rows: List<StandingsRow>,
+    modifier: Modifier = Modifier, compact: Boolean = false, onFullTable: () -> Unit,
+) {
+    val tokens = MaterialTheme.nuvio
     val columns = remember(table) { previewColumns(table) }
+    val statWidth = if (compact) 52.dp else 38.dp
     Column(
-        modifier = Modifier.fillMaxWidth().clip(tokens.shapes.card).background(tokens.colors.surface).padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s10),
+        modifier = modifier.fillMaxWidth().clip(tokens.shapes.card).background(tokens.colors.surface).padding(horizontal = NuvioTokens.Space.s12, vertical = if (compact) 6.dp else NuvioTokens.Space.s10),
         verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s2),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${league.name} table", style = MaterialTheme.typography.titleSmall, color = tokens.colors.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(
-                modifier = Modifier.heightIn(min = 40.dp).clip(CircleShape).clickable(onClick = onFullTable).padding(horizontal = NuvioTokens.Space.s8),
+                modifier = Modifier.heightIn(min = if (compact) 34.dp else 40.dp).clip(CircleShape).clickable(onClick = onFullTable).padding(horizontal = NuvioTokens.Space.s8),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Full table", style = MaterialTheme.typography.labelLarge, color = tokens.colors.accent, fontWeight = FontWeight.SemiBold)
@@ -492,16 +514,16 @@ internal fun LeagueTablePreview(league: League, follows: SportsFollows, hideScor
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 22.dp)) {
             Text("#", style = MaterialTheme.typography.labelSmall, color = tokens.colors.textMuted, modifier = Modifier.width(26.dp))
             Text("Team", style = MaterialTheme.typography.labelSmall, color = tokens.colors.textMuted, modifier = Modifier.weight(1f))
-            columns.forEach { c -> Text(c.label, style = MaterialTheme.typography.labelSmall, color = tokens.colors.textMuted, textAlign = TextAlign.End, modifier = Modifier.width(38.dp)) }
+            columns.forEach { c -> Text(c.label, style = MaterialTheme.typography.labelSmall, color = tokens.colors.textMuted, textAlign = TextAlign.End, modifier = Modifier.width(statWidth)) }
         }
         var last = 0
         rows.forEach { r ->
-            if (last > 0 && r.pos > last + 1) Text("···", style = MaterialTheme.typography.labelSmall, color = tokens.colors.textMuted, modifier = Modifier.padding(start = 26.dp))
+            if (!compact && last > 0 && r.pos > last + 1) Text("···", style = MaterialTheme.typography.labelSmall, color = tokens.colors.textMuted, modifier = Modifier.padding(start = 26.dp))
             last = r.pos
             val mine = follows.followsTeam(league.id, r.id)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).clip(RoundedCornerShape(NuvioTokens.Radius.sm))
+                modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 25.dp else 32.dp).clip(RoundedCornerShape(NuvioTokens.Radius.sm))
                     .background(if (mine) tokens.colors.background.copy(alpha = 0.5f) else Color.Transparent),
             ) {
                 Text(r.pos.toString(), style = MaterialTheme.typography.labelMedium, color = tokens.colors.textMuted, modifier = Modifier.width(26.dp).padding(start = NuvioTokens.Space.s4))
@@ -509,20 +531,21 @@ internal fun LeagueTablePreview(league: League, follows: SportsFollows, hideScor
                     r.logo?.let { AsyncImage(model = it, contentDescription = null, modifier = Modifier.fillMaxSize().padding(2.dp), contentScale = ContentScale.Fit) }
                 }
                 Spacer(Modifier.width(NuvioTokens.Space.s8))
-                Text(r.shortName.ifBlank { r.name }, style = MaterialTheme.typography.bodySmall, color = tokens.colors.textPrimary, fontWeight = if (mine) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(r.shortName.ifBlank { r.name }, style = MaterialTheme.typography.bodySmall, color = tokens.colors.textPrimary, fontWeight = if (mine) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = compact))
                 if (mine) Icon(Icons.Filled.Star, contentDescription = "You follow this team", tint = Color(0xFFF5C400), modifier = Modifier.padding(start = NuvioTokens.Space.s4).size(12.dp))
-                Spacer(Modifier.weight(1f))
+                if (!compact) Spacer(Modifier.weight(1f))
                 columns.forEachIndexed { i, c ->
-                    Text(r.values[c.key] ?: "–", style = MaterialTheme.typography.bodySmall, color = tokens.colors.textPrimary, fontWeight = if (i == columns.lastIndex) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.End, modifier = Modifier.width(38.dp))
+                    Text(r.values[c.key] ?: "–", style = MaterialTheme.typography.bodySmall, color = tokens.colors.textPrimary, fontWeight = if (i == columns.lastIndex) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.End, modifier = Modifier.width(statWidth),
+                        maxLines = if (compact) 1 else Int.MAX_VALUE, overflow = if (compact) TextOverflow.Ellipsis else TextOverflow.Clip)
                 }
             }
         }
-        Text("Top 4 plus the teams you follow", style = MaterialTheme.typography.labelSmall, color = tokens.colors.textMuted, modifier = Modifier.padding(top = NuvioTokens.Space.s4))
+        if (!compact) Text("Top 4 plus the teams you follow", style = MaterialTheme.typography.labelSmall, color = tokens.colors.textMuted, modifier = Modifier.padding(top = NuvioTokens.Space.s4))
     }
 }
 
 /** The whole league in one list (a merged view when it's split into divisions); none for one-table-per-conference leagues. */
-private fun previewRows(table: Standings, follows: SportsFollows): List<StandingsRow> {
+internal fun previewRows(table: Standings, follows: SportsFollows): List<StandingsRow> {
     if (table.groupTabs) return emptyList()
     val all = if (table.groups.size == 1) table.groups.first().rows
         else table.view(StandingsView.LEAGUE, null).firstOrNull()?.rows.orEmpty()

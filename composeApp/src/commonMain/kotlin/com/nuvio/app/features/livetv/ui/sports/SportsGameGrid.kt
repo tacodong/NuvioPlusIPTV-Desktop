@@ -24,7 +24,8 @@ internal fun LazyListScope.sportsGameRows(
     val rows = games.chunked(columns)
     items(rows.size, key = { index -> "$section/${rows[index].first().id}" }, contentType = { "sports-game-row" }) { index ->
         val row = rows[index]
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().then(if (sportsDesktopSkin) desktopSportsGridRowHeight else Modifier),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             row.forEach { game -> key(game.id) { card(game, Modifier.weight(1f)) } }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }

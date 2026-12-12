@@ -14,6 +14,7 @@ import com.nuvio.app.features.livetv.sports.SportsAutoplay
 import com.nuvio.app.features.livetv.sports.SportsCatalog
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -327,6 +328,7 @@ private fun MySportsTab(
     }
     val ready = prepared?.forQuery(follows)
     val page = ready ?: emptyMySportsPage
+    val rows = remember(page) { if (sportsDesktopSkin) desktopSportsRows(page) else page.rows }
     if (follows.isEmpty) {
         EmptyNote(stringResource(Res.string.livetv_sports_nothing_followed), stringResource(Res.string.livetv_sports_pick_teams), onPick)
         return
@@ -338,27 +340,38 @@ private fun MySportsTab(
     ) {
         if (page.heroes.isNotEmpty()) {
             item(key = "hero") {
-                FeaturedGames(
-                    page.heroes, matches, follows, now, use24h, settings.hideScores,
-                    onOpen = actions.onOpenGame, label = "Your teams",
-                    modifier = Modifier.padding(horizontal = NuvioTokens.Space.s16),
-                )
+                if (sportsDesktopSkin) {
+                    DesktopMySportsHero(page.heroes, matches, follows, tables, now, use24h, settings.hideScores,
+                        actions, Modifier.padding(horizontal = NuvioTokens.Space.s16))
+                } else {
+                    FeaturedGames(
+                        page.heroes, matches, follows, now, use24h, settings.hideScores,
+                        onOpen = actions.onOpenGame, label = "Your teams",
+                        modifier = Modifier.padding(horizontal = NuvioTokens.Space.s16),
+                    )
+                }
             }
         }
-        if (page.rows.isEmpty()) {
+        if (rows.isEmpty() && (!sportsDesktopSkin || page.heroes.isEmpty())) {
             item { Text(if (ready == null) "Getting today's games…" else stringResource(Res.string.livetv_sports_nothing_today), style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textMuted, modifier = Modifier.padding(NuvioTokens.Space.s16)) }
         }
-        items(page.rows, key = { it.key }) { row ->
+        items(rows, key = { it.key }) { row ->
             Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s10)) {
                 MySportsRowHeader(row, tables, now, actions)
+                if (row.events.isEmpty() && sportsDesktopSkin) return@Column
                 val state = rememberLazyListState(initialFirstVisibleItemIndex = row.startIndex.coerceIn(0, (row.events.size - 1).coerceAtLeast(0)))
                 LazyRow(
                     state = state,
-                    contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s16),
+                    modifier = if (sportsDesktopSkin) Modifier.clipToBounds() else Modifier,
+                    contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s16, vertical = if (sportsDesktopSkin) 3.dp else 0.dp),
                     horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s10),
                 ) {
                     items(row.events, key = { it.id }) { ev ->
-                        RowCard(
+                        if (sportsDesktopSkin) {
+                            DesktopSportsGameCard(ev, follows, now, use24h, settings.hideScores,
+                                channels = channelCount(ev, matches), modifier = Modifier.width(222.dp),
+                                onHighlights = { onHighlights(ev) }) { SportsAutoplay.selectGame(ev, actions) }
+                        } else RowCard(
                             ev, follows, now, use24h, settings.hideScores,
                             channels = channelCount(ev, matches),
                             onHighlights = { onHighlights(ev) },
@@ -382,6 +395,10 @@ private fun MySportsRowHeader(
     now: Long,
     actions: SportsActions,
 ) {
+    if (sportsDesktopSkin) {
+        DesktopMySportsHeader(row, tables, now, actions)
+        return
+    }
     val tokens = MaterialTheme.nuvio
     val repo = SportsRepository
     val team = row.team
@@ -544,7 +561,8 @@ internal fun AllEventsTab(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = if (wide) sportsGameColumns(maxWidth - 32.dp) else 1
+        val columns = if (sportsDesktopSkin) ((maxWidth - 22.dp) / 232.dp).toInt().coerceIn(1, 8)
+        else if (wide) sportsGameColumns(maxWidth - 32.dp) else 1
         Column(Modifier.fillMaxSize()) {
             if (sports.isNotEmpty()) {
                 LazyRow(
@@ -613,14 +631,14 @@ internal fun AllEventsTab(
                             }
                         }
                     }
-                    if (wide) {
+                    if (wide || sportsDesktopSkin) {
                         sportsGameRows("p", all, columns) { ev, modifier ->
-                            GameCard(ev, follows, now, use24h, settings.hideScores, channelCount(ev, matches), modifier,
+                            SportsHubGameCard(ev, follows, now, use24h, settings.hideScores, channelCount(ev, matches), modifier,
                                 showLeague = false, onHighlights = { onHighlights(ev) }) { SportsAutoplay.selectGame(ev, actions) }
                         }
                     } else {
                         items(all, key = { "p/" + it.id }) { ev ->
-                            GameCard(
+                            SportsHubGameCard(
                                 ev, follows, now, use24h, settings.hideScores, channels = channelCount(ev, matches),
                                 showLeague = false, onHighlights = { onHighlights(ev) },
                             ) { SportsAutoplay.selectGame(ev, actions) }
@@ -657,7 +675,7 @@ internal fun AllEventsTab(
                             )
                         }
                     }
-                    if (wide) {
+                    if (wide || sportsDesktopSkin) {
                         groups.forEach { g ->
                             val isOpenNow = isOpen(g.leagueId)
                             item(key = "g/" + g.leagueId) {
@@ -673,7 +691,7 @@ internal fun AllEventsTab(
                             }
                             if (isOpenNow) {
                                 sportsGameRows("games/${g.leagueId}", g.games, columns) { ev, modifier ->
-                                    GameCard(ev, follows, now, use24h, settings.hideScores, channelCount(ev, matches), modifier,
+                                    SportsHubGameCard(ev, follows, now, use24h, settings.hideScores, channelCount(ev, matches), modifier,
                                         showLeague = false, onHighlights = { onHighlights(ev) }) { SportsAutoplay.selectGame(ev, actions) }
                                 }
                             }
@@ -699,7 +717,7 @@ internal fun AllEventsTab(
                                     ) {
                                         g.games.forEach { ev ->
                                             androidx.compose.runtime.key(ev.id) {
-                                                GameCard(
+                                                SportsHubGameCard(
                                                     ev, follows, now, use24h, settings.hideScores, channels = channelCount(ev, matches),
                                                     showLeague = false, onHighlights = { onHighlights(ev) },
                                                 ) { SportsAutoplay.selectGame(ev, actions) }
