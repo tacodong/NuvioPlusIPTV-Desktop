@@ -52,9 +52,15 @@ internal fun DesktopMySportsHeader(row: SportsRow, tables: Map<String, Standings
         row.kind == SportsRow.Kind.UPCOMING -> "Games from your follows"
         else -> null
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        DesktopSportsSectionText(row.title, subtitle, Modifier.weight(1f))
-        league?.takeIf { SportsRepository.mayHaveTable(it) }?.let { DesktopSportsTableLink { actions.onOpenLeague(it) } }
+    val tableLeague = league?.takeIf { SportsRepository.mayHaveTable(it) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(row.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.nuvio.colors.textPrimary, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            tableLeague?.let { DesktopSportsTableLink { actions.onOpenLeague(it) } }
+        }
+        DesktopSportsSectionSubtitle(subtitle)
     }
 }
 
@@ -82,9 +88,14 @@ private fun DesktopSportsSectionText(title: String, subtitle: String?, modifier:
     Column(modifier) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = tokens.colors.textPrimary,
             fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.labelSmall,
-            color = tokens.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        DesktopSportsSectionSubtitle(subtitle)
     }
+}
+
+@Composable
+private fun DesktopSportsSectionSubtitle(subtitle: String?) {
+    if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.nuvio.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
