@@ -22,6 +22,7 @@ import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.MpvErrorLog
 import com.nuvio.app.features.player.PlayerEngineController
 import com.nuvio.app.features.player.PlayerMediaInfo
+import com.nuvio.app.features.player.AUDIO_DRM_ERROR_PREFIX
 import com.nuvio.app.features.player.mpvHttpStatusCode
 import com.nuvio.app.features.player.mpvMediaInfo
 import com.nuvio.app.features.player.PlayerPlaybackSnapshot
@@ -154,21 +155,20 @@ internal class NativePlayerController(
         return object : NativePlayerEventSink {
             override fun onPlayerEvent(type: String, value: Double) {
                 val logLine = errorLog.logLine()
-                val errorMessage = if (type == "mpvEndFileError") {
+                val audioError = type == "mpvEndFileAudioError"
+                val errorMessage = if (audioError || type == "mpvEndFileError") {
                     mpvEndFileErrorMessage(value.toInt(), logLine).also { message ->
                         log.w { "mpv_error code=${value.toInt()} source=${source.sourceUrl.toPlaybackLogKey()} message=${message.replace('\n', ' ')}" }
                     }
-                } else {
-                    null
-                }
+                } else null
                 SwingUtilities.invokeLater {
+                    if (releaseRequested || pendingSource !== source) return@invokeLater
                     if (errorMessage != null) {
-                        if (!releaseRequested && pendingSource === source &&
-                            !retryWithOtherUserAgent(source, mpvHttpStatusCode(logLine))
-                        ) {
-                            source.onError(errorMessage)
-                        }
-                    } else if (!releaseRequested && pendingSource === source) {
+                        val httpStatus = mpvHttpStatusCode(logLine)
+                        if (retryWithOtherUserAgent(source, httpStatus)) return@invokeLater
+                        val offerAudioFallback = audioError && httpStatus == null && !guidePreview && !source.disableAudio
+                        source.onError(if (offerAudioFallback) AUDIO_DRM_ERROR_PREFIX + errorMessage else errorMessage)
+                    } else {
                         handlePlayerEvent(type, value)
                     }
                 }
@@ -192,6 +192,7 @@ internal class NativePlayerController(
         nvidiaRtxSuperResolutionEnabled: Boolean,
         nvidiaRtxHdrEnabled: Boolean = false,
         continuousLive: Boolean = false,
+        disableAudio: Boolean = false,
         onError: (String?) -> Unit,
     ) {
         val requestedHeaders = DesktopPlaybackUserAgent.withDefaultUserAgent(sourceHeaders)
@@ -222,6 +223,7 @@ internal class NativePlayerController(
                 nvidiaRtxHdrEnabled = nvidiaRtxHdrEnabled,
                 continuousLive = continuousLive && !guidePreview,
                 timeshift = timeshift?.let(::DesktopLiveTimeshift),
+                disableAudio = disableAudio,
                 onError = onError,
             )
         )
@@ -440,6 +442,9 @@ internal class NativePlayerController(
                         eventSinkFor(pending),
                     ).also { if (it == 0L) error("Native player did not return a handle.") }
                 }.onSuccess { created ->
+                    if (pending.disableAudio) {
+                        runCatching { NativePlayerBridge.selectAudioTrack(created, -1) }
+                    }
                     val accepted = synchronized(lifecycleLock) {
                         if (!releaseRequested && terminalReleaseFailure == null && pendingSource === pending) {
                             publishedSource = pending
@@ -1295,6 +1300,22 @@ internal class NativePlayerController(
         }
     }
 
+    override fun playWithoutAudio() {
+        val source = pendingSource ?: return
+        val positionMs = readState<Long?>(null) { current ->
+            if (publishedSource === source) NativePlayerBridge.positionMs(current).takeIf { it > 0L }
+            else null
+        } ?: source.initialPositionMs
+        attachSource(
+            source.copy(
+                playWhenReady = true,
+                initialPositionMs = if (source.continuousLive) 0L else positionMs,
+                timeshift = source.timeshift?.fresh(),
+                disableAudio = true,
+            )
+        )
+    }
+
     override fun retry() {
         val source = pendingSource ?: return
         attach(
@@ -1307,6 +1328,7 @@ internal class NativePlayerController(
             nvidiaRtxSuperResolutionEnabled = source.nvidiaRtxSuperResolutionEnabled,
             nvidiaRtxHdrEnabled = source.nvidiaRtxHdrEnabled,
             continuousLive = source.continuousLive,
+            disableAudio = source.disableAudio,
             onError = source.onError,
         )
     }
@@ -1316,8 +1338,9 @@ internal class NativePlayerController(
         handle.takeIf { it != 0L }?.let { NativePlayerBridge.setSpeed(it, speed) }
     }
 
-    override fun getAudioTracks(): List<AudioTrack> =
-        decodeTracks { NativePlayerBridge.audioTracksJson(it) }.map { track ->
+    override fun getAudioTracks(): List<AudioTrack> {
+        if (publishedSource?.disableAudio == true) return emptyList()
+        return decodeTracks { NativePlayerBridge.audioTracksJson(it) }.map { track ->
             AudioTrack(
                 index = track.index,
                 id = track.id,
@@ -1326,6 +1349,7 @@ internal class NativePlayerController(
                 isSelected = track.selected,
             )
         }
+    }
 
     override suspend fun getChapters(): List<PlayerChapter> {
         if (!PlayerSettingsRepository.uiState.value.androidExoChaptersEnabled) return emptyList()
@@ -1380,12 +1404,14 @@ internal class NativePlayerController(
     }
 
     override fun applyAudioLanguagePreferences(languages: List<String>) {
+        if (publishedSource?.disableAudio == true) return
         handle.takeIf { it != 0L }?.let { NativePlayerBridge.setAudioLanguages(it, languages.joinToString(",")) }
         val trackIndex = findPreferredAudioTrackIndex(getAudioTracks(), languages)
         if (trackIndex >= 0) selectAudioTrack(trackIndex)
     }
 
     override fun selectAudioTrack(index: Int) {
+        if (publishedSource?.disableAudio == true) return
         val current = handle.takeIf { it != 0L } ?: return
         val tracks = decodeTracks { NativePlayerBridge.audioTracksJson(it) }
         val trackId = resolveTrackId(index, tracks) ?: run {
@@ -1625,6 +1651,7 @@ private data class PendingSource(
     val nvidiaRtxHdrEnabled: Boolean,
     val continuousLive: Boolean,
     val timeshift: DesktopLiveTimeshift?,
+    val disableAudio: Boolean,
     val onError: (String?) -> Unit,
 )
 

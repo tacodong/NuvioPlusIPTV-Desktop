@@ -44,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.features.details.MetaDetailsRepository
@@ -77,12 +79,15 @@ import org.jetbrains.compose.resources.stringResource
 
 private val playerControlsLog = Logger.withTag("PlayerControls")
 
+internal const val AUDIO_DRM_ERROR_PREFIX = "[audio-drm] "
+
 @Composable
 internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     partyPanelWidth: Dp,
     partyPanelInset: Dp,
     dockPartyPanel: Boolean,
 ) {
+    val audioUnavailableHint = stringResource(Res.string.compose_player_audio_unavailable_hint)
     val runtime = this
     val systemBackRegistration = args.onSystemBackHandlerChanged
     DisposableEffect(runtime, systemBackRegistration) {
@@ -759,7 +764,14 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         if (message != null && !isDesktop && !playingSavedPlaylistDocument && maybeFailoverPlaybackEngine(resolvedAutoEngine)) {
                             return@PlatformPlayerSurface
                         }
-                        errorMessage = message
+                        val audioDrmError = message?.startsWith(AUDIO_DRM_ERROR_PREFIX) == true
+                        val displayMessage = message?.removePrefix(AUDIO_DRM_ERROR_PREFIX)
+                        audioOnlyFallbackAvailable = audioDrmError
+                        errorMessage = if (audioDrmError && displayMessage != null) {
+                            "$displayMessage\n\n$audioUnavailableHint"
+                        } else {
+                            message
+                        }
                         if (message != null) {
                             scrubbingPositionMs = null
                             controlsVisible = !playerControlsLocked
@@ -2111,6 +2123,29 @@ private fun BoxScope.RenderPlaybackOverlays(
 ) {
     RecordingCommercialSkipOverlay(runtime)
     runtime.run {
+        val playbackError = errorMessage
+        val playWithoutAudio: (() -> Unit)? = playerController?.takeIf { audioOnlyFallbackAvailable }?.let { controller ->
+            {
+                errorMessage = null
+                audioOnlyFallbackAvailable = false
+                shouldPlay = true
+                controller.playWithoutAudio()
+            }
+        }
+        // A separate window keeps the action reachable above the desktop native player.
+        val desktopAudioFallbackError = playbackError?.takeIf { isDesktop && playWithoutAudio != null }
+        if (desktopAudioFallbackError != null) {
+            Dialog(
+                onDismissRequest = { requestBack() },
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                ErrorModal(
+                    message = desktopAudioFallbackError,
+                    onPlayWithoutAudio = playWithoutAudio,
+                    onDismiss = { requestBack() },
+                )
+            }
+        }
         PlayerPlaybackOverlays(
             playerControlsLocked = playerControlsLocked,
             useLegacyLayout = isDesktop || playerSettingsUiState.useLegacyPlayerLayout,
@@ -2170,7 +2205,8 @@ private fun BoxScope.RenderPlaybackOverlays(
             stillWatchingCountdown = stillWatchingCountdown,
             onContinueStillWatching = { if (!partyBlocksControl()) onStillWatchingContinue() },
             onExitStillWatching = { exitFromStillWatching() },
-            errorMessage = errorMessage,
+            errorMessage = playbackError.takeUnless { desktopAudioFallbackError != null },
+            onPlayWithoutAudio = playWithoutAudio,
             onDismissError = { requestBack() },
         )
     }
