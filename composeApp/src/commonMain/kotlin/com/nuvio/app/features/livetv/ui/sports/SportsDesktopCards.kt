@@ -116,6 +116,8 @@ internal fun desktopSportsStatus(event: SportsEvent, now: Long, use24h: Boolean,
             ?: if (hideScores) "On now" else cornerStatus(event, use24h, hideScores)
     } else whenLabel(event, now, use24h, hideScores)
 
+internal val desktopSportsGridRowHeight = Modifier.height(IntrinsicSize.Min)
+
 /** The hub alone opts in; detail and league screens still use the original card. */
 @Composable
 internal fun SportsHubGameCard(
@@ -124,7 +126,7 @@ internal fun SportsHubGameCard(
     onHighlights: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
     if (sportsDesktopSkin) {
-        DesktopSportsGameCard(ev, follows, now, use24h, hideScores, channels, modifier.fillMaxWidth(), showLeague, onHighlights, onClick = onClick)
+        DesktopSportsGameCard(ev, follows, now, use24h, hideScores, channels, modifier.fillMaxWidth().fillMaxHeight(), showLeague, onHighlights, gridFooter = true, onClick = onClick)
     } else {
         GameCard(ev, follows, now, use24h, hideScores, channels, modifier, showLeague, onHighlights, onClick)
     }
@@ -136,7 +138,7 @@ internal fun DesktopSportsGameCard(
     ev: SportsEvent, follows: SportsFollows, now: Long, use24h: Boolean, hideScores: Boolean,
     channels: Int?, modifier: Modifier = Modifier, showLeague: Boolean = true,
     onHighlights: (() -> Unit)? = null, channelName: String? = null, onOpenGame: (() -> Unit)? = null,
-    onClick: () -> Unit,
+    gridFooter: Boolean = false, onClick: () -> Unit,
 ) {
     val league = SportsCatalog.league(ev.leagueId)
     val sport = league?.sport ?: Sport.OTHER
@@ -188,13 +190,23 @@ internal fun DesktopSportsGameCard(
                     if (!hideScores && ev.standings.isNotEmpty()) DesktopSportsNote(ev.standings.take(3).joinToString("  ·  ") { "${it.pos} ${it.name}".trim() })
                 }
             }
-            if (hasReminder) ReminderBell(ev, follows.reminders.any { it.eventId == ev.id }, size = 30.dp)
+            if (hasReminder && !gridFooter) ReminderBell(ev, follows.reminders.any { it.eventId == ev.id }, size = 30.dp)
         }
-        if (ev.state == GameState.POST && onHighlights != null) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { HighlightsButton(onHighlights) }
+        val detail = channelName ?: ev.situation?.takeIf { isLive && !hideScores }
+            ?: if (channels == 0 && ev.state != GameState.POST) "Not on your channels" else null
+        val highlights = onHighlights?.takeIf { ev.state == GameState.POST }
+        if (gridFooter) {
+            Spacer(Modifier.weight(1f))
+            if (detail != null || hasReminder || highlights != null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { detail?.let { DesktopSportsNote(it) } }
+                    if (hasReminder) ReminderBell(ev, follows.reminders.any { it.eventId == ev.id }, size = 30.dp)
+                    if (highlights != null) HighlightsButton(highlights)
+                }
+            }
+        } else if (highlights != null) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { HighlightsButton(highlights) }
         } else {
-            val detail = channelName ?: ev.situation?.takeIf { isLive && !hideScores }
-                ?: if (channels == 0 && ev.state != GameState.POST) "Not on your channels" else null
             if (onOpenGame != null) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)) {
