@@ -95,10 +95,12 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
     preloadNativePlayerBridgeAsync()
     // Load cached profile data synchronously so the profile color is available
     // on the very first Compose frame (matching Android's SharedPreferences behavior).
+    com.nuvio.app.features.sharing.SharingPlatform.initialize()
     ProfileRepository.loadCachedProfiles()
     AppIconRepository.ensureLoaded()
     AutoSyncPreferencesDesktop.initialize()
     com.nuvio.app.features.livetv.LiveTvPreferencesDesktop.initialize()
+    com.nuvio.app.features.sharing.SharingPlatform.replayDeferred()
     DiscordPresenceManager.start()
 
     application {
