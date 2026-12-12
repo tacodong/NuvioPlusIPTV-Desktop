@@ -170,10 +170,13 @@ import nuvio.composeapp.generated.resources.livetv_recording_commercial_detect_d
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.livetv_pause_rewind
 import nuvio.composeapp.generated.resources.livetv_pause_rewind_description
+import nuvio.composeapp.generated.resources.livetv_pause_rewind_description_desktop
 import nuvio.composeapp.generated.resources.livetv_rewind_anytime
 import nuvio.composeapp.generated.resources.livetv_rewind_anytime_description
+import nuvio.composeapp.generated.resources.livetv_rewind_anytime_description_desktop
 import nuvio.composeapp.generated.resources.livetv_rewind_minutes
 import nuvio.composeapp.generated.resources.livetv_rewind_minutes_description
+import nuvio.composeapp.generated.resources.livetv_rewind_minutes_description_desktop
 import nuvio.composeapp.generated.resources.livetv_catchup_cache_local
 import nuvio.composeapp.generated.resources.livetv_catchup_cache_local_description
 import nuvio.composeapp.generated.resources.livetv_reconnect_automatically
@@ -1065,17 +1068,20 @@ internal fun LiveTvSettingsBody(
                         onCheckedChange = { on -> update { it.copy(captionsByDefault = on) } },
                     )
                     SettingsGroupDivider(isTablet = isTablet)
-                    SettingsSwitchRow(
-                        title = stringResource(Res.string.livetv_adaptive_buffer),
-                        description = stringResource(Res.string.livetv_adaptive_buffer_description),
-                        checked = settings.adaptiveLiveBufferEnabled,
-                        isTablet = isTablet,
-                        onCheckedChange = { on -> update { it.copy(adaptiveLiveBufferEnabled = on) } },
-                    )
-                    SettingsGroupDivider(isTablet = isTablet)
+                    // The adaptive buffer is an ExoPlayer feature; the desktop (mpv) player doesn't read it.
+                    if (!isDesktop) {
+                        SettingsSwitchRow(
+                            title = stringResource(Res.string.livetv_adaptive_buffer),
+                            description = stringResource(Res.string.livetv_adaptive_buffer_description),
+                            checked = settings.adaptiveLiveBufferEnabled,
+                            isTablet = isTablet,
+                            onCheckedChange = { on -> update { it.copy(adaptiveLiveBufferEnabled = on) } },
+                        )
+                        SettingsGroupDivider(isTablet = isTablet)
+                    }
                     SettingsSwitchRow(
                         title = stringResource(Res.string.livetv_pause_rewind),
-                        description = stringResource(Res.string.livetv_pause_rewind_description),
+                        description = stringResource(if (isDesktop) Res.string.livetv_pause_rewind_description_desktop else Res.string.livetv_pause_rewind_description),
                         checked = settings.timeshiftEnabled,
                         isTablet = isTablet,
                         onCheckedChange = { on -> update { it.copy(timeshiftEnabled = on) } },
@@ -1083,7 +1089,7 @@ internal fun LiveTvSettingsBody(
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsSwitchRow(
                         title = stringResource(Res.string.livetv_rewind_anytime),
-                        description = stringResource(Res.string.livetv_rewind_anytime_description),
+                        description = stringResource(if (isDesktop) Res.string.livetv_rewind_anytime_description_desktop else Res.string.livetv_rewind_anytime_description),
                         checked = settings.rewindAlways,
                         enabled = settings.timeshiftEnabled,
                         isTablet = isTablet,
@@ -1092,7 +1098,7 @@ internal fun LiveTvSettingsBody(
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsNavigationRow(
                         title = stringResource(Res.string.livetv_rewind_minutes),
-                        description = stringResource(Res.string.livetv_rewind_minutes_description),
+                        description = stringResource(if (isDesktop) Res.string.livetv_rewind_minutes_description_desktop else Res.string.livetv_rewind_minutes_description),
                         enabled = settings.timeshiftEnabled,
                         isTablet = isTablet,
                         trailingContent = { ValueLabel(minutesLabel(settings.timeshiftMinutes)) },
