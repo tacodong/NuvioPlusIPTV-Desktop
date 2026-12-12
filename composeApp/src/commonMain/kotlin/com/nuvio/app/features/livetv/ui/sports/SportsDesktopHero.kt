@@ -23,11 +23,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.livetv.sports.*
+import com.nuvio.app.features.livetv.ui.isHoveredOrFocused
 import kotlinx.coroutines.launch
 
 @Composable
@@ -45,17 +47,36 @@ internal fun DesktopSportsHero(
         }
         if (games.size > 1) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }, enabled = pager.currentPage > 0) {
-                    Icon(Icons.Filled.ChevronLeft, "Previous featured game")
+                DesktopSportsPagerArrow(Icons.Filled.ChevronLeft, "Previous featured game", pager.currentPage > 0) {
+                    scope.launch { pager.animateScrollToPage(pager.currentPage - 1) }
                 }
                 repeat(games.size) { index ->
                     Box(Modifier.size(if (index == pager.currentPage) 8.dp else 6.dp)
                         .background(Color.White.copy(alpha = if (index == pager.currentPage) 0.95f else 0.30f), CircleShape))
                 }
-                IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }, enabled = pager.currentPage < games.lastIndex) {
-                    Icon(Icons.Filled.ChevronRight, "Next featured game")
+                DesktopSportsPagerArrow(Icons.Filled.ChevronRight, "Next featured game", pager.currentPage < games.lastIndex) {
+                    scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DesktopSportsPagerArrow(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val highlighted = enabled && interaction.isHoveredOrFocused()
+    val foreground = MaterialTheme.colorScheme.onSurface
+    IconButton(onClick = onClick, enabled = enabled, interactionSource = interaction) {
+        Box(
+            Modifier.size(32.dp).background(foreground.copy(alpha = if (highlighted) 0.16f else 0.08f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, label, tint = foreground.copy(alpha = when {
+                !enabled -> 0.45f
+                highlighted -> 1f
+                else -> 0.75f
+            }))
         }
     }
 }
@@ -84,7 +105,7 @@ private fun DesktopSportsHeroCard(
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.24f), Color.Transparent, Color.Black.copy(alpha = 0.5f)))))
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                LeagueMark(league, 20.dp)
+                DesktopSportsLeagueMark(league, 20.dp)
                 HeroText(listOfNotNull(label, league?.name).joinToString(" · "), Modifier.weight(1f))
                 if (live) {
                     SportsBadge("LIVE", SportsLiveRed)

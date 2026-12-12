@@ -24,7 +24,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.ui.NuvioProgressBar
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.livetv.sports.*
@@ -35,6 +37,31 @@ internal val desktopSportsShape = RoundedCornerShape(14.dp)
 private val desktopSportsSurface = Color(0xAD1E212C)
 private val desktopSportsDim = Color(0xFFABB1C0)
 private val desktopSportsFlash = Color(0xFFFFD54A)
+
+/** Keep league logos square, but let the desktop text fallback grow to fit its abbreviation. */
+@Composable
+internal fun DesktopSportsLeagueMark(league: League?, size: Dp) {
+    if (league != null && SportsFeeds.leagueLogos[league.id] != null) {
+        LeagueMark(league, size)
+        return
+    }
+    Box(
+        Modifier.defaultMinSize(minWidth = size, minHeight = size)
+            .background(leagueColor(league), CircleShape).padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = league?.short ?: "?",
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = (size.value * 0.6f).sp,
+            lineHeight = size.value.sp,
+            color = Color.White,
+            fontWeight = FontWeight.Black,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
 
 @Composable
 internal fun Modifier.desktopSportsFrame(interaction: MutableInteractionSource, scaleOnHighlight: Boolean = true): Modifier {
@@ -129,7 +156,7 @@ internal fun DesktopSportsGameCard(
             Text(desktopSportsStatus(ev, now, use24h, hideScores), Modifier.weight(1f), color = if (isLive) Color.White else desktopSportsDim,
                 style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (recording) Icon(Icons.Filled.FiberManualRecord, "Recording set", Modifier.size(12.dp), tint = SportsLiveRed)
-            if (showLeague && league != null && channelName == null) LeagueMark(league, 15.dp)
+            if (showLeague && league != null && channelName == null) DesktopSportsLeagueMark(league, 15.dp)
             if (channels != null && channels > 0 && ev.state != GameState.POST) ChannelsBadge(channels)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
