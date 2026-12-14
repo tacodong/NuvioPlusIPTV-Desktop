@@ -59,6 +59,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -220,7 +221,8 @@ fun SportsGameScreen(
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val events by repo.events.collectAsStateWithLifecycle()
     // The row of the day's games at the top switches the page to another game (Back still leaves).
-    var shownId by remember(eventId) { mutableStateOf(eventId) }
+    var shownId by if (sportsDesktopSkin) rememberSaveable(eventId) { mutableStateOf(eventId) }
+        else remember(eventId) { mutableStateOf(eventId) }
     val ev = remember(events, known, shownId) {
         events.firstOrNull { it.id == shownId } ?: known.firstOrNull { it.id == shownId } ?: repo.eventById(shownId)
     }
@@ -570,7 +572,8 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
         else if (timeline == null) Text(ev.about ?: ev.title, style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textSecondary)
     } else null
     val tabs = listOfNotNull(overviewTab, timeline) + extrasTabs
-    var tabName by remember(ev.id) { mutableStateOf<String?>(null) }
+    var tabName by if (sportsDesktopSkin) rememberSaveable(ev.id) { mutableStateOf<String?>(null) }
+        else remember(ev.id) { mutableStateOf<String?>(null) }
     val tab = tabs.firstOrNull { it.title == tabName } ?: tabs.firstOrNull()
     val previewSupported = isMultiviewSupported && ev.state != GameState.POST
     fun mayPreview(channel: LiveChannel): Boolean = previewSupported &&
@@ -799,7 +802,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
             strip = if (strip.size >= 2) ({ DesktopGamesStrip(strip, ev.id, use24h, hide, onPickGame) }) else null,
             scoreboard = { ScoreboardStrip(ev, sides, follows, tables[ev.leagueId], extras, gameMatches, now, use24h, hide) { teamSheet = it } },
             actions = actionRow, videoSlot = videoSlot, windowInUse = previewInUse, watchOn = watchOn, tabContent = tabContent,
-            backLabel = backLabel,
+            backLabel = backLabel, active = active,
         )
     } else {
         LaunchedEffect(canShowPreview) {
@@ -1039,10 +1042,12 @@ internal fun SportsChannelRow(row: SportsChannelRowInfo, guide: GuideLine? = nul
     // The name without provider tags and quality words: the quality shows as badges instead.
     val (tags, name) = remember(m.channel.name) { ChannelNameTags.split(m.channel.name) }
     val broken = probe?.status == SportsProbeStatus.UNAVAILABLE
+    val control = if (sportsDesktopSkin) rememberGameControl("channel:${m.channel.key}") else null
     Row(
-        modifier = Modifier.fillMaxWidth().clip(tokens.shapes.card).background(tokens.colors.surface)
-            .onDesktopSecondaryClick { onLongPress(m) }
-            .combinedClickable(onClick = { onPlay(m) }, onLongClick = { onLongPress(m) })
+        modifier = Modifier.fillMaxWidth().then(control?.modifier ?: Modifier).clip(tokens.shapes.card).background(tokens.colors.surface)
+            .then(if (control?.focused == true) Modifier.border(2.dp, tokens.colors.focusRing, tokens.shapes.card) else Modifier)
+            .onDesktopSecondaryClick { control?.requestFocus(); onLongPress(m) }
+            .combinedClickable(onClick = { control?.requestFocus(); onPlay(m) }, onLongClick = { control?.requestFocus(); onLongPress(m) })
             .heightIn(min = 60.dp)
             .alpha(if (broken) 0.6f else 1f)
             .padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s8),

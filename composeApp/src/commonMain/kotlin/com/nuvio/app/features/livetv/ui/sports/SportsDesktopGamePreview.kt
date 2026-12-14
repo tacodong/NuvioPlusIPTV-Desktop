@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.ui.NuvioProgressBar
@@ -36,17 +37,18 @@ internal fun GamePreviewHeader(
     use24h: Boolean,
     sport: Sport,
     videoSlot: @Composable (Modifier) -> Unit,
+    compactHeight: Dp? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val availableVideoWidth = maxWidth - GAME_SCORE_MIN_WIDTH - GAME_SCORE_GAP
         if (availableVideoWidth >= GAME_VIDEO_MIN_WIDTH) {
-            val videoWidth = minOf(GAME_VIDEO_HEIGHT * GAME_VIDEO_ASPECT_RATIO, availableVideoWidth)
+            val videoWidth = minOf((compactHeight ?: GAME_VIDEO_HEIGHT) * GAME_VIDEO_ASPECT_RATIO, availableVideoWidth)
             Row(Modifier.fillMaxWidth()) {
                 videoSlot(Modifier.width(videoWidth).aspectRatio(GAME_VIDEO_ASPECT_RATIO))
                 Spacer(Modifier.width(GAME_SCORE_GAP))
                 GameScoreColumn(
                     ev, sides, hideScores, now, use24h, sport,
-                    Modifier.weight(1f).heightIn(min = videoWidth / GAME_VIDEO_ASPECT_RATIO)
+                    Modifier.weight(1f).heightIn(min = videoWidth / GAME_VIDEO_ASPECT_RATIO), compact = compactHeight != null,
                 )
             }
         } else {
@@ -102,7 +104,7 @@ private fun GameScoreColumn(
     val showScore = ev.hasScore && !hideScores && ev.state != GameState.PRE
     val live = ev.state == GameState.LIVE
     BoxWithConstraints(modifier, propagateMinConstraints = true) {
-        val wide = !compact && maxWidth >= 240.dp && sides.size == 2
+        val wide = maxWidth >= 240.dp && sides.size == 2
         if (!wide) {
             Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (sides.size == 2) {
@@ -112,7 +114,7 @@ private fun GameScoreColumn(
                                 DesktopCrest(s.team, 22.dp)
                                 Spacer(Modifier.width(6.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(s.team.abbr.ifBlank { s.rankedName }, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text(s.team.abbr.ifBlank { s.rankedName }, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (sport == Sport.AMERICAN_FOOTBALL && !hideScores) s.record?.let { Text(it, fontSize = 11.sp, color = Color(0xFF8B90A0)) }
                                 }
                                 if (s.onOffense && live && !hideScores) OffenseMarker(s, sport, true, 13.dp)
@@ -141,23 +143,23 @@ private fun GameScoreColumn(
             sides.forEach { s ->
                 val dim = showScore && !tied && s != lead && ev.state == GameState.POST
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 5.dp).graphicsLayer { alpha = if (dim) 0.62f else 1f },
+                    Modifier.fillMaxWidth().padding(vertical = if (compact) 2.dp else 5.dp).graphicsLayer { alpha = if (dim) 0.62f else 1f },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    DesktopCrest(s.team, 44.dp)
-                    Spacer(Modifier.width(12.dp))
+                    DesktopCrest(s.team, if (compact) 27.dp else 44.dp)
+                    Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(s.rankedName, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
+                        Text(s.rankedName, color = Color.White, fontSize = if (compact) 15.sp else 19.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!compact) Text(
                             listOfNotNull(s.team.fullName.takeIf { it.isNotBlank() && it != s.team.name }, s.record?.takeIf { !hideScores }).joinToString(" · "),
                             color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (s.onOffense && live && !hideScores) OffenseMarker(s, sport, true, 19.dp)
-                    if (showScore) Text(s.score.orEmpty(), color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black)
+                    if (s.onOffense && live && !hideScores) OffenseMarker(s, sport, true, if (compact) 15.dp else 19.dp)
+                    if (showScore) Text(s.score.orEmpty(), color = Color.White, fontSize = if (compact) 23.sp else 40.sp, fontWeight = FontWeight.Black)
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(if (compact) 2.dp else 6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     (if (live) "● " else "") + cornerStatus(ev, use24h, hideScores).uppercase(),
@@ -172,7 +174,7 @@ private fun GameScoreColumn(
                 }
             }
             if (live) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(if (compact) 3.dp else 6.dp))
                 NuvioProgressBar(progress = progressOf(ev, now), height = 3.dp)
             }
         }
