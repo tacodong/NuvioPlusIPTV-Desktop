@@ -186,8 +186,8 @@ private fun DesktopSportsHeroCard(
                     if (live) Color(0xFFE53935) else Color.Black.copy(alpha = .4f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 8.dp, vertical = 3.dp), weight = FontWeight.Black)
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.size(30.dp).background(Color.Black.copy(alpha = .3f), RoundedCornerShape(8.dp)),
-                    contentAlignment = Alignment.Center) { DesktopSportsLeagueMark(league, 22.dp) }
+                Box(Modifier.defaultMinSize(minWidth = 30.dp, minHeight = 30.dp).background(Color.Black.copy(alpha = .3f), RoundedCornerShape(8.dp))
+                    .padding(4.dp), contentAlignment = Alignment.Center) { DesktopSportsLeagueMark(league, 22.dp) }
             }
             if (sides.size == 2) {
                 Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
