@@ -6,6 +6,25 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class TvRelayTest {
+    @Test fun directSyncTakesOverOnlyWithTheOfficialServiceAndAnAppKey() {
+        val service = com.nuvio.app.features.livetv.ForkService.URL
+        assertNotEquals(desktopBaseOwner("same", service), desktopBaseOwner("same", "https://standin.invalid"))
+        assertNotEquals(desktopBaseOwner("one", service), desktopBaseOwner("two", service))
+        assertTrue(nativeSetupConfigured(service, true))
+        assertTrue(nativeSetupConfigured("$service/", true))
+        assertFalse(nativeSetupConfigured(service, false))
+        assertFalse(nativeSetupConfigured("https://standin.invalid", true))
+        assertFalse(nativeSetupConfigured("$service.other.invalid", true))
+    }
+
+    @Test fun cutoverClearsOnlyTheRelayOptInAndCannotResumeOnDowngrade() {
+        var pairing: String? = "paired"
+        assertEquals("paired", startupPairing(false, { pairing }, { pairing = null }))
+        assertNull(startupPairing(true, { error("must not load relay") }, { pairing = null }))
+        assertNull(pairing)
+        assertNull(startupPairing(false, { pairing }, { error("no second retirement") }))
+    }
+
     private val owner = "a".repeat(64)
     private fun playlist(id: String, url: String) = PlaylistSource(id, id, url)
     private fun snapshot(link: String = "https://example.invalid/live") = LiveTvBackup.exportForSync(mapOf(

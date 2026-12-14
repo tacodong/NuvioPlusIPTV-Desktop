@@ -27,4 +27,6 @@ Then set the fork's `LIVETV_SYNC_URL` repo secret to the Worker's address; deskt
 
 ## Cutover and retirement
 
-When homelessbrian provides an app key: set the `LIVETV_APP_KEY` secret, delete `LIVETV_SYNC_URL`, and publish a desktop build. Its first sync merges with the setup the TV and phone keep on his service. Then delete the Worker and its D1 database (`wrangler delete`, `wrangler d1 delete livetv-sync-standin`) and this folder.
+When Brian provides an app key, set the `LIVETV_APP_KEY` secret, remove the `LIVETV_SYNC_URL` override and publish the approved Desktop build. A build targeting the official endpoint with that key uses the native protocol. The [TV relay](../tv-relay/README.md) retires its local pairing and the new service starts with a separate merge baseline. Review the saved setup on first use. Turning off the relay does not opt anyone into cloud sync.
+
+Verify the intended account and a real change from TV to Desktop before retiring the Worker, D1 data or relay guest. Keep rollback available until that verification succeeds.

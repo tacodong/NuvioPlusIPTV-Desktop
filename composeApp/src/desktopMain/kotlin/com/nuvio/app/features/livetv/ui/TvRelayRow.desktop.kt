@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal actual fun TvRelayRow(isTablet: Boolean, available: Boolean, withLogins: (() -> Unit) -> Unit) {
+    if (TvRelay.nativeSetup) return
     val status by TvRelay.status.collectAsState()
     val scope = rememberCoroutineScope()
     var preview by remember { mutableStateOf<TvRelay.Preview?>(null) }

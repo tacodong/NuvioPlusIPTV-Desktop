@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read a stock Nuvio + IPTV phone backup from one dedicated Android instance."""
+import fcntl
 import getpass
 import hashlib
 import hmac
@@ -11,6 +12,8 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
+import time
 import xml.etree.ElementTree as ET
 
 LIMIT = 8 * 1024 * 1024
@@ -41,7 +44,94 @@ def endpoint(xml):
 
 
 def screen():
-    return adb("shell", "-tt", "uiautomator", "dump", "/dev/tty")
+    # The stock accessibility dump can miss its idle window while the guide is loading.
+    for attempt in range(2):
+        try:
+            xml = adb("shell", "-tt", "uiautomator", "dump", "/dev/tty")
+            if b"</hierarchy>" in xml:
+                return xml
+        except subprocess.CalledProcessError:
+            if attempt:
+                raise
+        time.sleep(0.3)
+    raise ValueError("No complete TV screen")
+
+
+PHONE = "Back Up or Restore with Your Phone"
+SYNC = "Sync to your other devices"
+PACKAGE = "com.nuvio.livetv"
+
+
+def focused(xml):
+    root = hierarchy(xml)
+    rows = [n for n in root.iter("node") if n.get("focused") == "true"]
+    if len(rows) != 1 or rows[0].get("package") != PACKAGE:
+        raise ValueError("No unique focus in the TV app")
+    return {n.get("text") for n in rows[0].iter("node") if n.get("package") == PACKAGE}
+
+
+def navigate(*keys):
+    # Only fixed DPAD actions. Never enter a PIN or choose restore, save or sign-in.
+    adb("shell", "input", "keyevent", *keys)
+    time.sleep(0.55)
+    return screen()
+
+
+def recover(pair, xml):
+    # The dedicated TV returns to the phone row after dismissing its dialog.
+    # Only move focus until the intended control has been identified by label.
+    row = focused(xml)
+    if PHONE in row:
+        xml = navigate("19", "19", "19", "19")
+        row = focused(xml)
+    if SYNC not in row:
+        raise ValueError("Unexpected settings row")
+    if "Closed" in row:
+        xml = navigate("23")
+        row = focused(xml)
+    if not {SYNC, "Open"} <= row:
+        raise ValueError("Setup Sync is not open")
+    accounts = [n for n in hierarchy(xml).iter("node")
+                if n.get("package") == PACKAGE and n.get("focusable") == "true"
+                and any(child.get("text") == "Account" for child in n.iter("node"))]
+    if len(accounts) != 1 or not any(
+            n.get("package") == PACKAGE and "@" in n.get("text", "") and
+            hmac.compare_digest(hashlib.sha256(n.get("text").strip().lower().encode()).hexdigest(),
+                                pair["owner"]) for n in accounts[0].iter("node")):
+        raise ValueError("Cannot verify the paired Setup Sync account")
+    # Collapse the verified header and move down to the phone row. A changed
+    # layout must stop here before another select event is sent.
+    adb("shell", "input", "keyevent", "23")
+    time.sleep(0.5)
+    xml = navigate("20", "20", "20", "20")
+    if PHONE not in focused(xml):
+        raise ValueError("Cannot confirm the phone backup row")
+    return endpoint(navigate("23"))
+
+
+def fetch(pair, xml):
+    try:
+        address = endpoint(xml)
+    except ValueError:
+        address = recover(pair, xml)
+    else:
+        if not hmac.compare_digest(session(address, pair["salt"]), pair["session"]):
+            raise ValueError("Unknown backup dialog. Verify the account before pairing.")
+        return read_backup(address)
+
+    data = read_backup(address)
+    # Publish only after a valid download. A failed recovery keeps the old binding.
+    salt = secrets.token_hex(32)
+    updated = dict(owner=pair["owner"], salt=salt, session=session(address, salt))
+    with tempfile.NamedTemporaryFile(mode="w", dir=PAIR.parent, delete=False) as tmp:
+        try:
+            json.dump(updated, tmp)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            os.replace(tmp.name, PAIR)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+    return data
 
 
 def session(address, salt):
@@ -91,15 +181,15 @@ def main():
         return
     if sys.argv[1:] or sys.stdout.isatty():
         raise ValueError("Only pipe to Desktop")
-    pair = json.loads(PAIR.read_text())
-    owner = pair["owner"]
     requested = sys.stdin.buffer.readline(66).strip()
-    if not hmac.compare_digest(requested, owner.encode()):
-        raise ValueError("Account mismatch")
-    address = endpoint(screen())
-    if not hmac.compare_digest(session(address, pair["salt"]), pair["session"]):
-        raise ValueError("Backup screen changed. Pair again.")
-    data = read_backup(address)
+    os.umask(0o077)
+    with PAIR.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        pair = json.loads(PAIR.read_text())
+        owner = pair["owner"]
+        if not hmac.compare_digest(requested, owner.encode()):
+            raise ValueError("Account mismatch")
+        data = fetch(pair, screen())
     sys.stdout.buffer.write(owner.encode() + b"\n" + data)
 
 

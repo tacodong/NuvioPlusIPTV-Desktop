@@ -596,16 +596,20 @@ internal object LiveTvCloudSync {
         }.isSuccess
         requireAccount(uid)
         if (!written) runCatching { LiveTvFiles.delete(LiveTvDirs.STATE, BASE_FILE) }
-        if (written) store.putString(KEY_BASE_USER, uid)
+        if (written) store.putString(KEY_BASE_USER, baseOwner(uid))
         store.putLong(KEY_LAST_SYNC, LiveTvClock.nowMs())
         store.putString(KEY_LOCAL_HASH, localHash())
         SyncParts.clearFresh()
         if (removedHere.isNotEmpty()) prefs.forgetRemovedSources(removedHere)
     }
 
-    /** What both sides last agreed on, but only if it was for this account. */
+    // A Desktop stand-in revision must never be used as the baseline on the TV service.
+    private fun baseOwner(uid: String): String =
+        if (com.nuvio.app.isDesktop) desktopBaseOwner(uid, CLOUD_URL) else uid
+
+    /** What both sides last agreed on, but only for this account and service. */
     private fun readBase(uid: String): JsonObject? {
-        if (store.getString(KEY_BASE_USER) != uid) return null
+        if (store.getString(KEY_BASE_USER) != baseOwner(uid)) return null
         return runCatching {
             LiveTvFiles.readSmall(LiveTvDirs.STATE, BASE_FILE)?.let { parseObject(it) }
         }.getOrNull()
@@ -688,11 +692,11 @@ internal object LiveTvCloudSync {
             put("apikey", ServerConfigurationRepository.active.value.publishableKey)
             put("Accept", "application/json")
             if (body != null) put("Content-Type", "application/json; charset=utf-8")
-            if (ForkService.hasKey) put(ForkService.HEADER, ForkService.appKey)
+            if (nativeSetup) put(ForkService.HEADER, ForkService.appKey)
         }
         val response = httpRequestRaw(
             method = method,
-            url = CLOUD_URL + ForkService.syncPath(path),
+            url = CLOUD_URL + (if (nativeSetup) ForkService.syncPath(path) else path),
             headers = headers,
             body = body?.toString().orEmpty(),
             followRedirects = false,
@@ -717,7 +721,8 @@ internal object LiveTvCloudSync {
 
     /** Our own small service (the livetv-cloud Worker), the same one the TV app uses. */
     val CLOUD_URL: String = com.nuvio.app.features.updater.UpdateConfig.SYNC_URL.trim().trimEnd('/')
-        .ifEmpty { "https://livetv-cloud.nuvioplusiptv.workers.dev" }
+        .ifEmpty { ForkService.URL }
+    val nativeSetup = nativeSetupConfigured(CLOUD_URL, ForkService.hasKey)
     private const val UPDATED_TEXT = "Updated from your other device."
     private const val LOCAL_SETTINGS_TEXT = "Couldn't prepare this phone's Live TV settings for sync. Try again."
     private const val NETWORK_TEXT = "Couldn't reach sync. Will try again."
@@ -732,3 +737,10 @@ internal object LiveTvCloudSync {
     private const val KEY_BACKUP_VERSION = "cloud_safety_backup_version"
     private val PROFILE_TAIL = Regex("""(_p\d+|_all)$""")
 }
+
+internal fun desktopBaseOwner(uid: String, url: String): String =
+    if (url.trimEnd('/') == ForkService.URL) "native:$uid" else uid
+
+// The unkeyed fallback and the Desktop stand-in do not share the TV setup.
+internal fun nativeSetupConfigured(url: String, hasKey: Boolean): Boolean =
+    hasKey && url.trimEnd('/') == ForkService.URL

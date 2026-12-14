@@ -11,6 +11,12 @@ import kotlinx.serialization.json.*
 import java.net.ProtocolException
 import java.util.concurrent.TimeUnit
 
+internal fun startupPairing(native: Boolean, load: () -> String?, retire: () -> Unit): String? {
+    if (!native) return load()
+    retire()
+    return null
+}
+
 /** The remote command has read-only access to one dedicated, already signed-in Android instance. */
 internal object TvRelay {
     private const val PAIR = "tv_relay_owner"
@@ -27,8 +33,11 @@ internal object TvRelay {
         ?.takeUnless { it.isAnonymous }?.email?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         ?.let(LiveTvDriveHttp::sha256)
 
+    val nativeSetup = LiveTvCloudSync.nativeSetup
+
     fun start() {
-        owner.value = LiveTvDriveHttp.getString(PAIR)
+        owner.value = startupPairing(nativeSetup, { LiveTvDriveHttp.getString(PAIR) }, ::stop)
+        if (nativeSetup) return
         scope.launch {
             combine(owner, AuthRepository.state) { paired, _ -> paired?.takeIf { it == account() } }
                 .distinctUntilChanged().collectLatest { current ->
@@ -44,6 +53,7 @@ internal object TvRelay {
     class Preview(val owner: String, val playlistCount: Int, val epgCount: Int)
 
     suspend fun preview(): Preview = withContext(Dispatchers.IO) {
+        check(!nativeSetup)
         val uid = checkNotNull(account())
         val info = read(uid)
         check(uid == account())
@@ -51,7 +61,7 @@ internal object TvRelay {
     }
 
     fun enable(preview: Preview) {
-        if (preview.owner != account()) return
+        if (nativeSetup || preview.owner != account()) return
         LiveTvDriveHttp.putString(PAIR, preview.owner)
         owner.value = preview.owner
     }
@@ -68,7 +78,7 @@ internal object TvRelay {
     }
 
     private suspend fun pull(uid: String) = mutex.withLock {
-        fun active() = uid == account() && owner.value == uid
+        fun active() = !nativeSetup && uid == account() && owner.value == uid
         if (!active()) return@withLock
         _status.value = Status(true, true, "Checking Android TV…")
         val message = try {
@@ -82,13 +92,14 @@ internal object TvRelay {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            "Sync paused. Check the relay, account and phone backup screen. Retrying in 15 minutes."
+            "Sync paused. Check the relay and its signed-in TV account. Retrying in 15 minutes."
         }
         if (active()) _status.value = Status(true, false, message)
     }
 
     // Use OpenSSH's existing local config and pinned host. No shell, credentials or setup data in args/logs.
     private fun read(uid: String): BackupFileInfo {
+        check(!nativeSetup)
         val process = ProcessBuilder("ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
             "-oConnectTimeout=8", "-oClearAllForwardings=yes", "-oForwardAgent=no",
             "nuvio-tv-relay", "nuvio-tv-backup").redirectError(ProcessBuilder.Redirect.DISCARD).start()
