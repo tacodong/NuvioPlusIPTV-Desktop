@@ -30,6 +30,8 @@ internal fun GamePage(
     strip: (@Composable () -> Unit)?, scoreboard: @Composable () -> Unit, actions: @Composable () -> Unit,
     videoSlot: (@Composable (Modifier) -> Unit)?, windowInUse: Boolean,
     watchOn: LazyListScope.() -> Unit, tabContent: LazyListScope.() -> Unit,
+    /** Where Back goes, as TV's GamePage `backLabel` ("‹  Calendar"). */
+    backLabel: String = "Sports",
 ) {
     val league = SportsCatalog.league(ev.leagueId)
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -44,7 +46,7 @@ internal fun GamePage(
             }
             Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 // TV's top() line is 12sp for a 10-foot screen; at desktop reading distance it's navigation, so body size and up.
-                DesktopLine("‹  Sports", 15, Modifier.clickable(onClick = onBack).padding(vertical = 6.dp), Color(0xFFADB2C2), FontWeight.Bold)
+                DesktopLine("‹  $backLabel", 15, Modifier.clickable(onClick = onBack).padding(vertical = 6.dp), Color(0xFFADB2C2), FontWeight.Bold)
                 Spacer(Modifier.width(10.dp))
                 DesktopLine(listOfNotNull(league?.name, ev.subtitle?.takeIf { sides.size == 2 }).joinToString(" · "),
                     14, Modifier.weight(1f), Color(0xFF8B90A0))

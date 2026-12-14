@@ -208,6 +208,8 @@ fun SportsGameScreen(
     actions: SportsActions,
     modifier: Modifier = Modifier,
     active: Boolean = true,
+    /** Where Back goes (desktop's game page names it, as TV's does). */
+    backLabel: String = "Sports",
 ) {
     val tokens = MaterialTheme.nuvio
     val repo = SportsRepository
@@ -232,7 +234,7 @@ fun SportsGameScreen(
             EmptyNote(stringResource(Res.string.livetv_sports_game_gone))
         } else {
             androidx.compose.runtime.key(ev.id) {
-                GameBody(ev, actions, active && lifecycleState.isAtLeast(Lifecycle.State.RESUMED), onPickGame = { shownId = it.id }, onBack = onBack)
+                GameBody(ev, actions, active && lifecycleState.isAtLeast(Lifecycle.State.RESUMED), onPickGame = { shownId = it.id }, onBack = onBack, backLabel = backLabel)
             }
         }
     }
@@ -338,7 +340,7 @@ private fun GamesStrip(games: List<SportsEvent>, currentId: String, use24h: Bool
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolean, onPickGame: (SportsEvent) -> Unit, onBack: () -> Unit) {
+private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolean, onPickGame: (SportsEvent) -> Unit, onBack: () -> Unit, backLabel: String = "Sports") {
     val tokens = MaterialTheme.nuvio
     val repo = SportsRepository
     val settings by repo.settings.collectAsStateWithLifecycle()
@@ -796,6 +798,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
             strip = if (strip.size >= 2) ({ DesktopGamesStrip(strip, ev.id, use24h, hide, onPickGame) }) else null,
             scoreboard = { ScoreboardStrip(ev, sides, follows, tables[ev.leagueId], extras, gameMatches, now, use24h, hide) { teamSheet = it } },
             actions = actionRow, videoSlot = videoSlot, windowInUse = previewInUse, watchOn = watchOn, tabContent = tabContent,
+            backLabel = backLabel,
         )
     } else {
         LaunchedEffect(canShowPreview) {
