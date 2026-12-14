@@ -111,7 +111,7 @@ internal fun Modifier.playerSurfaceDragGestures(
             }
 
             // Live TV: the middle of the screen (between brightness and volume) changes channel.
-            val channelSwipe = com.nuvio.app.features.livetv.player.LiveTvPlayback.channelSwipe
+            val stepChannel = com.nuvio.app.features.livetv.player.LiveTvPlayback.stepChannel
                 .takeIf { region == null && !isInSideGestureSystemEdge }
 
             var totalDx = 0f
@@ -162,7 +162,7 @@ internal fun Modifier.playerSurfaceDragGestures(
                             PlayerGestureMode.Volume
                         }
 
-                        verticalDominant && channelSwipe != null -> PlayerGestureMode.ChannelSwipe
+                        verticalDominant && stepChannel != null -> PlayerGestureMode.ChannelSwipe
 
                         else -> null
                     }
@@ -225,7 +225,7 @@ internal fun Modifier.playerSurfaceDragGestures(
             }
 
             if (gestureMode == PlayerGestureMode.ChannelSwipe && abs(totalDy) > height * 0.1f) {
-                channelSwipe?.invoke(totalDy < 0f)
+                stepChannel?.invoke(if (totalDy < 0f) 1 else -1)
             }
 
             if (gestureMode == PlayerGestureMode.HorizontalSeek && !isHoldToSpeedGestureActiveState.value) {

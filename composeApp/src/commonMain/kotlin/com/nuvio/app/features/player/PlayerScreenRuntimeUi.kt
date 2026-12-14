@@ -1167,6 +1167,13 @@ internal fun PlayerScreenRuntime.handlePlayerControlsEvent(type: String, value: 
         playerControlsLog.d { "event type=$type value=$value ${playerControlLogContext()}" }
     }
     when (type) {
+        "keyboardLiveChannel" -> {
+            if (!isDesktop) return false
+            val steps = value.toInt()
+            if (isContinuousLivePlayback && !playerControlsLocked && steps != 0 && steps.toDouble() == value) {
+                com.nuvio.app.features.livetv.player.LiveTvPlayback.stepChannel?.invoke(steps)
+            }
+        }
         "cursorActivity" -> {
             if (!playerControlsLocked) {
                 controlsVisible = true
