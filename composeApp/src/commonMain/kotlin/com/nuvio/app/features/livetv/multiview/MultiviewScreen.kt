@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.multiview
 
+import com.nuvio.app.core.ui.onDesktopSecondaryClick
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -682,7 +683,7 @@ private fun MultiviewPane(
         }
         // The shared touch layer also keeps native video views from consuming selection gestures.
         Box(
-            Modifier.fillMaxSize().combinedClickable(
+            Modifier.fillMaxSize().onDesktopSecondaryClick(onEdit).combinedClickable(
                 onClick = { if (channel == null) onEdit() else onFocus() },
                 onLongClick = onEdit,
             ).semantics {

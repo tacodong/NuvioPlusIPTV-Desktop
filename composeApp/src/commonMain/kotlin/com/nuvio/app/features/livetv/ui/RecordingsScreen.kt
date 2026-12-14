@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.ui
 
+import com.nuvio.app.core.ui.onDesktopSecondaryClick
 import com.nuvio.app.features.livetv.record.NetworkLibrary
 import com.nuvio.app.features.livetv.record.NetworkUploads
 import com.nuvio.app.features.livetv.record.OfflineRecordingKey
@@ -260,7 +261,12 @@ internal fun RecordingsScreen(
     var renameFor by remember { mutableStateOf<LiveTvRecording?>(null) }
     var renameNetworkConfig by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { LiveTvRecordingScheduler.fireOverdue() }
-    LaunchedEffect(notice) { if (notice != null) { NuvioToastController.show(notice.orEmpty()); RecordingNotices.clear() } }
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            if (!com.nuvio.app.isDesktop) NuvioToastController.show(notice.orEmpty())
+            RecordingNotices.clear()
+        }
+    }
     val now by produceState(LiveTvClock.nowMs()) { while (true) { value = LiveTvClock.nowMs(); delay(15_000) } }
 
     // This device's recordings, the network folder's, and network recordings saved on this phone
@@ -610,6 +616,7 @@ internal fun RecordingRow(
     ).joinToString("  ·  ")
     Row(
         modifier = Modifier.fillMaxWidth().clip(tokens.shapes.card).background(tokens.colors.surface)
+            .onDesktopSecondaryClick(onLongClick)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s10),
         verticalAlignment = Alignment.CenterVertically,
@@ -1210,7 +1217,7 @@ internal fun ManualRecordingDialog(channel: LiveChannel, scheduleOnly: Boolean, 
                             try {
                                 val result = LiveTvRecordingScheduler.addKeyword(channel, phrase)
                                 if (result == KeywordRecordingResult.ADDED) {
-                                    NuvioToastController.show(added)
+                                    NuvioToastController.show(withDesktopLiveTvStayOpenNote(added))
                                     onDismiss()
                                 } else keywordError = result
                             } finally {
@@ -1268,7 +1275,7 @@ internal fun ManualRecordingDialog(channel: LiveChannel, scheduleOnly: Boolean, 
                 onClick = {
                     val start = startMs ?: return@DialogButton
                     val message = LiveTvRecordingScheduler.addManual(channel, title.trim(), start, start + minutes * 60_000L, repeatDays)
-                    NuvioToastController.show(message)
+                    NuvioToastController.show(withDesktopLiveTvStayOpenNote(message))
                     onDismiss()
                 },
             )

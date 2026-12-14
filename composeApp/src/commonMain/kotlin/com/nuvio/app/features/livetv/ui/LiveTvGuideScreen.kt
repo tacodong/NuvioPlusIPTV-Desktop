@@ -1152,6 +1152,9 @@ internal fun ProgramDetailsDialog(
                 color = tokens.colors.textMuted,
             )
         }
+        if (com.nuvio.app.isDesktop && (recordable || upcoming)) {
+            Text(desktopLiveTvStayOpenNote, style = MaterialTheme.typography.bodySmall, color = tokens.colors.textMuted)
+        }
         if (recordable || upcoming || calendarBell != null || findable) {
             Row(horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 // One clear match: its page. Otherwise a short list of likely titles to pick from.

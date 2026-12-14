@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.ui.sports
 
+import com.nuvio.app.core.ui.onDesktopSecondaryClick
 import com.nuvio.app.features.livetv.ui.liveTvSideInsets
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -58,6 +59,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,6 +91,8 @@ import com.nuvio.app.features.livetv.ui.LiveTvAdaptiveSheet
 import com.nuvio.app.core.ui.NuvioProgressBar
 import com.nuvio.app.core.ui.NuvioScreenHeader
 import com.nuvio.app.core.ui.NuvioToastController
+import com.nuvio.app.features.livetv.ui.withDesktopLiveTvStayOpenNote
+import com.nuvio.app.features.livetv.ui.desktopLiveTvStayOpenNote
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
@@ -208,6 +212,8 @@ fun SportsGameScreen(
     actions: SportsActions,
     modifier: Modifier = Modifier,
     active: Boolean = true,
+    /** Where Back goes (desktop's game page names it, as TV's does). */
+    backLabel: String = "Sports",
 ) {
     val tokens = MaterialTheme.nuvio
     val repo = SportsRepository
@@ -217,7 +223,8 @@ fun SportsGameScreen(
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val events by repo.events.collectAsStateWithLifecycle()
     // The row of the day's games at the top switches the page to another game (Back still leaves).
-    var shownId by remember(eventId) { mutableStateOf(eventId) }
+    var shownId by if (sportsDesktopSkin) rememberSaveable(eventId) { mutableStateOf(eventId) }
+        else remember(eventId) { mutableStateOf(eventId) }
     val ev = remember(events, known, shownId) {
         events.firstOrNull { it.id == shownId } ?: known.firstOrNull { it.id == shownId } ?: repo.eventById(shownId)
     }
@@ -232,7 +239,7 @@ fun SportsGameScreen(
             EmptyNote(stringResource(Res.string.livetv_sports_game_gone))
         } else {
             androidx.compose.runtime.key(ev.id) {
-                GameBody(ev, actions, active && lifecycleState.isAtLeast(Lifecycle.State.RESUMED), onPickGame = { shownId = it.id }, onBack = onBack)
+                GameBody(ev, actions, active && lifecycleState.isAtLeast(Lifecycle.State.RESUMED), onPickGame = { shownId = it.id }, onBack = onBack, backLabel = backLabel)
             }
         }
     }
@@ -338,7 +345,7 @@ private fun GamesStrip(games: List<SportsEvent>, currentId: String, use24h: Bool
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolean, onPickGame: (SportsEvent) -> Unit, onBack: () -> Unit) {
+private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolean, onPickGame: (SportsEvent) -> Unit, onBack: () -> Unit, backLabel: String = "Sports") {
     val tokens = MaterialTheme.nuvio
     val repo = SportsRepository
     val settings by repo.settings.collectAsStateWithLifecycle()
@@ -567,7 +574,8 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
         else if (timeline == null) Text(ev.about ?: ev.title, style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textSecondary)
     } else null
     val tabs = listOfNotNull(overviewTab, timeline) + extrasTabs
-    var tabName by remember(ev.id) { mutableStateOf<String?>(null) }
+    var tabName by if (sportsDesktopSkin) rememberSaveable(ev.id) { mutableStateOf<String?>(null) }
+        else remember(ev.id) { mutableStateOf<String?>(null) }
     val tab = tabs.firstOrNull { it.title == tabName } ?: tabs.firstOrNull()
     val previewSupported = isMultiviewSupported && ev.state != GameState.POST
     fun mayPreview(channel: LiveChannel): Boolean = previewSupported &&
@@ -632,14 +640,17 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
                     }
                 }
                 if (ev.state != GameState.POST && ev.hasTime) {
-                    SportsAction(label = stringResource(if (reminded) Res.string.livetv_sports_reminded else Res.string.livetv_sports_remind), selected = reminded, onClick = { repo.toggleReminder(ev) })
+                    SportsAction(label = stringResource(if (reminded) Res.string.livetv_sports_reminded else Res.string.livetv_sports_remind), selected = reminded, onClick = {
+                        repo.toggleReminder(ev)
+                        if (com.nuvio.app.isDesktop && !reminded) NuvioToastController.show(desktopLiveTvStayOpenNote)
+                    })
                 }
                 // Score alerts for just this game (its scores and the final result), when its teams aren't followed.
                 if ((ev.state == GameState.PRE || ev.state == GameState.LIVE) && ev.sides.size == 2 && !hide && !repo.alertsFromFollows(ev, follows)) {
                     val alertsOn = follows.alertGames.any { it.eventId == ev.id }
                     SportsAction(label = if (alertsOn) "📣 Score alerts on" else "📣 Score alerts", selected = alertsOn, onClick = {
                         repo.toggleGameAlerts(ev)
-                        NuvioToastController.show(if (alertsOn) "Score alerts off for this game" else "You'll get this game's scores and the final result")
+                        NuvioToastController.show(if (alertsOn) "Score alerts off for this game" else withDesktopLiveTvStayOpenNote("You'll get this game's scores and the final result"))
                     })
                 }
                 if (ev.state != GameState.POST && ev.hasTime && hasChannels && ownChannels.isNotEmpty()) {
@@ -796,6 +807,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
             strip = if (strip.size >= 2) ({ DesktopGamesStrip(strip, ev.id, use24h, hide, onPickGame) }) else null,
             scoreboard = { ScoreboardStrip(ev, sides, follows, tables[ev.leagueId], extras, gameMatches, now, use24h, hide) { teamSheet = it } },
             actions = actionRow, videoSlot = videoSlot, windowInUse = previewInUse, watchOn = watchOn, tabContent = tabContent,
+            backLabel = backLabel, active = active,
         )
     } else {
         LaunchedEffect(canShowPreview) {
@@ -847,7 +859,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
     }
 
     if (askRecord) {
-        RecordDialog(ev, ownChannels, use24h, onRecord = { m, minutes -> askRecord = false; NuvioToastController.show(SportsRecordings.record(ev, m, minutes)) }, onDismiss = { askRecord = false })
+        RecordDialog(ev, ownChannels, use24h, onRecord = { m, minutes -> askRecord = false; NuvioToastController.show(withDesktopLiveTvStayOpenNote(SportsRecordings.record(ev, m, minutes))) }, onDismiss = { askRecord = false })
     }
     if (fixing) FixChannelDialog(ev, ownChannels, onDismiss = { fixing = false })
     if (regionPick) {
@@ -1035,9 +1047,12 @@ internal fun SportsChannelRow(row: SportsChannelRowInfo, guide: GuideLine? = nul
     // The name without provider tags and quality words: the quality shows as badges instead.
     val (tags, name) = remember(m.channel.name) { ChannelNameTags.split(m.channel.name) }
     val broken = probe?.status == SportsProbeStatus.UNAVAILABLE
+    val control = if (sportsDesktopSkin) rememberGameControl("channel:${m.channel.key}") else null
     Row(
-        modifier = Modifier.fillMaxWidth().clip(tokens.shapes.card).background(tokens.colors.surface)
-            .combinedClickable(onClick = { onPlay(m) }, onLongClick = { onLongPress(m) })
+        modifier = Modifier.fillMaxWidth().then(control?.modifier ?: Modifier).clip(tokens.shapes.card).background(tokens.colors.surface)
+            .then(if (control?.focused == true) Modifier.border(2.dp, tokens.colors.focusRing, tokens.shapes.card) else Modifier)
+            .onDesktopSecondaryClick { control?.requestFocus(); onLongPress(m) }
+            .combinedClickable(onClick = { control?.requestFocus(); onPlay(m) }, onLongClick = { control?.requestFocus(); onLongPress(m) })
             .heightIn(min = 60.dp)
             .alpha(if (broken) 0.6f else 1f)
             .padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s8),

@@ -2221,9 +2221,20 @@ internal fun MainAppContent(
                 }
                 entry<LiveTvSportsGameRoute> { route ->
                     val onBack = rememberGuardedPopBackStack(navController, route)
+                    // Name where Back goes: the page underneath, or the tab when the game sits on its root.
+                    val backLabel = navController.routes.let { rs -> rs.getOrNull(rs.indexOf(route) - 1)?.title?.takeIf { it.isNotBlank() } }
+                        ?: when (selectedTab) {
+                            AppScreenTab.Home -> "Home"
+                            AppScreenTab.Search -> "Search"
+                            AppScreenTab.Library -> "Library"
+                            AppScreenTab.LiveTv -> "Live TV"
+                            AppScreenTab.Sports -> "Sports"
+                            AppScreenTab.Settings -> "Settings"
+                        }
                     SportsGameScreen(
                         eventId = route.eventId,
                         onBack = onBack,
+                        backLabel = backLabel,
                         actions = sportsActions,
                         modifier = Modifier.fillMaxSize(),
                         active = currentRoute == route && visiblePlayerEntries == 0,

@@ -20,12 +20,12 @@ import com.nuvio.app.features.livetv.sports.*
 import com.nuvio.app.features.livetv.ui.isHoveredOrFocused
 
 @Composable
-internal fun GameTabButton(text: String, selected: Boolean, onClick: () -> Unit) {
+internal fun GameTabButton(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused = interaction.isHoveredOrFocused()
     val shape = RoundedCornerShape(50)
     val colors = MaterialTheme.nuvio.colors
-    Box(Modifier.height(32.dp).clip(shape)
+    Box(modifier.height(32.dp).clip(shape)
         .background(when {
             selected -> colors.accent
             focused -> Color(0xB8282C3A)
@@ -41,27 +41,28 @@ internal fun GameTabButton(text: String, selected: Boolean, onClick: () -> Unit)
 @Composable
 internal fun TeamBand(
     side: Side, showScore: Boolean, dim: Boolean, followed: Boolean, modifier: Modifier,
-    extra: String, offenseSport: Sport?, onClick: () -> Unit,
+    extra: String, offenseSport: Sport?, compact: Boolean = false, onClick: () -> Unit,
 ) {
     val c = desktopBandColor(teamColor(side.team))
     val interaction = remember { MutableInteractionSource() }
     val ink = if (dim) Color.White.copy(alpha = .75f) else Color.White
-    Row(modifier.fillMaxWidth()
+    val control = rememberGameControl("team:${side.team.id}:${side.home}")
+    Row(modifier.fillMaxWidth().then(control.modifier)
         .background(Brush.horizontalGradient(0f to c.copy(alpha = .92f), .7f to c.copy(alpha = .28f), 1f to c.copy(alpha = .05f)))
         .border(2.dp, if (interaction.isHoveredOrFocused()) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
-        .clickable(interactionSource = interaction, indication = null, onClickLabel = side.team.name, onClick = onClick)
+        .clickable(interactionSource = interaction, indication = null, onClickLabel = side.team.name) { control.requestFocus(); onClick() }
         .padding(start = 9.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        DesktopCrest(side.team, 44.dp)
+        DesktopCrest(side.team, if (compact) 34.dp else 44.dp)
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                DesktopLine(side.rankedName, 19, Modifier.weight(1f, fill = false), ink, FontWeight.ExtraBold)
+                DesktopLine(side.rankedName, if (compact) 17 else 19, Modifier.weight(1f, fill = false), ink, FontWeight.ExtraBold)
                 if (followed) DesktopLine(" ★", 15, color = Color(0xFFF5C400))
             }
-            DesktopLine(extra, 13, color = Color.White.copy(.7f))
+            DesktopLine(extra, if (compact) 11 else 13, color = Color.White.copy(.7f))
         }
         if (offenseSport != null) OffenseMarker(side, offenseSport, true, size = 19.dp)
-        if (showScore) DesktopLine(side.score ?: "–", 34, color = ink, weight = FontWeight.Black)
+        if (showScore) DesktopLine(side.score ?: "–", if (compact) 27 else 34, color = ink, weight = FontWeight.Black)
     }
 }
 
@@ -94,11 +95,13 @@ internal fun StatusColumn(ev: SportsEvent, now: Long, use24h: Boolean, hideScore
 // SportsDesign.kt uses the same 32dp pill for ordinary actions and tabs.
 @Composable
 internal fun SportsAction(label: String, selected: Boolean, onClick: () -> Unit) {
-    if (sportsDesktopSkin) GameTabButton(label, selected, onClick)
-    else com.nuvio.app.core.ui.Chip(label, selected, onClick)
+    if (sportsDesktopSkin) {
+        val control = rememberGameControl("action:$label")
+        GameTabButton(label, selected, control.modifier) { control.requestFocus(); onClick() }
+    } else com.nuvio.app.core.ui.Chip(label, selected, onClick)
 }
 
-// SportsGameParts.kt: GamesStrip and StripCard, with mouse hover instead of a FocusRequester.
+// SportsGameParts.kt: GamesStrip and StripCard, with desktop hover and keyboard focus.
 @Composable
 internal fun DesktopGamesStrip(games: List<SportsEvent>, openId: String, use24h: Boolean, hideScores: Boolean, onOpen: (SportsEvent) -> Unit) {
     val at = games.indexOfFirst { it.id == openId }
@@ -119,14 +122,15 @@ private fun StripCard(ev: SportsEvent, open: Boolean, hideScores: Boolean, use24
     val sides = ev.ordered(league?.sport ?: Sport.OTHER)
     val shape = RoundedCornerShape(10.dp)
     val showScore = ev.hasScore && !hideScores && ev.state != GameState.PRE
-    Column(Modifier.size(164.dp, 50.dp).clip(shape)
+    val control = rememberGameControl("strip:${ev.id}")
+    Column(Modifier.size(164.dp, 50.dp).then(control.modifier).clip(shape)
         .background(if (open) accent.copy(alpha = .16f) else Color(0xAD1E212C))
         .border(when {
             focused -> BorderStroke(2.dp, Color.White)
             open -> BorderStroke(1.5.dp, accent)
             else -> BorderStroke(1.dp, Color.White.copy(.2f))
         }, shape)
-        .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+        .clickable(interactionSource = interaction, indication = null) { control.requestFocus(); onClick() }
         .padding(horizontal = 9.dp, vertical = 5.dp), verticalArrangement = Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             DesktopLine(league?.name.orEmpty(), 9, Modifier.weight(1f), Color(0xFF8B90A0), FontWeight.Bold)
