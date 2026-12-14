@@ -6,8 +6,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,56 +13,81 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nuvio.app.core.ui.nuvio
+import androidx.compose.ui.text.style.TextOverflow
+import com.nuvio.app.core.ui.FullscreenActionButton
+import com.nuvio.app.features.livetv.ui.isHoveredOrFocused
+import androidx.compose.ui.draw.alpha
 import com.nuvio.app.features.livetv.sports.*
 
 private val WATCH_WIDTH = 360.dp
 
 @Composable
 internal fun GamePage(
-    listState: LazyListState, showingPreview: Boolean, tabs: List<GameTab>, tab: GameTab?, onTab: (String) -> Unit,
+    ev: SportsEvent, sides: List<Side>, now: Long, use24h: Boolean, hideScores: Boolean, onBack: () -> Unit,
+    listState: LazyListState, tabs: List<GameTab>, tab: GameTab, onTab: (String) -> Unit,
     strip: (@Composable () -> Unit)?, scoreboard: @Composable () -> Unit, actions: @Composable () -> Unit,
-    preview: LazyListScope.() -> Unit, watchOn: LazyListScope.() -> Unit, tabContent: LazyListScope.() -> Unit,
+    videoSlot: (@Composable (Modifier) -> Unit)?, windowInUse: Boolean,
+    watchOn: LazyListScope.() -> Unit, tabContent: LazyListScope.() -> Unit,
 ) {
+    val league = SportsCatalog.league(ev.leagueId)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 900.dp
-        val watchWidth = minOf(WATCH_WIDTH, maxWidth * .42f)
-        val details = rememberLazyListState()
-        val main = if (wide) details else listState
-        LaunchedEffect(wide, showingPreview) {
-            if (showingPreview) main.scrollToItem(2)
-            else if (!wide) listState.scrollToItem(0)
-        }
-        Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 28.dp else 16.dp)) {
+        val wide = maxWidth >= 640.dp
+        val watchWidth = minOf(WATCH_WIDTH, (maxWidth - 84.dp) * .42f)
+        val showVideo = videoSlot != null && windowInUse
+        if (showVideo && sides.size == 2) TeamColourWash(sides, Modifier.fillMaxWidth().height(TEAM_WASH_HEIGHT))
+        Column(Modifier.fillMaxSize().padding(start = if (wide) 56.dp else 16.dp, end = if (wide) 28.dp else 16.dp, top = 14.dp)) {
             if (strip != null) {
                 strip()
                 Spacer(Modifier.height(6.dp))
             }
-            Row(Modifier.fillMaxSize()) {
-                LazyColumn(Modifier.weight(1f), state = main, contentPadding = PaddingValues(bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item("head") { scoreboard() }
-                    item("actions") { actions() }
-                    preview()
-                    if (tab != null) {
-                        item("tabs") {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
-                                items(tabs) { t -> GameTabButton(t.title, t.title == tab.title) { onTab(t.title) } }
+            Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                DesktopLine("‹  Sports", 12, Modifier.clickable(onClick = onBack).padding(vertical = 6.dp), Color(0xFFADB2C2), FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                DesktopLine(listOfNotNull(league?.name, ev.subtitle?.takeIf { sides.size == 2 }).joinToString(" · "),
+                    12, Modifier.weight(1f), Color(0xFF8B90A0))
+                FullscreenActionButton(buttonSize = 28.dp, iconSize = 16.dp, contentColor = Color(0xFFADB2C2))
+            }
+            val header: @Composable () -> Unit = {
+                Column {
+                    Box(Modifier.fillMaxWidth()) {
+                        // The desktop surface resolves and starts the stream on attachment. Keep
+                        // that same instance mounted behind the scoreboard until its first frame.
+                        if (videoSlot != null) {
+                            Box(if (showVideo) Modifier.fillMaxWidth() else Modifier.matchParentSize().alpha(0f)) {
+                                GamePreviewHeader(ev, sides, hideScores, now, use24h, league?.sport ?: Sport.OTHER, videoSlot)
                             }
                         }
-                        tabContent()
+                        if (!showVideo) scoreboard()
                     }
-                    if (!wide) watchOn()
+                    Spacer(Modifier.height(8.dp))
+                    actions()
+                    Spacer(Modifier.height(4.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                        items(tabs) { t -> GameTabButton(t.title, t.title == tab.title) { onTab(t.title) } }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+            Row(Modifier.fillMaxSize().padding(bottom = 14.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    // Keep the player and tabs mounted while the selected panel scrolls.
+                    header()
+                    val details = rememberLazyListState()
+                    val state = if (wide) details else listState
+                    LaunchedEffect(tab.title, wide) { state.scrollToItem(0) }
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = state,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        tabContent()
+                        if (!wide) watchOn()
+                    }
                 }
                 if (wide) {
                     Spacer(Modifier.width(18.dp))
                     LazyColumn(Modifier.width(watchWidth), state = listState,
-                        contentPadding = PaddingValues(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                        content = watchOn)
+                        verticalArrangement = Arrangement.spacedBy(8.dp), content = watchOn)
                 }
             }
         }
@@ -72,9 +95,32 @@ internal fun GamePage(
 }
 
 @Composable
+internal fun YourChannels(onWatch: (() -> Unit)?, controls: @Composable () -> Unit) {
+    Row(Modifier.padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        DesktopLine("YOUR CHANNELS", 11, color = Color(0xFFC9CCD6), weight = FontWeight.Black)
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (onWatch != null) SportsAction("Watch now", false, onWatch)
+                controls()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReplaysBlock(replays: List<ChannelMatch>, sides: List<Side>, onPlay: (ChannelMatch) -> Unit) {
+    LazyColumn(Modifier.heightIn(max = 170.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
+        items(replays, key = { it.channel.key }) { m -> ChannelLine(m, sides) { onPlay(m) } }
+    }
+}
+
+@Composable
 internal fun GameActions(content: @Composable () -> Unit) {
     if (sportsDesktopSkin) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { content() }
     } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
@@ -89,9 +135,8 @@ internal fun ScoreboardStrip(
     val pre = ev.state == GameState.PRE
     val networks = (listOfNotNull(matches.firstOrNull()?.channel?.name?.takeIf { pre && it.isNotBlank() }) + ev.broadcasts).distinct().take(3)
     val line = listOfNotNull(if (ev.state == GameState.POST || (pre && ev.hasTime)) dayWord(ev.startMs, now) else null,
-        ev.subtitle?.takeIf { sides.size == 2 }, networks.joinToString(", ").ifBlank { null }).joinToString(" · ")
+        networks.joinToString(", ").ifBlank { null }).joinToString(" · ")
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (line.isNotBlank()) DesktopLine(line, 12, color = Color(0xFFADB2C2))
         Row(Modifier.fillMaxWidth().height(if (sides.size == 2) 124.dp else 100.dp)
             .desktopSportsFrame(remember { MutableInteractionSource() }, scaleOnHighlight = false)) {
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
@@ -110,7 +155,7 @@ internal fun ScoreboardStrip(
                     ev.about?.let { Text(it, Modifier.padding(horizontal = 12.dp), fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
                 }
             }
-            StatusColumn(ev, now, use24h, hideScores, Modifier.width(150.dp))
+            StatusColumn(ev, now, use24h, hideScores, Modifier.width(150.dp), line)
         }
     }
 }
@@ -118,25 +163,21 @@ internal fun ScoreboardStrip(
 @Composable
 internal fun ChannelLine(match: ChannelMatch, sides: List<Side>, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    Row(Modifier.fillMaxWidth().desktopSportsFrame(interaction, radius = 10.dp)
+    val focused = interaction.isHoveredOrFocused()
+    val shape = RoundedCornerShape(10.dp)
+    Row(Modifier.fillMaxWidth().clip(shape)
+        .background(if (focused) Color.White.copy(.12f) else Color.Transparent)
+        .border(2.dp, if (focused) Color.White else Color.Transparent, shape)
         .clickable(interactionSource = interaction, indication = null, onClickLabel = "Play", onClick = onClick)
-        .padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        // The TV replay feeds usually have no artwork. Enlarge the split-colour tile for desktop.
-        Box(Modifier.size(112.dp, 63.dp).clip(RoundedCornerShape(5.dp)).background(featuredBrush(sides, null)),
-            contentAlignment = Alignment.Center) {
-            if (sides.size == 2) Row(Modifier.fillMaxSize()) {
-                sides.forEach { side ->
-                    Box(Modifier.weight(1f).fillMaxHeight().background(desktopBandColor(teamColor(side.team))),
-                        contentAlignment = Alignment.Center) { DesktopCrest(side.team, 34.dp) }
-                }
+        .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (sides.size == 2) {
+            Row(Modifier.size(34.dp, 22.dp).clip(RoundedCornerShape(5.dp))) {
+                sides.forEach { Box(Modifier.weight(1f).fillMaxHeight().background(desktopBandColor(teamColor(it.team)))) }
             }
-            Icon(Icons.Filled.PlayArrow, null, Modifier.background(Color.Black.copy(.65f), RoundedCornerShape(50)).padding(3.dp), tint = Color.White)
+            Spacer(Modifier.width(10.dp))
         }
+        DesktopLine(match.channel.name, 14, Modifier.weight(1f).then(if (focused) Modifier.basicMarquee() else Modifier))
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(match.channel.name, color = Color.White, fontSize = 14.sp, lineHeight = 17.sp,
-                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            DesktopLine(listOfNotNull(match.how, match.quality).joinToString(" · "), 11, color = MaterialTheme.nuvio.colors.textSecondary)
-        }
+        DesktopLine(match.how, 11, Modifier.widthIn(max = 112.dp), Color(0xFF8B90A0))
     }
 }

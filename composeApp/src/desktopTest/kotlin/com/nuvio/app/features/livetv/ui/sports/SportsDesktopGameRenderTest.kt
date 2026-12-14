@@ -29,7 +29,8 @@ class SportsDesktopGameRenderTest {
     @Test
     fun gameDetails() {
         val folder = Files.createDirectories(Path.of(System.getProperty("SPORTS_DETAILS_RENDER_DIR") ?: "build/renders-details"))
-        for (width in listOf(1600, 800)) for (live in listOf(false, true)) {
+        for (width in listOf(1600, 800)) for (mode in listOf("final", "live", "playing")) {
+            val live = mode != "final"
             val info = object : WindowInfo {
                 override val isWindowFocused = true
                 override val containerSize = IntSize(width, 1000)
@@ -39,8 +40,7 @@ class SportsDesktopGameRenderTest {
                 CompositionLocalProvider(LocalWindowInfo provides info, LocalScreenActive provides false) {
                     NuvioTheme(darkTheme = true) {
                         Column(Modifier.fillMaxSize().background(MaterialTheme.nuvio.colors.background)) {
-                            NuvioScreenHeader(title = "NFL", includeStatusBarPadding = false, onBack = {}, modifier = Modifier.padding(horizontal = 8.dp))
-                            Fixture(live)
+                            Fixture(live, mode == "playing")
                         }
                     }
                 }
@@ -49,17 +49,19 @@ class SportsDesktopGameRenderTest {
                 repeat(8) { scene.render(it * 16_000_000L).close() }
                 scene.render(128_000_000L).use { frame ->
                     assertNotNull(frame.encodeToData(EncodedImageFormat.PNG)).use {
-                        Files.write(folder.resolve("${if (live) "live" else "final"}-$width.png"), it.bytes)
+                        Files.write(folder.resolve("$mode-$width.png"), it.bytes)
                     }
                 }
                 val nodes = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                 fun bounds(text: String) = assertNotNull(nodes.firstOrNull { n ->
                     n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
                 }, text).boundsInRoot
-                val stats = bounds("Total yards")
-                val watch = bounds(if (live) "WATCH ON" else "REPLAYS & HIGHLIGHTS")
+                val stats = bounds("Quarters")
+                assertTrue(bounds("Overview").left < bounds("Stats").left)
+                if (mode == "playing") assertTrue(bounds("Preview fixture").right < bounds("27").left)
+                val watch = bounds(if (live) "YOUR CHANNELS" else "REPLAYS & HIGHLIGHTS")
                 assertTrue(stats.top in 1f..550f)
-                assertTrue(if (width == 1600) watch.left > stats.right else watch.top > stats.bottom)
+                assertTrue(watch.left > stats.right)
             } finally {
                 scene.close()
             }
@@ -67,7 +69,7 @@ class SportsDesktopGameRenderTest {
     }
 
     @Composable
-    private fun Fixture(live: Boolean) {
+    private fun Fixture(live: Boolean, playing: Boolean) {
         val now = 1765756800000L
         val nfl = "football/nfl"
         fun team(name: String, abbr: String, color: Long) = TeamInfo(nfl, abbr, name, name, abbr, null, color, null, null, "7-6")
@@ -75,7 +77,7 @@ class SportsDesktopGameRenderTest {
         val home = team("49ers", "SF", 0xFFD32137)
         val game = SportsEvent("game", nfl, now - 7200000L, true, if (live) GameState.LIVE else GameState.POST,
             "Rams at 49ers", "Week 14 · Levi's Stadium", if (live) "3rd · 4:12" else "Final",
-            Side(away, "12", away.record, false, home = false), Side(home, "27", home.record, !live, home = true, onOffense = live),
+            Side(away, "12", away.record, false, home = false, periods = listOf("3", "6", "3", "0").take(if (live) 3 else 4)), Side(home, "27", home.record, !live, home = true, onOffense = live, periods = listOf("7", "10", "10", "0").take(if (live) 3 else 4)),
             listOf("FOX"), situation = if (live) "SF ball · 2nd & 7" else null, progress = .66f)
         val games = listOf(game) + listOf("BUF" to "KC", "DET" to "CHI", "PIT" to "BAL", "GB" to "PHI").mapIndexed { i, (a, h) ->
             game.copy(id = "$i", away = game.away?.copy(team = away.copy(name = a, abbr = a), score = "${14+i}"),
@@ -86,28 +88,47 @@ class SportsDesktopGameRenderTest {
             val h = listOf(392, 254, 138, 22, 31, 1, 7, 1)[i]
             StatLine(label, "$a", "$h", a.toDouble(), h.toDouble())
         }, venue = "Levi's Stadium", homeWin = 82.0, awayWin = 18.0)
-        val tabs = gameExtrasTabs(game, extras, game.sides, false)
+        val overview = GameTab("Overview") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PeriodTable(game.sides, Sport.AMERICAN_FOOTBALL)
+                DesktopLine("Latest scoring", 14)
+                PlayRow(ScoringPlay("3rd 4:28", "SF", "Field goal, 38 yards", "12", "27"))
+                PlayRow(ScoringPlay("3rd 8:02", "LAR", "Field goal, 44 yards", "12", "24"))
+                PlayRow(ScoringPlay("3rd 11:17", "SF", "Touchdown, 16-yard pass", "9", "24"))
+            }
+        }
+        val tabs = listOf(overview) + gameExtrasTabs(game, extras, game.sides, false)
         val names = if (live) listOf("FOX Sports", "NFL Network", "FOX Sports West") else listOf(
             "Rams vs. 49ers | Game Highlights", "Every touchdown from Week 14", "San Francisco's best plays", "Rams at 49ers | Condensed game")
         val matches = names.mapIndexed { i, name -> ChannelMatch(
             LiveChannel("fixture-$i", "fixture", "Fixture", name, null, null, null, "sports", "Sports", i, "https://example.invalid/$i"),
             100, if (live) "FOX" else "Highlights · ${12-i}:30", null, "HD", false) }
-        GamePage(rememberLazyListState(), false, tabs, tabs.first(), {},
-            strip = { GamesStrip(games, game.id, true, false) {} },
+        GamePage(game, game.sides, now, true, false, {}, rememberLazyListState(), tabs, overview, {},
+            strip = { DesktopGamesStrip(games, game.id, true, false) {} },
             scoreboard = { ScoreboardStrip(game, game.sides, SportsFollows(), null, extras, matches, now, true, false) {} },
             actions = {
                 GameActions {
-                    GamePlayButton(if (live) "Watch" else "Play highlights", Modifier.width(216.dp)) {}
-                    Chip(if (live) "Preview" else "Watch live channel", false, {})
-                    Chip("Fix channel", false, {})
-                    Chip("Table", false, {})
+                    SportsAction(if (live) "Preview" else "Watch live channel", playing) {}
+                    SportsAction("⏮  From start", false) {}
+                    if (live) SportsAction("Record", false) {}
+                    SportsAction("Fix channel", false) {}
+                    SportsAction("Table", false) {}
                 }
-            }, preview = {}, watchOn = {
-                item { SectionHeading(if (live) "WATCH ON" else "REPLAYS & HIGHLIGHTS", if (live) null else matches.size.toString()) }
-                items(matches) { match ->
-                    if (live) SportsChannelRow(SportsChannelRowInfo(match, 1, false, null), onPlay = {}, onLongPress = {}, ev = game)
-                    else ChannelLine(match, game.sides) {}
+            }, videoSlot = if (!playing) null else ({ modifier ->
+                Box(modifier.background(androidx.compose.ui.graphics.Color(0xFF101923)), contentAlignment = Alignment.Center) {
+                    DesktopLine("Preview fixture", 14)
                 }
-            }, tabContent = { item { tabs.first().content() } })
+            }), windowInUse = playing, watchOn = {
+                if (live) {
+                    item { YourChannels({}) { SportsAction("Sort sources", false) {} } }
+                    items(matches) { match ->
+                        SportsChannelRow(SportsChannelRowInfo(match, 1, false, null),
+                            guide = GuideLine(GuideKind.NOW, "Showing it now", game.title), onPlay = {}, onLongPress = {}, ev = game)
+                    }
+                } else {
+                    item { SectionHeading("REPLAYS & HIGHLIGHTS", matches.size.toString()) }
+                    item { ReplaysBlock(matches, game.sides) {} }
+                }
+            }, tabContent = { item { overview.content() } })
     }
 }

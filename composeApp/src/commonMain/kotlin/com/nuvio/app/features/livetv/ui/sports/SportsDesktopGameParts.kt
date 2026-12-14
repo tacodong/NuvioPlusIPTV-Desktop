@@ -4,6 +4,7 @@ package com.nuvio.app.features.livetv.ui.sports
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -65,7 +66,7 @@ internal fun TeamBand(
 }
 
 @Composable
-internal fun StatusColumn(ev: SportsEvent, now: Long, use24h: Boolean, hideScores: Boolean, modifier: Modifier) {
+internal fun StatusColumn(ev: SportsEvent, now: Long, use24h: Boolean, hideScores: Boolean, modifier: Modifier, detail: String) {
     Column(modifier.fillMaxHeight().padding(start = 11.dp, end = 12.dp), verticalArrangement = Arrangement.Center) {
         val live = ev.state == GameState.LIVE
         val state = when (ev.state) {
@@ -82,9 +83,69 @@ internal fun StatusColumn(ev: SportsEvent, now: Long, use24h: Boolean, hideScore
         }
         if (!clockText.isNullOrBlank()) DesktopLine(clockText, 12, weight = FontWeight.Black)
         ev.situation?.takeIf { !hideScores }?.let { DesktopLine(it, 10, color = Color(0xFFAAB0BE)) }
+        if (detail.isNotBlank()) DesktopLine(detail, 11, color = Color(0xFFADB2C2))
         if (live) {
             Spacer(Modifier.height(6.dp))
             DesktopSportsLiveProgress(ev, hideScores)
         }
+    }
+}
+
+// SportsDesign.kt uses the same 32dp pill for ordinary actions and tabs.
+@Composable
+internal fun SportsAction(label: String, selected: Boolean, onClick: () -> Unit) {
+    if (sportsDesktopSkin) GameTabButton(label, selected, onClick)
+    else com.nuvio.app.core.ui.Chip(label, selected, onClick)
+}
+
+// SportsGameParts.kt: GamesStrip and StripCard, with mouse hover instead of a FocusRequester.
+@Composable
+internal fun DesktopGamesStrip(games: List<SportsEvent>, openId: String, use24h: Boolean, hideScores: Boolean, onOpen: (SportsEvent) -> Unit) {
+    val at = games.indexOfFirst { it.id == openId }
+    LazyRow(Modifier.fillMaxWidth(), state = rememberLazyListState((at - 1).coerceAtLeast(0)),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 3.dp)) {
+        items(games, key = { it.id }) { g ->
+            StripCard(g, g.id == openId, hideScores, use24h) { if (g.id != openId) onOpen(g) }
+        }
+    }
+}
+
+@Composable
+private fun StripCard(ev: SportsEvent, open: Boolean, hideScores: Boolean, use24h: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused = interaction.isHoveredOrFocused()
+    val accent = MaterialTheme.nuvio.colors.accent
+    val league = SportsCatalog.league(ev.leagueId)
+    val sides = ev.ordered(league?.sport ?: Sport.OTHER)
+    val shape = RoundedCornerShape(10.dp)
+    val showScore = ev.hasScore && !hideScores && ev.state != GameState.PRE
+    Column(Modifier.size(164.dp, 50.dp).clip(shape)
+        .background(if (open) accent.copy(alpha = .16f) else Color(0xAD1E212C))
+        .border(when {
+            focused -> BorderStroke(2.dp, Color.White)
+            open -> BorderStroke(1.5.dp, accent)
+            else -> BorderStroke(1.dp, Color.White.copy(.2f))
+        }, shape)
+        .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+        .padding(horizontal = 9.dp, vertical = 5.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DesktopLine(league?.name.orEmpty(), 9, Modifier.weight(1f), Color(0xFF8B90A0), FontWeight.Bold)
+            val live = ev.state == GameState.LIVE
+            val status = cornerStatus(ev, use24h, hideScores)
+            DesktopLine(if (live) "● $status" else status, 9, color = if (live) SportsLiveRed else Color(0xFFC9CCD6), weight = FontWeight.Black)
+        }
+        if (sides.size == 2) {
+            fun short(t: TeamInfo) = t.abbr.takeIf { it.isNotBlank() && it.length <= 5 } ?: t.name
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DesktopCrest(sides[0].team, 15.dp)
+                Spacer(Modifier.width(4.dp))
+                DesktopLine(short(sides[0].team), 11, Modifier.weight(1f, fill = false), weight = FontWeight.ExtraBold)
+                if (showScore) DesktopLine(" ${sides[0].score.orEmpty()}–${sides[1].score.orEmpty()} ", 11, weight = FontWeight.Black)
+                else DesktopLine("  v  ", 10, color = Color(0xFF8B90A0))
+                DesktopLine(short(sides[1].team), 11, Modifier.weight(1f, fill = false), weight = FontWeight.ExtraBold)
+                Spacer(Modifier.width(4.dp))
+                DesktopCrest(sides[1].team, 15.dp)
+            }
+        } else DesktopLine(eventHeadline(ev, league), 11, weight = FontWeight.ExtraBold)
     }
 }
