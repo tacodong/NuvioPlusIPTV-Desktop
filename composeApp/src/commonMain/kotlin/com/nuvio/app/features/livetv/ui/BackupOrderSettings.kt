@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.isDesktop
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.Chip
 import com.nuvio.app.core.ui.DialogButton
@@ -79,6 +80,7 @@ import nuvio.composeapp.generated.resources.livetv_backup_order_remove_group
 import nuvio.composeapp.generated.resources.livetv_backup_order_reset
 import nuvio.composeapp.generated.resources.livetv_backup_order_sources
 import nuvio.composeapp.generated.resources.livetv_backup_order_sources_hint
+import nuvio.composeapp.generated.resources.livetv_backup_order_drag_hint
 import nuvio.composeapp.generated.resources.livetv_backup_order_title
 import nuvio.composeapp.generated.resources.livetv_backups_addon_tag
 import nuvio.composeapp.generated.resources.livetv_backups_playlist_tag
@@ -160,30 +162,19 @@ internal fun BackupOrderDialog(onDismiss: () -> Unit) {
                 }
             }
 
-            OrderHeading(stringResource(Res.string.livetv_backup_order_sources), stringResource(Res.string.livetv_backup_order_sources_hint))
+            OrderHeading(stringResource(Res.string.livetv_backup_order_sources), stringResource(
+                if (isDesktop) Res.string.livetv_backup_order_drag_hint else Res.string.livetv_backup_order_sources_hint,
+            ))
             SourceOrderRows(sources, names) { order -> update { BackupOrder.withSources(it, order) } }
 
             OrderHeading(stringResource(Res.string.livetv_backup_order_qualities), stringResource(Res.string.livetv_backup_order_qualities_hint))
-            qualities.forEachIndexed { i, q ->
-                OrderRow(
-                    title = backupQualityLabel(q), tag = null,
-                    canUp = i > 0, canDown = i < qualities.lastIndex,
-                    onUp = { update { BackupOrder.withQualities(it, moved(qualities, i, -1)) } },
-                    onDown = { update { BackupOrder.withQualities(it, moved(qualities, i, 1)) } },
-                )
-            }
+            OrderRows(qualities, title = { backupQualityLabel(it) }, onMove = { order ->
+                update { BackupOrder.withQualities(it, order) }
+            })
             OrderHeading(stringResource(Res.string.livetv_backup_order_groups), stringResource(Res.string.livetv_backup_order_groups_hint))
-            groups.forEachIndexed { index, group ->
-                OrderRow(
-                    title = group.name,
-                    tag = names[group.sourceId],
-                    canUp = index > 0,
-                    canDown = index < groups.lastIndex,
-                    onUp = { update { BackupOrder.withGroups(it, moved(groups, index, -1)) } },
-                    onDown = { update { BackupOrder.withGroups(it, moved(groups, index, 1)) } },
-                    onRemove = { update { BackupOrder.withGroups(it, BackupOrder.groups(it) - group) } },
-                )
-            }
+            OrderRows(groups, title = { it.name }, tag = { names[it.sourceId] }, onMove = { order ->
+                update { BackupOrder.withGroups(it, order) }
+            }, onRemove = { group -> update { BackupOrder.withGroups(it, BackupOrder.groups(it) - group) } })
             if (names.isNotEmpty()) {
                 Chip(stringResource(Res.string.livetv_backup_order_add_group), selected = false, onClick = { pickingGroup = true })
             }
@@ -237,7 +228,7 @@ private fun PreferredGroupPicker(
     }
 }
 
-/** Edit the existing Backups order without leaving a game. Arrow taps are a draft until Apply. */
+/** Edit the existing Backups order without leaving a game. Changes are a draft until Apply. */
 @Composable
 internal fun GameSourceOrderButton(
     settings: LiveTvSettings,
@@ -256,24 +247,42 @@ internal fun GameSourceOrderButton(
         (runCatching { SportsAddonSource.liveStreamAddonNames() }.getOrDefault(emptyList()) + gameAddons).distinct()
     }
     val known = BackupOrder.sources(settings, playlistNames.keys.toList(), addons)
+    GameSourceOrderDialog(
+        known = known,
+        playlistNames = playlistNames,
+        onDismiss = { open = false },
+        onSortChannels = { open = false; showOrderSettings = true },
+        onReset = if (settings.backupSourceOrder.isNotBlank()) ({ update { it.copy(backupSourceOrder = "") } }) else null,
+        onApply = { order -> update { BackupOrder.withGameSources(it, order) } },
+    )
+}
+
+@Composable
+internal fun GameSourceOrderDialog(
+    known: List<String>,
+    playlistNames: Map<String, String>,
+    onDismiss: () -> Unit,
+    onSortChannels: () -> Unit,
+    onReset: (() -> Unit)? = null,
+    onApply: (List<String>) -> Unit,
+) {
     var draft by remember { mutableStateOf<List<String>?>(null) }
     val order = draft?.let { saved -> saved.filter { it in known } + known.filter { it !in saved } } ?: known
-    DialogSurface(onDismissRequest = { open = false }, title = stringResource(Res.string.livetv_game_sort_sources),
-        message = stringResource(Res.string.livetv_game_sort_sources_hint)) {
+    DialogSurface(onDismissRequest = onDismiss, title = stringResource(Res.string.livetv_game_sort_sources),
+        message = stringResource(Res.string.livetv_game_sort_sources_hint) +
+            if (isDesktop) "\n" + stringResource(Res.string.livetv_backup_order_drag_hint) else "",
+    ) {
         Column(Modifier.weight(1f, fill = false).heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6)) {
             SourceOrderRows(order, playlistNames) { draft = it }
-            Chip(stringResource(Res.string.livetv_channel_order_settings), selected = false, onClick = {
-                open = false
-                showOrderSettings = true
-            })
+            Chip(stringResource(Res.string.livetv_channel_order_settings), selected = false, onClick = onSortChannels)
         }
         DialogButtons {
-            if (settings.backupSourceOrder.isNotBlank()) DialogButton(text = stringResource(Res.string.livetv_game_sort_reset),
-                onClick = { update { it.copy(backupSourceOrder = "") }; open = false })
-            DialogButton(text = stringResource(Res.string.action_close), onClick = { open = false })
+            if (onReset != null) DialogButton(text = stringResource(Res.string.livetv_game_sort_reset),
+                onClick = { onReset(); onDismiss() })
+            DialogButton(text = stringResource(Res.string.action_close), onClick = onDismiss)
             DialogButton(text = stringResource(Res.string.livetv_game_sort_apply), style = DialogButtonStyle.Primary,
-                enabled = order.isNotEmpty(), onClick = { update { BackupOrder.withGameSources(it, order) }; open = false })
+                enabled = order.isNotEmpty(), onClick = { onApply(order); onDismiss() })
         }
     }
 }
@@ -289,14 +298,38 @@ private fun SourceOrderRows(sources: List<String>, playlistNames: Map<String, St
     val tokens = MaterialTheme.nuvio
     if (sources.isEmpty()) Text(stringResource(Res.string.livetv_backup_order_no_sources),
         style = MaterialTheme.typography.bodySmall, color = tokens.colors.textSecondary)
-    sources.forEachIndexed { i, key ->
-        val addon = BackupOrder.isAddonKey(key)
-        OrderRow(
-            title = if (addon) BackupOrder.addonName(key) else playlistNames[key] ?: key,
-            tag = stringResource(if (addon) Res.string.livetv_backups_addon_tag else Res.string.livetv_backups_playlist_tag),
-            canUp = i > 0, canDown = i < sources.lastIndex,
-            onUp = { onMove(moved(sources, i, -1)) }, onDown = { onMove(moved(sources, i, 1)) },
-        )
+    OrderRows(
+        sources,
+        title = { key -> if (BackupOrder.isAddonKey(key)) BackupOrder.addonName(key) else playlistNames[key] ?: key },
+        tag = { key -> stringResource(if (BackupOrder.isAddonKey(key)) Res.string.livetv_backups_addon_tag else Res.string.livetv_backups_playlist_tag) },
+        onMove = onMove,
+    )
+}
+
+@Composable
+private fun <T : Any> OrderRows(
+    order: List<T>,
+    title: @Composable (T) -> String,
+    tag: @Composable (T) -> String? = { null },
+    onMove: (List<T>) -> Unit,
+    onRemove: ((T) -> Unit)? = null,
+) {
+    if (isDesktop && order.isNotEmpty()) {
+        DesktopBackupOrderRows(order, title, onMove) { item, handle ->
+            OrderRow(title(item), tag(item), onRemove = onRemove?.let { { it(item) } }, controls = handle)
+        }
+    } else {
+        order.forEachIndexed { index, item ->
+            val label = title(item)
+            OrderRow(label, tag(item), onRemove = onRemove?.let { { it(item) } }) {
+                ArrowButton(Icons.Rounded.ArrowUpward, stringResource(Res.string.livetv_source_move_up, label), index > 0) {
+                    onMove(moved(order, index, -1))
+                }
+                ArrowButton(Icons.Rounded.ArrowDownward, stringResource(Res.string.livetv_source_move_down, label), index < order.lastIndex) {
+                    onMove(moved(order, index, 1))
+                }
+            }
+        }
     }
 }
 
@@ -310,7 +343,12 @@ private fun OrderHeading(title: String, hint: String) {
 }
 
 @Composable
-private fun OrderRow(title: String, tag: String?, canUp: Boolean, canDown: Boolean, onUp: () -> Unit, onDown: () -> Unit, onRemove: (() -> Unit)? = null) {
+private fun OrderRow(
+    title: String,
+    tag: String?,
+    onRemove: (() -> Unit)?,
+    controls: @Composable () -> Unit,
+) {
     val tokens = MaterialTheme.nuvio
     Row(
         modifier = Modifier
@@ -325,13 +363,13 @@ private fun OrderRow(title: String, tag: String?, canUp: Boolean, canDown: Boole
             Text(title, style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (tag != null) Text(tag, style = MaterialTheme.typography.bodySmall, color = tokens.colors.textMuted)
         }
-        ArrowButton(Icons.Rounded.ArrowUpward, stringResource(Res.string.livetv_source_move_up, title), canUp, onUp)
-        ArrowButton(Icons.Rounded.ArrowDownward, stringResource(Res.string.livetv_source_move_down, title), canDown, onDown)
+        if (!isDesktop) controls()
         onRemove?.let {
             IconButton(onClick = it) {
                 Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.livetv_backup_order_remove_group, title))
             }
         }
+        if (isDesktop) controls()
     }
 }
 

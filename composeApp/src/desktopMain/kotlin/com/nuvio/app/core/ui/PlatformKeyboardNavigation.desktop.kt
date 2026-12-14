@@ -260,6 +260,10 @@ actual fun PlatformKeyboardNavigationHost() {
     DisposableEffect(Unit) {
         val dispatcher = java.awt.KeyEventDispatcher { event: KeyEvent ->
             if (event.id != KeyEvent.KEY_PRESSED) return@KeyEventDispatcher false
+            // Leave Alt+Up/Down to focused Compose controls (e.g. order rows).
+            if (event.isAltDown && (event.keyCode == KeyEvent.VK_UP || event.keyCode == KeyEvent.VK_DOWN)) {
+                return@KeyEventDispatcher false
+            }
 
             val isPlayerActive = ControllerManager.screenContext.value.screenType ==
                 ControllerScreenType.Player

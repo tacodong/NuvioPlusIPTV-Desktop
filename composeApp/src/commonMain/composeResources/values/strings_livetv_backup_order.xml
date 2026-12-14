@@ -13,6 +13,8 @@
     <string name="livetv_backup_order_no_headings">No headings</string>
     <string name="livetv_backup_order_sources">Playlist &amp; add-on order</string>
     <string name="livetv_backup_order_sources_hint">the arrows move one; new ones go at the bottom</string>
+    <string name="livetv_backup_order_drag_hint">Drag the handles to reorder. With a row focused, use Alt + Up or Alt + Down.</string>
+    <string name="livetv_backup_order_drag_handle">Reorder %1$s</string>
     <string name="livetv_backup_order_qualities">Quality order</string>
     <string name="livetv_backup_order_qualities_hint">put FHD above 4K if 4K struggles on this device</string>
     <string name="livetv_backup_order_quality_unknown">Quality not in the name</string>
