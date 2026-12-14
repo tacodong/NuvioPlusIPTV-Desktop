@@ -68,6 +68,83 @@ class SportsDesktopGameRenderTest {
         }
     }
 
+    /** Before kick-off: TV's date box over the desktop panel grid, filling the page under the tabs. */
+    @Test
+    fun preGameOverview() {
+        val folder = Files.createDirectories(Path.of(System.getProperty("SPORTS_DETAILS_RENDER_DIR") ?: "build/renders-details"))
+        for (width in listOf(1600, 800)) {
+            val info = object : WindowInfo {
+                override val isWindowFocused = true
+                override val containerSize = IntSize(width, 1000)
+                override val containerDpSize = DpSize(width.dp, 1000.dp)
+            }
+            val scene = ImageComposeScene(width, 1000, Density(1f)) {
+                CompositionLocalProvider(LocalWindowInfo provides info, LocalScreenActive provides false) {
+                    NuvioTheme(darkTheme = true) {
+                        Column(Modifier.fillMaxSize().background(MaterialTheme.nuvio.colors.background)) { PreGameFixture() }
+                    }
+                }
+            }
+            try {
+                repeat(8) { scene.render(it * 16_000_000L).close() }
+                scene.render(128_000_000L).use { frame ->
+                    assertNotNull(frame.encodeToData(EncodedImageFormat.PNG)).use {
+                        Files.write(folder.resolve("pregame-$width.png"), it.bytes)
+                    }
+                }
+                val nodes = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+                fun bounds(text: String) = assertNotNull(nodes.firstOrNull { n ->
+                    n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
+                }, text).boundsInRoot
+                val day = bounds("On TV: CBS, Paramount+")
+                val form = bounds("FORM")
+                val table = bounds("AFC SOUTH / NORTH")
+                assertTrue(form.top > day.bottom)
+                // Wide: the panels sit side by side; narrow page: they stack.
+                if (width == 1600) assertTrue(table.left > form.right && kotlin.math.abs(table.top - form.top) < 1f)
+                else assertTrue(table.top > form.bottom)
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
+    @Composable
+    private fun PreGameFixture() {
+        val now = 1765756800000L
+        val nfl = "football/nfl"
+        fun team(name: String, abbr: String, color: Long, record: String) = TeamInfo(nfl, abbr, name, name, abbr, null, color, null, null, record)
+        val away = team("Steelers", "PIT", 0xFF101820, "8-4")
+        val home = team("Jaguars", "JAX", 0xFF006778, "8-4")
+        val game = SportsEvent("pre", nfl, now + 9 * 3600000L, true, GameState.PRE,
+            "Steelers at Jaguars", "Week 14 · EverBank Stadium", "5:15 PM",
+            Side(away, null, away.record, false, home = false), Side(home, null, home.record, false, home = true),
+            listOf("CBS", "Paramount+"))
+        val extras = GameExtras(
+            form = listOf(FormRow("PIT", "Steelers", listOf("W", "W", "L", "L", "W")), FormRow("JAX", "Jaguars", listOf("L", "W", "L", "W", "W"))),
+            meetings = listOf(Meeting(now - 400L * 86400000L, "Steelers 20–10 Jaguars"), Meeting(now - 1200L * 86400000L, "Jaguars 17–24 Steelers")),
+            tableTitle = "AFC South / North", tableHead = listOf("W", "L", "PCT"),
+            table = listOf(TableRow("1", "Jaguars", "8", "4", ".667", true), TableRow("2", "Texans", "7", "5", ".583", false),
+                TableRow("1", "Ravens", "9", "3", ".750", false, group = "AFC North"), TableRow("2", "Steelers", "8", "4", ".667", true)),
+            venue = "EverBank Stadium", city = "Jacksonville", tempF = 68, conditions = "Clear", referee = "Shawn Hochuli",
+            homeWin = 67.0, awayWin = 33.0)
+        val tabs = gameExtrasTabs(game, extras, game.sides, false)
+        val overview = GameTab("Overview") { DesktopPreGameOverview(game, false, tabs) }
+        GamePage(game, game.sides, now, false, false, {}, rememberLazyListState(), listOf(overview) + tabs, overview, {},
+            strip = null,
+            scoreboard = { ScoreboardStrip(game, game.sides, SportsFollows(), null, extras, emptyList(), now, false, false) {} },
+            actions = {
+                GameActions {
+                    SportsAction("Preview on this page", false) {}
+                    SportsAction("Remind me", false) {}
+                    SportsAction("Fix channel", false) {}
+                    SportsAction("Table", false) {}
+                }
+            }, videoSlot = null, windowInUse = false, watchOn = {
+                item { YourChannels({}) { SportsAction("Sort sources", false) {} } }
+            }, tabContent = { item { overview.content() } })
+    }
+
     @Composable
     private fun Fixture(live: Boolean, playing: Boolean) {
         val now = 1765756800000L

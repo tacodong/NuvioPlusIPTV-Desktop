@@ -561,11 +561,12 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
     }
     val incidents = if (!hide && ev.state != GameState.PRE) extras?.incidents.orEmpty() else emptyList()
     val timeline = if (incidents.isNotEmpty()) GameTab(stringResource(Res.string.livetv_sports_match_timeline)) { } else null
+    val extrasTabs = extras?.let { gameExtrasTabs(ev, it, sides, hide) } ?: emptyList()
     val overviewTab = overview?.let { GameTab("Overview", it) } ?: if (sportsDesktopSkin) GameTab("Overview") {
-        if (timeline == null) Text(ev.about ?: ev.title, style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textSecondary)
+        if (ev.state == GameState.PRE) DesktopPreGameOverview(ev, use24h, extrasTabs)
+        else if (timeline == null) Text(ev.about ?: ev.title, style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textSecondary)
     } else null
-    val tabs = listOfNotNull(overviewTab, timeline) +
-        (extras?.let { gameExtrasTabs(ev, it, sides, hide) } ?: emptyList())
+    val tabs = listOfNotNull(overviewTab, timeline) + extrasTabs
     var tabName by remember(ev.id) { mutableStateOf<String?>(null) }
     val tab = tabs.firstOrNull { it.title == tabName } ?: tabs.firstOrNull()
     val previewSupported = isMultiviewSupported && ev.state != GameState.POST
