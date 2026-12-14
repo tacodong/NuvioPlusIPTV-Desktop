@@ -177,7 +177,13 @@ jobs:
           - platform: Linux-amd64
             runner: ubuntu-latest
             extension: deb
-    runs-on: ${{ matrix.runner }}
+    # macOS builds from this repo (its own PRs, the nightly sync, releases) run on the owner's
+    # dx-mac-mini runner; GitHub's hosted macOS arm64 queue often fails to hand out a machine.
+    # Pull requests from forks never reach the self-hosted machine and keep the hosted runner.
+    runs-on: >-
+      ${{ matrix.platform == 'macOS-arm64' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+          fromJSON('["self-hosted","macOS","ARM64","nuvio-macos-dx"]') || matrix.runner }}
     timeout-minutes: 90
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
@@ -286,6 +292,11 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      # A self-hosted workspace outlives the job: leave no app keys or installers behind.
+      - name: Remove app keys and staged installers
+        if: always() && runner.environment == 'self-hosted'
+        shell: bash
+        run: rm -rf -- local.properties release-assets
 
   release:
     needs: [prepare, installers]
