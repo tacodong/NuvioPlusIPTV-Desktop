@@ -2986,8 +2986,8 @@ const focusShortcutRoot = () => {
 };
 
 const isTextEntryTarget = target => {
-  const element = target && target.closest && target.closest("input, textarea, select, [contenteditable='true']");
-  return Boolean(element && element.type !== "range");
+  const element = target && target.closest && target.closest("input, textarea, select");
+  return Boolean(target?.isContentEditable || (element && element.type !== "range"));
 };
 
 const requestPlaybackState = (eventType, revealControls) => {
@@ -3016,6 +3016,22 @@ const requestPlaybackState = (eventType, revealControls) => {
 const isInteractiveControlTarget = target => Boolean(
   target && target.closest && target.closest("button, input, textarea, select, a, [contenteditable='true']"),
 );
+const channelShortcutForEvent = event => liveChannelKeyAction({
+  code: event.code,
+  shift: event.shiftKey,
+  blocked: event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey ||
+    Boolean(activeModal) || state.isInPip || Boolean(playbackErrorText()) || isTextEntryTarget(event.target),
+}, state);
+
+const scheduleChannelShortcut = createLiveChannelKeyDebounce(
+  action => {
+    if (!document.hasFocus()) return;
+    if (channelShortcutForEvent({ ...action, target: document.activeElement }) !== action.direction) return;
+    send("keyboardLiveChannel", action.direction);
+  },
+);
+window.addEventListener("blur", scheduleChannelShortcut.cancel);
+
 const shortcutCommandForEvent = event => {
   if (event.metaKey || event.ctrlKey || event.altKey) return "";
   const isShift = Boolean(event.shiftKey);
@@ -4319,7 +4335,7 @@ document.addEventListener("keydown", event => {
     clearSpaceHoldTimerAndStopSpeedBoost();
     return;
   }
-  if (isTextEntryTarget(event.target)) {
+  if (event.defaultPrevented || event.isComposing || isTextEntryTarget(event.target)) {
     return;
   }
 
@@ -4625,6 +4641,14 @@ document.addEventListener("keydown", event => {
       isSpaceBoosting = true;
       startSpeedBoost();
     }, 220);
+    return;
+  }
+  const channelAction = channelShortcutForEvent(event);
+  if (channelAction !== null) {
+    event.preventDefault();
+    if (channelAction !== 0) {
+      scheduleChannelShortcut({ code: event.code, shiftKey: event.shiftKey, direction: channelAction }, event.repeat);
+    }
     return;
   }
   const command = shortcutCommandForEvent(event);

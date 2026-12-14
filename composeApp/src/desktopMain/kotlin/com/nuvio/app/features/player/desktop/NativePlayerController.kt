@@ -577,9 +577,13 @@ internal class NativePlayerController(
         controlsState = stateWithVolume
         val isFullscreen = isDesktopAppFullscreen(SwingUtilities.getWindowAncestor(host))
         val liveTimeline = activeTimeshift()?.timeline
+        val continuousLive = publishedSource?.let { it === pendingSource && it.continuousLive } == true
+        val liveTimeshiftActive = liveTimeshiftState()?.let { it.starting || it.canSeek || it.canGoLive } == true
         val structureKey = NativeControlsStructureKey(
             state = stateWithVolume.nativeControlsStructureKey(),
             liveTimeline = liveTimeline,
+            continuousLive = continuousLive,
+            liveTimeshiftActive = liveTimeshiftActive,
             isFullscreen = isFullscreen,
             isInPip = DesktopPlayerPictureInPicture.isEnabled,
             playbackStatsVisible = playbackStatsVisible,
@@ -593,7 +597,10 @@ internal class NativePlayerController(
                 "speed=${stateWithVolume.playbackSpeedLabel} audioLabel=${stateWithVolume.audioLabel} " +
                 "subsLabel=${stateWithVolume.subtitlesLabel} fullscreen=$isFullscreen"
         }
-        NativePlayerBridge.updateControls(current, stateWithVolume.toControlsJson(isFullscreen, playbackStatsVisible, playbackStats, liveTimeline, ::refreshControlsForImage))
+        NativePlayerBridge.updateControls(current, stateWithVolume.toControlsJson(
+            isFullscreen, playbackStatsVisible, playbackStats, liveTimeline, continuousLive,
+            liveTimeshiftActive, ::refreshControlsForImage,
+        ))
     }
 
     private fun refreshControlsForImage() {
@@ -748,6 +755,11 @@ internal class NativePlayerController(
                     playbackStatsVisible = !playbackStatsVisible
                     playbackStats = emptyList()
                     updateControls(controlsState)
+                }
+            }
+            "keyboardLiveChannel" -> {
+                if (!DesktopPlayerPictureInPicture.isEnabled && publishedSource?.continuousLive == true) {
+                    onEvent(type, value)
                 }
             }
             "cursorActivity" -> host.noteCursorActivity()
@@ -1674,6 +1686,8 @@ private fun String.toPlayerControlsAction(): PlayerControlsAction? =
 private data class NativeControlsStructureKey(
     val state: PlayerControlsState,
     val liveTimeline: DesktopLiveTimeline?,
+    val continuousLive: Boolean,
+    val liveTimeshiftActive: Boolean,
     val isFullscreen: Boolean,
     val isInPip: Boolean,
     val playbackStatsVisible: Boolean,
@@ -1685,6 +1699,8 @@ private fun PlayerControlsState.toControlsJson(
     playbackStatsVisible: Boolean,
     playbackStats: List<String>,
     liveTimeline: DesktopLiveTimeline?,
+    continuousLive: Boolean,
+    liveTimeshiftActive: Boolean,
     onImageReady: () -> Unit,
 ): String =
     buildString {
@@ -2033,6 +2049,10 @@ private fun PlayerControlsState.toControlsJson(
         appendJsonField("showEpisodes", showEpisodes)
         append(',')
         appendJsonField("showExternalPlayer", showExternalPlayer)
+        append(',')
+        appendJsonField("continuousLive", continuousLive)
+        append(',')
+        appendJsonField("liveTimeshiftActive", liveTimeshiftActive)
         append(',')
         appendJsonField("liveTimeshiftTimeline", liveTimeline != null)
         append(',')
