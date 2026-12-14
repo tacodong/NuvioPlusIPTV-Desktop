@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.ui
 
+import com.nuvio.app.core.ui.onDesktopSecondaryClick
 import com.nuvio.app.features.livetv.record.NetworkLibrary
 import com.nuvio.app.features.livetv.record.NetworkUploads
 import com.nuvio.app.features.livetv.record.OfflineRecordingKey
@@ -610,6 +611,7 @@ internal fun RecordingRow(
     ).joinToString("  ·  ")
     Row(
         modifier = Modifier.fillMaxWidth().clip(tokens.shapes.card).background(tokens.colors.surface)
+            .onDesktopSecondaryClick(onLongClick)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s10),
         verticalAlignment = Alignment.CenterVertically,

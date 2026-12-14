@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.ui
 
+import com.nuvio.app.core.ui.onDesktopSecondaryClick
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -567,7 +568,7 @@ private fun PosterTile(e: CalendarEntry, modifier: Modifier, open: (CalendarEntr
     val tokens = MaterialTheme.nuvio
     val timeText = e.airMs?.let { formatClock(it) }
     val streaming = stringResource(Res.string.livetv_calendar_streaming)
-    Column(modifier = modifier.combinedClickable(onClick = { open(e) }, onLongClick = { hold(e) })) {
+    Column(modifier = modifier.onDesktopSecondaryClick { hold(e) }.combinedClickable(onClick = { open(e) }, onLongClick = { hold(e) })) {
         Box(modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(NuvioTokens.Radius.md)).background(tokens.colors.surfaceCard)) {
             (e.poster ?: e.background)?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
@@ -630,6 +631,7 @@ private fun FollowingTab(
                                 modifier = Modifier.weight(1f).aspectRatio(2f / 3f).clip(RoundedCornerShape(NuvioTokens.Radius.md))
                                     .background(tokens.colors.surfaceCard)
                                     .then(if (f.id == selected?.id) Modifier.border(2.dp, tokens.colors.accent, RoundedCornerShape(NuvioTokens.Radius.md)) else Modifier)
+                                    .onDesktopSecondaryClick { onHold(f) }
                                     .combinedClickable(onClick = { selectedId = f.id }, onLongClick = { onHold(f) }),
                             ) {
                                 (f.poster ?: f.background)?.let { AsyncImage(model = it, contentDescription = f.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
@@ -718,6 +720,7 @@ private fun CalendarRow(e: CalendarEntry, onClick: (CalendarEntry) -> Unit, onHo
             .fillMaxWidth()
             .clip(RoundedCornerShape(NuvioTokens.Radius.md))
             .background(tokens.colors.surfaceCard)
+            .onDesktopSecondaryClick { onHold(e) }
             .combinedClickable(onClick = { onClick(e) }, onLongClick = { onHold(e) })
             .alpha(if (e.watched) 0.55f else 1f),
         verticalAlignment = Alignment.CenterVertically,

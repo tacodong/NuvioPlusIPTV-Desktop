@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.ui
 
+import com.nuvio.app.core.ui.onDesktopSecondaryClick
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -276,7 +277,7 @@ private fun TidyFolder(title: String, image: String?, onClick: () -> Unit, onHid
     val tokens = MaterialTheme.nuvio
     Column(Modifier.width(144.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.4f).clip(RoundedCornerShape(NuvioTokens.Radius.md))
-            .background(tokens.colors.surface).combinedClickable(onClick = onClick, onLongClick = onHide), contentAlignment = Alignment.Center) {
+            .background(tokens.colors.surface).onDesktopSecondaryClick(onHide).combinedClickable(onClick = onClick, onLongClick = onHide), contentAlignment = Alignment.Center) {
             if (image != null) AsyncImage(model = image, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Icon(if (locked) Icons.Filled.Lock else Icons.Filled.Folder, contentDescription = null, tint = tokens.colors.textMuted, modifier = Modifier.size(32.dp))
         }

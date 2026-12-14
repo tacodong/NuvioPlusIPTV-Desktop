@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.ui.sports
 
+import com.nuvio.app.core.ui.onDesktopSecondaryClick
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -161,6 +162,7 @@ internal fun DesktopSportsGameCard(
     val accent = MaterialTheme.nuvio.colors.accent
     Box(modifier.height(if (gridFooter) 108.dp else 96.dp)
         .desktopSportsFrame(interaction, radius = if (gridFooter) 14.dp else 12.dp)
+        .then(if (onOpenGame != null) Modifier.onDesktopSecondaryClick(onOpenGame) else Modifier)
         .combinedClickable(interactionSource = interaction, indication = null,
             onClickLabel = if (onOpenGame != null || channelName != null) "Watch" else null,
             onLongClickLabel = if (onOpenGame != null) "Open game" else null, onLongClick = onOpenGame, onClick = onClick)) {

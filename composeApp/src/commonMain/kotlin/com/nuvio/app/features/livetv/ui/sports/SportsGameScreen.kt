@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.ui.sports
 
+import com.nuvio.app.core.ui.onDesktopSecondaryClick
 import com.nuvio.app.features.livetv.ui.liveTvSideInsets
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -1040,6 +1041,7 @@ internal fun SportsChannelRow(row: SportsChannelRowInfo, guide: GuideLine? = nul
     val broken = probe?.status == SportsProbeStatus.UNAVAILABLE
     Row(
         modifier = Modifier.fillMaxWidth().clip(tokens.shapes.card).background(tokens.colors.surface)
+            .onDesktopSecondaryClick { onLongPress(m) }
             .combinedClickable(onClick = { onPlay(m) }, onLongClick = { onLongPress(m) })
             .heightIn(min = 60.dp)
             .alpha(if (broken) 0.6f else 1f)
