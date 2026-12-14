@@ -91,6 +91,8 @@ import com.nuvio.app.features.livetv.ui.LiveTvAdaptiveSheet
 import com.nuvio.app.core.ui.NuvioProgressBar
 import com.nuvio.app.core.ui.NuvioScreenHeader
 import com.nuvio.app.core.ui.NuvioToastController
+import com.nuvio.app.features.livetv.ui.withDesktopLiveTvStayOpenNote
+import com.nuvio.app.features.livetv.ui.desktopLiveTvStayOpenNote
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
@@ -638,14 +640,17 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
                     }
                 }
                 if (ev.state != GameState.POST && ev.hasTime) {
-                    SportsAction(label = stringResource(if (reminded) Res.string.livetv_sports_reminded else Res.string.livetv_sports_remind), selected = reminded, onClick = { repo.toggleReminder(ev) })
+                    SportsAction(label = stringResource(if (reminded) Res.string.livetv_sports_reminded else Res.string.livetv_sports_remind), selected = reminded, onClick = {
+                        repo.toggleReminder(ev)
+                        if (com.nuvio.app.isDesktop && !reminded) NuvioToastController.show(desktopLiveTvStayOpenNote)
+                    })
                 }
                 // Score alerts for just this game (its scores and the final result), when its teams aren't followed.
                 if ((ev.state == GameState.PRE || ev.state == GameState.LIVE) && ev.sides.size == 2 && !hide && !repo.alertsFromFollows(ev, follows)) {
                     val alertsOn = follows.alertGames.any { it.eventId == ev.id }
                     SportsAction(label = if (alertsOn) "📣 Score alerts on" else "📣 Score alerts", selected = alertsOn, onClick = {
                         repo.toggleGameAlerts(ev)
-                        NuvioToastController.show(if (alertsOn) "Score alerts off for this game" else "You'll get this game's scores and the final result")
+                        NuvioToastController.show(if (alertsOn) "Score alerts off for this game" else withDesktopLiveTvStayOpenNote("You'll get this game's scores and the final result"))
                     })
                 }
                 if (ev.state != GameState.POST && ev.hasTime && hasChannels && ownChannels.isNotEmpty()) {
@@ -854,7 +859,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
     }
 
     if (askRecord) {
-        RecordDialog(ev, ownChannels, use24h, onRecord = { m, minutes -> askRecord = false; NuvioToastController.show(SportsRecordings.record(ev, m, minutes)) }, onDismiss = { askRecord = false })
+        RecordDialog(ev, ownChannels, use24h, onRecord = { m, minutes -> askRecord = false; NuvioToastController.show(withDesktopLiveTvStayOpenNote(SportsRecordings.record(ev, m, minutes))) }, onDismiss = { askRecord = false })
     }
     if (fixing) FixChannelDialog(ev, ownChannels, onDismiss = { fixing = false })
     if (regionPick) {

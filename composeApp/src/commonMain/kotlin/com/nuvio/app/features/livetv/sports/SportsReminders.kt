@@ -192,7 +192,7 @@ internal object SportsReminders {
         }
         val heading = if (a.final) (if (sport == Sport.FOOTBALL || sport == Sport.HANDBALL) "FULL TIME" else "FINAL") else "$what · ${a.team.name}"
         val text = if (a.final) score else score + (ev.status?.let { " · $it" } ?: "")
-        NuvioToastController.show("$heading  $text", durationMillis = 4_000L)
+        if (!com.nuvio.app.isDesktop) NuvioToastController.show("$heading  $text", durationMillis = 4_000L)
         RecordingPlatform.notifyReminder("sport-alert:${ev.id}", heading, text, LiveTvDeepLinks.sportsGameUrl(ev.id), important = false)
     }
 
