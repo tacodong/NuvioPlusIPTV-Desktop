@@ -12,6 +12,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.painterResource
@@ -35,6 +37,9 @@ import com.nuvio.app.features.p2p.P2pStreamingEngine
 import com.nuvio.app.features.plugins.configureDesktopQuickJsLibrary
 import com.nuvio.app.features.player.PlatformPlayerSurface
 import com.nuvio.app.features.player.desktop.DesktopAppFullscreenController
+import com.nuvio.app.features.livetv.record.RecordingPlatform
+import com.nuvio.app.features.livetv.record.LiveTvRecorder
+import com.nuvio.app.features.livetv.record.LiveTvRecordingScheduler
 import com.nuvio.app.features.player.desktop.DesktopHostOs
 import com.nuvio.app.features.player.desktop.DesktopWindowGeometry
 import com.nuvio.app.features.player.desktop.DesktopWindowModeStorage
@@ -55,7 +60,10 @@ import java.awt.Desktop
 import javax.imageio.ImageIO
 import java.awt.Color as AwtColor
 import javax.swing.JComponent
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val NuvioDesktopNativeBackground = AwtColor(0x0D, 0x0D, 0x0D)
 private const val MacosDarkAquaAppearance = "NSAppearanceNameDarkAqua"
@@ -72,7 +80,7 @@ fun main(args: Array<String>) {
         val arrivals = Channel<Array<String>>(Channel.BUFFERED)
         DesktopLaunchLinks(root) { arrivals.trySend(it).isSuccess }.use {
             DesktopStorage.completePendingSignOut()
-            launchDesktopApp(args, arrivals)
+            try { launchDesktopApp(args, arrivals) } finally { RecordingPlatform.close() }
         }
     }
 }
@@ -151,11 +159,22 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
             placement = initialPlacement,
         )
         val fullscreenController = remember { DesktopAppFullscreenController() }
-        val closeApplication = {
-            P2pStreamingEngine.shutdown()
-            DiscordPresenceManager.shutdown()
-            SentryInitializer.close()
-            exitApplication()
+        val closeScope = rememberCoroutineScope()
+        val closing = remember { mutableStateOf(false) }
+        val closeApplication: () -> Unit = {
+            if (!closing.value) {
+                closing.value = true
+                RecordingPlatform.stopAlarms()
+                closeScope.launch {
+                    LiveTvRecorder.recordings.value.filter { it.isRecording }.forEach { LiveTvRecorder.stop(it.id) }
+                    withTimeoutOrNull(2_000L) { LiveTvRecorder.writerCount.first { it == 0 } }
+                    RecordingPlatform.close()
+                    P2pStreamingEngine.shutdown()
+                    DiscordPresenceManager.shutdown()
+                    SentryInitializer.close()
+                    exitApplication()
+                }
+            }
         }
 
         LaunchedEffect(Unit) {
@@ -265,6 +284,10 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
             }
 
             if (smokePlayerUrl == null) {
+                LaunchedEffect(Unit) {
+                    LiveTvRecordingScheduler.awaitDesktopAlarmsReady()
+                    RecordingPlatform.start()
+                }
                 ClickableHandCursor(window)
                 Box(
                     modifier = Modifier

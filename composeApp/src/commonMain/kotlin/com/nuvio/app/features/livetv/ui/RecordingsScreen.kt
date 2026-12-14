@@ -260,7 +260,12 @@ internal fun RecordingsScreen(
     var renameFor by remember { mutableStateOf<LiveTvRecording?>(null) }
     var renameNetworkConfig by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { LiveTvRecordingScheduler.fireOverdue() }
-    LaunchedEffect(notice) { if (notice != null) { NuvioToastController.show(notice.orEmpty()); RecordingNotices.clear() } }
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            if (!com.nuvio.app.isDesktop) NuvioToastController.show(notice.orEmpty())
+            RecordingNotices.clear()
+        }
+    }
     val now by produceState(LiveTvClock.nowMs()) { while (true) { value = LiveTvClock.nowMs(); delay(15_000) } }
 
     // This device's recordings, the network folder's, and network recordings saved on this phone
@@ -1210,7 +1215,7 @@ internal fun ManualRecordingDialog(channel: LiveChannel, scheduleOnly: Boolean, 
                             try {
                                 val result = LiveTvRecordingScheduler.addKeyword(channel, phrase)
                                 if (result == KeywordRecordingResult.ADDED) {
-                                    NuvioToastController.show(added)
+                                    NuvioToastController.show(withDesktopLiveTvStayOpenNote(added))
                                     onDismiss()
                                 } else keywordError = result
                             } finally {
@@ -1268,7 +1273,7 @@ internal fun ManualRecordingDialog(channel: LiveChannel, scheduleOnly: Boolean, 
                 onClick = {
                     val start = startMs ?: return@DialogButton
                     val message = LiveTvRecordingScheduler.addManual(channel, title.trim(), start, start + minutes * 60_000L, repeatDays)
-                    NuvioToastController.show(message)
+                    NuvioToastController.show(withDesktopLiveTvStayOpenNote(message))
                     onDismiss()
                 },
             )
