@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -24,7 +23,6 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -101,6 +99,23 @@ class SportsDesktopRenderTest {
             } finally {
                 scene.close()
             }
+        }
+
+        // A result-only rail may already be composed when the upcoming fixture arrives.
+        val past = data.games.filter { it.state == GameState.POST }.take(5)
+        var loaded by mutableStateOf(false)
+        capture(width = 720, height = 120, content = {
+            val games = if (loaded) past + data.upcoming else past
+            DesktopTimeline(SportsRow("late", "NFL", SportsRow.Kind.LEAGUE, events = games, startIndex = games.lastIndex)) {
+                Card(data, it, Modifier.width(222.dp))
+            }
+        }) {
+            loaded = true
+            advance()
+            val first = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+                .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Chiefs" } == true }
+            val left = assertNotNull(first, "Late upcoming game is missing").boundsInRoot.left
+            assertFalse(left !in 16f..100f, "Expected the upcoming game at the left edge, got $left")
         }
 
         var scroll by mutableStateOf(false)
@@ -217,14 +232,7 @@ class SportsDesktopRenderTest {
                 Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     DesktopMySportsHeader(row, data.tables, data.now, data.actions)
                     if (row.events.isNotEmpty()) {
-                        LazyRow(
-                            state = rememberLazyListState(initialFirstVisibleItemIndex = row.startIndex),
-                            modifier = Modifier.clipToBounds(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(row.events, key = { it.id }) { game -> Card(data, game, Modifier.width(222.dp)) }
-                        }
+                        DesktopTimeline(row) { game -> Card(data, game, Modifier.width(222.dp)) }
                     }
                 }
             }

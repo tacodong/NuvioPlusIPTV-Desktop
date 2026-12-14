@@ -11,6 +11,13 @@ import androidx.compose.ui.draw.clip
 import com.nuvio.app.features.livetv.ui.isHoveredOrFocused
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -148,6 +155,30 @@ internal fun DesktopLiveOnChannelsRow(
                     channels = item.channels, modifier = Modifier.width(222.dp), channelName = item.match.channel.name,
                     onOpenGame = { actions.onOpenGame(item.event) }) { actions.onPlay(item.match.channel, item.event.title) }
             }
+        }
+    }
+}
+
+/** Leave enough scroll range to put even the final fixture at the leading edge. */
+@Composable
+internal fun DesktopTimeline(row: SportsRow, card: @Composable (SportsEvent) -> Unit) {
+    val index = row.startIndex.coerceIn(0, row.events.lastIndex.coerceAtLeast(0))
+    val anchor = row.events.getOrNull(index)?.id
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = index)
+    // Save the applied id alongside the scroll state: recycling a row must not undo manual browsing.
+    var applied by rememberSaveable(row.key) { mutableStateOf<String?>(null) }
+    LaunchedEffect(row.key, anchor) {
+        if (anchor != null && applied != anchor) {
+            state.scrollToItem(index)
+            applied = anchor
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val trailing = (maxWidth - 16.dp - 222.dp).coerceAtLeast(16.dp)
+        LazyRow(state = state, modifier = Modifier.fillMaxWidth().clipToBounds(),
+            contentPadding = PaddingValues(start = 16.dp, end = trailing, top = 3.dp, bottom = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(row.events, key = { it.id }) { card(it) }
         }
     }
 }

@@ -14,7 +14,6 @@ import com.nuvio.app.features.livetv.sports.SportsAutoplay
 import com.nuvio.app.features.livetv.sports.SportsCatalog
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -358,20 +357,22 @@ private fun MySportsTab(
         items(rows, key = { it.key }) { row ->
             Column(verticalArrangement = Arrangement.spacedBy(if (sportsDesktopSkin) 0.dp else NuvioTokens.Space.s10)) {
                 MySportsRowHeader(row, tables, now, actions)
-                if (row.events.isEmpty() && sportsDesktopSkin) return@Column
+                if (sportsDesktopSkin) {
+                    if (row.events.isNotEmpty()) DesktopTimeline(row) { ev ->
+                        DesktopSportsGameCard(ev, follows, now, use24h, settings.hideScores,
+                            channels = channelCount(ev, matches), modifier = Modifier.width(222.dp),
+                            onHighlights = { onHighlights(ev) }) { SportsAutoplay.selectGame(ev, actions) }
+                    }
+                    return@Column
+                }
                 val state = rememberLazyListState(initialFirstVisibleItemIndex = row.startIndex.coerceIn(0, (row.events.size - 1).coerceAtLeast(0)))
                 LazyRow(
                     state = state,
-                    modifier = if (sportsDesktopSkin) Modifier.clipToBounds() else Modifier,
-                    contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s16, vertical = if (sportsDesktopSkin) 3.dp else 0.dp),
+                    contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s16),
                     horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s10),
                 ) {
                     items(row.events, key = { it.id }) { ev ->
-                        if (sportsDesktopSkin) {
-                            DesktopSportsGameCard(ev, follows, now, use24h, settings.hideScores,
-                                channels = channelCount(ev, matches), modifier = Modifier.width(222.dp),
-                                onHighlights = { onHighlights(ev) }) { SportsAutoplay.selectGame(ev, actions) }
-                        } else RowCard(
+                        RowCard(
                             ev, follows, now, use24h, settings.hideScores,
                             channels = channelCount(ev, matches),
                             onHighlights = { onHighlights(ev) },
