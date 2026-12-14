@@ -30,7 +30,7 @@ Each desktop pre-release is homelessbrian's release plus a `.desktop.N` build nu
    ```
 
    You only do this once: updates installed from inside the app replace it in place and open without the prompt. A `.dmg` downloaded again in a browser is blocked again, so repeat this step if you reinstall that way.
-4. Open it and sign in to your Nuvio account. To bring your Live TV setup over from a TV or phone, use **Export backup file…** there and **Import backup file…** on the Mac (Backup in Live TV settings); Setup Sync with TV and phone isn't available on desktop yet, see below.
+4. Open it and sign in to your Nuvio account. To bring your Live TV setup over from a TV or phone, use **Export backup file…** there and **Import backup file…** on the Mac (Backup in Live TV settings); for automatic one-way updates from a dedicated Android TV instance, see the experimental [TV relay](tv-relay/README.md).
 
 Nuvio+IPTV keeps its own data separate from the regular Nuvio app, so you can have both installed.
 

@@ -1654,6 +1654,7 @@ internal fun LiveTvSettingsBody(
                     modifier = Modifier.padding(horizontal = NuvioTokens.Space.s16, vertical = NuvioTokens.Space.s12),
                 )
                 SettingsGroupDivider(isTablet = isTablet)
+                TvRelayRow(isTablet, !fileBusy && !drive.busy && !cloudState.busy, ::withLogins)
                 SettingsNavigationRow(
                     title = stringResource(Res.string.livetv_import_file),
                     description = stringResource(Res.string.livetv_import_file_description),

@@ -26,11 +26,12 @@ internal object LiveTvPreferencesDesktop {
         initialized = true
         LiveTvPreferences.installPersistence(
             load = { load(preferences) },
-            save = { synchronized(lock) { save(preferences, LiveTvPreferences.rawData.value) } },
+            save = { updated -> synchronized(lock) { save(preferences, updated) } },
             loadDevice = { load(devicePreferences) },
             saveDevice = { synchronized(lock) { save(devicePreferences, LiveTvPreferences.rawDevice.value) } },
         )
         LiveTvStartup.start()
+        com.nuvio.app.features.livetv.sync.TvRelay.start()
     }
 
     private fun load(name: String): Map<String, PrefValue>? = runCatching {

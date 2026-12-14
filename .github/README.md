@@ -22,7 +22,7 @@ Get the installer for your computer from the [latest release](https://github.com
 | **Windows** (x64) | `.msi` | Tested on Windows 11. Windows may warn that the installer isn't signed; choose **More info → Run anyway**. |
 | **Linux** (amd64, Debian/Ubuntu) | `.deb` | `sudo apt install ./Nuvio+IPTV-Linux-amd64-<version>.deb`. Builds pass their tests, but haven't been tried on real hardware yet. |
 
-Sign in to your Nuvio account. To bring your Live TV setup over from a TV or phone, use **Export backup file…** there and **Import backup file…** on the computer (Backup in Live TV settings). The app checks for new builds when it starts and updates itself from inside the app.
+Sign in to your Nuvio account. To bring your Live TV setup over from a TV or phone, use **Export backup file…** there and **Import backup file…** on the computer (Backup in Live TV settings). For automatic one-way updates from a dedicated Android TV instance, see the experimental [TV relay](https://github.com/tacodong/NuvioPlusIPTV-Desktop/blob/desktop/tv-relay/README.md). The app checks for new builds when it starts and updates itself from inside the app.
 
 ## What this build adds
 
