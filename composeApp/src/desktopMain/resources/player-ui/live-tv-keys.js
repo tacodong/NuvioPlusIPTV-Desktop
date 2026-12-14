@@ -12,21 +12,28 @@ function liveChannelKeyAction({ code, shift, blocked }, { continuousLive, liveTi
 
 function createLiveChannelKeyDebounce(tune, schedule = setTimeout, cancel = clearTimeout) {
   let timer;
-  function clear() {
+  let steps = 0;
+  function clearTimer() {
     if (timer !== undefined) cancel(timer);
     timer = undefined;
   }
-  const request = (action, repeat = false) => {
+  const request = (direction, repeat = false) => {
     if (repeat) return;
-    // Like MuiPlayer -> LiveTvPlaybackController.pendingProviderTune on TV, let
-    // the newest request replace a pending tune instead of opening each stream.
-    clear();
+    // Like MuiPlayer -> LiveTvPlaybackController.pendingProviderTune on TV,
+    // keep stepping the target but defer opening the stream until it settles.
+    steps += direction;
+    clearTimer();
     timer = schedule(() => {
       timer = undefined;
-      tune(action);
+      const offset = steps;
+      steps = 0;
+      if (offset !== 0) tune(offset);
     }, 200);
   };
-  request.cancel = clear;
+  request.cancel = () => {
+    clearTimer();
+    steps = 0;
+  };
   return request;
 }
 

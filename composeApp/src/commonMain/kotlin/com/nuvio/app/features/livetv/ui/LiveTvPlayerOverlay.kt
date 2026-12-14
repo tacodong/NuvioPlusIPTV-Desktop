@@ -257,25 +257,28 @@ internal fun LiveTvPlayerOverlay(
     }
     LaunchedEffect(panelOpen) { if (panelOpen) goalNote = null }
 
-    // Swipe up / down in the middle of the video: next / previous channel in the group.
+    // Swipes step once; desktop keyboard bursts can skip multiple channels in one tune.
     val swipeSection by rememberUpdatedState(section)
     val swipeKey by rememberUpdatedState(currentKey)
     val swipeSwitch by rememberUpdatedState(onSwitch)
     DisposableEffect(enabled, matchCenterOpen) {
-        val handler: (Boolean) -> Unit = handler@{ next ->
+        val handler: (Int) -> Unit = handler@{ steps ->
             val list = swipeSection?.channels ?: return@handler
-            if (list.size < 2) return@handler
+            if (steps == 0 || list.size < 2) return@handler
             val i = list.indexOfFirst { it.key == swipeKey }
-            val target = when {
-                i < 0 -> list.first()
-                next -> list[(i + 1) % list.size]
-                else -> list[(i - 1 + list.size) % list.size]
-            }
+            val index = if (i < 0) {
+                // The first step from outside the group lands on its first channel.
+                steps.toLong() - if (steps > 0) 1 else -1
+            } else {
+                i.toLong() + steps
+            }.mod(list.size)
+            if (index == i) return@handler
+            val target = list[index]
             swipeSwitch(target, nowTitle(target))
             banner = target
         }
-        if (enabled && !matchCenterOpen) LiveTvPlayback.channelSwipe = handler
-        onDispose { if (LiveTvPlayback.channelSwipe === handler) LiveTvPlayback.channelSwipe = null }
+        if (enabled && !matchCenterOpen) LiveTvPlayback.stepChannel = handler
+        onDispose { if (LiveTvPlayback.stepChannel === handler) LiveTvPlayback.stepChannel = null }
     }
     LaunchedEffect(banner) {
         if (banner != null) { delay(3_500); banner = null }

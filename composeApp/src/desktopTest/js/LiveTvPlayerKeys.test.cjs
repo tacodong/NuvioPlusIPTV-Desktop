@@ -62,18 +62,36 @@ function fixture() {
   return { request, advance, tunes };
 }
 
-test('a burst emits only the latest direction after settling; a later tap tunes separately', () => {
+test('three quick presses emit one tune three steps away after settling', () => {
   const { request, advance, tunes } = fixture();
-  request(1);
-  advance(100);
-  request(-1);
-  advance(199);
+  for (let i = 0; i < 3; i++) {
+    request(1);
+    advance(100);
+  }
+  advance(99);
   assert.deepEqual(tunes, []);
   advance(1);
-  assert.deepEqual(tunes, [-1]);
+  assert.deepEqual(tunes, [3]);
+  request(-1);
+  advance(200);
+  assert.deepEqual(tunes, [3, -1]);
+});
+
+test('mixed directions emit the net step count', () => {
+  const { request, advance, tunes } = fixture();
+  request(1);
+  request(1);
+  request(-1);
+  advance(200);
+  assert.deepEqual(tunes, [1]);
+});
+
+test('opposite steps that cancel send nothing', () => {
+  const { request, advance, tunes } = fixture();
+  request(-1);
   request(1);
   advance(200);
-  assert.deepEqual(tunes, [-1, 1]);
+  assert.deepEqual(tunes, []);
 });
 
 test('losing focus cancels a pending tune', () => {
@@ -82,6 +100,9 @@ test('losing focus cancels a pending tune', () => {
   request.cancel();
   advance(200);
   assert.deepEqual(tunes, []);
+  request(-1);
+  advance(200);
+  assert.deepEqual(tunes, [-1]);
 });
 
 test('holding a key neither postpones the first tune nor starts any more tunes', () => {

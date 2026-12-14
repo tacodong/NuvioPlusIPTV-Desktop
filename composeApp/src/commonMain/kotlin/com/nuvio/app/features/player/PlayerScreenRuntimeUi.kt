@@ -1169,8 +1169,9 @@ internal fun PlayerScreenRuntime.handlePlayerControlsEvent(type: String, value: 
     when (type) {
         "keyboardLiveChannel" -> {
             if (!isDesktop) return false
-            if (isContinuousLivePlayback && !playerControlsLocked && (value == -1.0 || value == 1.0)) {
-                com.nuvio.app.features.livetv.player.LiveTvPlayback.channelSwipe?.invoke(value == 1.0)
+            val steps = value.toInt()
+            if (isContinuousLivePlayback && !playerControlsLocked && steps != 0 && steps.toDouble() == value) {
+                com.nuvio.app.features.livetv.player.LiveTvPlayback.stepChannel?.invoke(steps)
             }
         }
         "cursorActivity" -> {

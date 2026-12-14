@@ -269,9 +269,9 @@ internal object LiveTvPlayback {
         return req
     }
 
-    /** Set while a Live TV channel is on screen: a swipe up (true) or down (false) on the video changes channel. */
+    /** Set while Live TV is on screen; negative steps go back, positive steps go forward. */
     @kotlin.concurrent.Volatile
-    var channelSwipe: ((next: Boolean) -> Unit)? = null
+    var stepChannel: ((steps: Int) -> Unit)? = null
 
     /** Catch-up links already reported as playing (the player reports it again on every pause and play). */
     private val reportedPlaying = HashSet<String>()

@@ -3016,20 +3016,21 @@ const requestPlaybackState = (eventType, revealControls) => {
 const isInteractiveControlTarget = target => Boolean(
   target && target.closest && target.closest("button, input, textarea, select, a, [contenteditable='true']"),
 );
+const channelShortcutsBlocked = target =>
+  Boolean(activeModal) || state.isInPip || Boolean(playbackErrorText()) || isTextEntryTarget(target);
+
 const channelShortcutForEvent = event => liveChannelKeyAction({
   code: event.code,
   shift: event.shiftKey,
   blocked: event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey ||
-    Boolean(activeModal) || state.isInPip || Boolean(playbackErrorText()) || isTextEntryTarget(event.target),
+    channelShortcutsBlocked(event.target),
 }, state);
 
-const scheduleChannelShortcut = createLiveChannelKeyDebounce(
-  action => {
-    if (!document.hasFocus()) return;
-    if (channelShortcutForEvent({ ...action, target: document.activeElement }) !== action.direction) return;
-    send("keyboardLiveChannel", action.direction);
-  },
-);
+const scheduleChannelShortcut = createLiveChannelKeyDebounce(steps => {
+  if (state.continuousLive && document.hasFocus() && !channelShortcutsBlocked(document.activeElement)) {
+    send("keyboardLiveChannel", steps);
+  }
+});
 window.addEventListener("blur", scheduleChannelShortcut.cancel);
 
 const shortcutCommandForEvent = event => {
@@ -4647,7 +4648,7 @@ document.addEventListener("keydown", event => {
   if (channelAction !== null) {
     event.preventDefault();
     if (channelAction !== 0) {
-      scheduleChannelShortcut({ code: event.code, shiftKey: event.shiftKey, direction: channelAction }, event.repeat);
+      scheduleChannelShortcut(channelAction, event.repeat);
     }
     return;
   }
