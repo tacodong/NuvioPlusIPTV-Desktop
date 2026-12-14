@@ -39,15 +39,27 @@ class TmdbSettingsSyncTest {
                 assertEquals(true, TmdbSettingsStorage.loadPreferOriginalLanguage())
                 assertEquals(setOf("ja", "zh"), TmdbSettingsStorage.loadOriginalLanguageOnly())
                 assertEquals(expectedOverrides, TmdbSettingsStorage.loadOriginalLanguageOptOut())
-                TmdbSettingsStorage.replaceFromSyncPayload(JsonObject(emptyMap()))
-                assertNull(TmdbSettingsStorage.loadPreferOriginalLanguage())
+                // A device without the setting syncs TMDB settings without its keys.
+                TmdbSettingsStorage.replaceFromSyncPayload(JsonObject(mapOf("tmdb_enabled" to encodeSyncBoolean(true))))
+                assertEquals(true, TmdbSettingsStorage.loadPreferOriginalLanguage())
+                assertEquals(setOf("ja", "zh"), TmdbSettingsStorage.loadOriginalLanguageOnly())
+                assertEquals(expectedOverrides, TmdbSettingsStorage.loadOriginalLanguageOptOut())
+                // A device with the setting replaces all three, clearing the ones it doesn't send.
+                TmdbSettingsStorage.replaceFromSyncPayload(JsonObject(mapOf(enabledKey to encodeSyncBoolean(false))))
+                assertEquals(false, TmdbSettingsStorage.loadPreferOriginalLanguage())
                 assertNull(TmdbSettingsStorage.loadOriginalLanguageOnly())
                 assertNull(TmdbSettingsStorage.loadOriginalLanguageOptOut())
             }
             assertEquals(payload, ProfileScopedKey.withProfile(sourceProfile, TmdbSettingsStorage::exportToSyncPayload))
         } finally {
-            ProfileScopedKey.withProfile(sourceProfile) { TmdbSettingsStorage.replaceFromSyncPayload(beforeSource) }
-            ProfileScopedKey.withProfile(targetProfile) { TmdbSettingsStorage.replaceFromSyncPayload(beforeTarget) }
+            ProfileScopedKey.withProfile(sourceProfile) { restore(beforeSource) }
+            ProfileScopedKey.withProfile(targetProfile) { restore(beforeTarget) }
         }
+    }
+
+    // An undecodable value for one original-language key clears all three before restoring.
+    private fun restore(before: JsonObject) {
+        TmdbSettingsStorage.replaceFromSyncPayload(JsonObject(mapOf("tmdb_prefer_original_language" to JsonObject(emptyMap()))))
+        TmdbSettingsStorage.replaceFromSyncPayload(before)
     }
 }
