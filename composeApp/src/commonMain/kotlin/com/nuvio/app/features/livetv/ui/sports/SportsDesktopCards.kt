@@ -21,6 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import coil3.compose.AsyncImage
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -37,7 +41,7 @@ import kotlinx.coroutines.delay
 
 internal val desktopSportsShape = RoundedCornerShape(14.dp)
 private val desktopSportsSurface = Color(0xAD1E212C)
-private val desktopSportsDim = Color(0xFFABB1C0)
+private val desktopSportsDim = Color(0xFF8B90A0)
 private val desktopSportsFlash = Color(0xFFFFD54A)
 
 /** Keep league logos square, but let the desktop text fallback grow to fit its abbreviation. */
@@ -66,12 +70,13 @@ internal fun DesktopSportsLeagueMark(league: League?, size: Dp) {
 }
 
 @Composable
-internal fun Modifier.desktopSportsFrame(interaction: MutableInteractionSource, scaleOnHighlight: Boolean = true): Modifier {
+internal fun Modifier.desktopSportsFrame(interaction: MutableInteractionSource, scaleOnHighlight: Boolean = true, radius: Dp = 14.dp): Modifier {
+    val shape = RoundedCornerShape(radius)
     val highlighted = interaction.isHoveredOrFocused()
     val accent = MaterialTheme.nuvio.colors.accent
     return then(if (highlighted && scaleOnHighlight) Modifier.scale(1.02f) else Modifier)
-        .border(if (highlighted) 2.dp else 1.dp, if (highlighted) accent else Color.White.copy(alpha = 0.2f), desktopSportsShape)
-        .clip(desktopSportsShape)
+        .border(if (highlighted) 2.dp else 1.dp, if (highlighted) accent else Color.White.copy(alpha = 0.16f), shape)
+        .clip(shape)
         .background(desktopSportsSurface)
 }
 
@@ -151,71 +156,128 @@ internal fun DesktopSportsGameCard(
     val isLive = ev.state == GameState.LIVE
     val hasReminder = ev.state == GameState.PRE && ev.hasTime
     val recording = ev.state != GameState.POST && ev.hasTime && SportsRecordings.forEvent(ev) != null
-    Column(
-        modifier.heightIn(min = 96.dp).desktopSportsFrame(interaction)
-            .combinedClickable(interactionSource = interaction, onClickLabel = if (onOpenGame != null || channelName != null) "Watch" else null,
-                onLongClickLabel = if (onOpenGame != null) "Open game" else null, onLongClick = onOpenGame, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            if (isLive) SportsBadge("LIVE", SportsLiveRed)
-            Text(desktopSportsStatus(ev, now, use24h, hideScores), Modifier.weight(1f), color = if (isLive) Color.White else desktopSportsDim,
-                style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (recording) Icon(Icons.Filled.FiberManualRecord, "Recording set", Modifier.size(12.dp), tint = SportsLiveRed)
-            if (showLeague && league != null && channelName == null) DesktopSportsLeagueMark(league, 15.dp)
-            if (channels != null && channels > 0 && ev.state != GameState.POST) ChannelsBadge(channels)
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (sides.size == 2) {
-                    sides.forEachIndexed { index, side ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(Modifier.size(22.dp).background(teamColor(side.team).copy(alpha = 0.23f), CircleShape), contentAlignment = Alignment.Center) {
-                                TeamLogo(side.team, 18.dp)
+    val status = desktopSportsStatus(ev, now, use24h, hideScores)
+    val channel = channelName ?: ev.broadcasts.firstOrNull()
+    val accent = MaterialTheme.nuvio.colors.accent
+    Box(modifier.height(if (gridFooter) 108.dp else 96.dp)
+        .desktopSportsFrame(interaction, radius = if (gridFooter) 14.dp else 12.dp)
+        .combinedClickable(interactionSource = interaction, indication = null,
+            onClickLabel = if (onOpenGame != null || channelName != null) "Watch" else null,
+            onLongClickLabel = if (onOpenGame != null) "Open game" else null, onLongClick = onOpenGame, onClick = onClick)) {
+        Column(Modifier.fillMaxSize()) {
+            if (!gridFooter) {
+                Row(Modifier.fillMaxWidth().height(24.dp).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DesktopSportsLeagueMark(league, 14.dp)
+                    DesktopLine(listOfNotNull(league?.name, ev.subtitle).joinToString(" · "), 10, Modifier.weight(1f), Color(0xFFB4B9C6))
+                    if (recording) Icon(Icons.Filled.FiberManualRecord, "Recording set", Modifier.size(12.dp), tint = SportsLiveRed)
+                    if (isLive) SportsBadge("LIVE", Color(0xFFE53935))
+                    else if (hasReminder) {
+                        val day = dayWord(ev.startMs, now)
+                        if (day == "Today" || day == "Tomorrow") DesktopLine(day.uppercase(), 9,
+                            Modifier.background(accent.copy(alpha = .16f), RoundedCornerShape(5.dp))
+                                .border(1.dp, accent.copy(alpha = .6f), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp))
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                if (gridFooter && showLeague) Box(Modifier.width(48.dp).fillMaxHeight().background(Color.White.copy(alpha = .03f)),
+                    contentAlignment = Alignment.Center) { DesktopSportsLeagueMark(league, 28.dp) }
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    if (sides.size == 2) {
+                        sides.forEachIndexed { index, side ->
+                            val c = desktopBandColor(teamColor(side.team))
+                            Row(Modifier.weight(1f).fillMaxWidth().background(Brush.horizontalGradient(
+                                0f to c.copy(alpha = .92f), .7f to c.copy(alpha = .28f), 1f to c.copy(alpha = .05f)))
+                                .padding(start = 9.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                DesktopCrest(side.team, if (gridFooter) 30.dp else 18.dp)
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        val dim = scoreVisible && desktopSportsIsTrailing(ev, side, sides[1 - index])
+                                        DesktopLine(side.rankedName, if (gridFooter) 13 else 11, Modifier.weight(1f, false),
+                                            Color.White.copy(alpha = if (dim) .75f else 1f), FontWeight.ExtraBold)
+                                        if (follows.followsTeam(ev.leagueId, side.team.id)) DesktopSportsFollowMark()
+                                    }
+                                    if (gridFooter && !hideScores) side.record?.let { DesktopLine(it, 9, color = Color.White.copy(alpha = .65f)) }
+                                }
+                                OffenseMarker(side, sport, isLive && !hideScores, size = 12.dp)
+                                if (scoreVisible) DesktopSportsScore(ev, side, sides[1 - index], TextStyle(fontSize = if (gridFooter) 22.sp else 14.sp))
                             }
-                            Text(side.rankedName, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (follows.followsTeam(ev.leagueId, side.team.id)) DesktopSportsFollowMark()
-                            if (!hideScores && (!scoreVisible && ev.state == GameState.PRE || sport == Sport.AMERICAN_FOOTBALL)) {
-                                side.record?.let { Text(it, color = desktopSportsDim, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-                            }
-                            OffenseMarker(side, sport, isLive && !hideScores, size = 12.dp)
-                            if (scoreVisible) DesktopSportsScore(ev, side, sides[1 - index], MaterialTheme.typography.titleSmall)
+                        }
+                    } else {
+                        val color = desktopBandColor(leagueColor(league))
+                        Column(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(color, Color.Transparent))).padding(horizontal = 10.dp),
+                            verticalArrangement = Arrangement.Center) {
+                            DesktopLine(eventHeadline(ev, league), 15, weight = FontWeight.Black)
+                            if (!hideScores && ev.standings.isNotEmpty()) DesktopLine(ev.standings.take(3).joinToString("  ·  ") { "${it.pos} ${it.name}" }, 10)
+                            else (ev.subtitle ?: ev.note)?.let { DesktopLine(it, 10) }
                         }
                     }
+                }
+                if (gridFooter) {
+                    Column(Modifier.width(108.dp).padding(horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (isLive) SportsBadge("LIVE", Color(0xFFE53935))
+                        DesktopLine(status.substringBefore(" · ").takeIf { ev.state == GameState.POST } ?: status, 11, weight = FontWeight.Black)
+                        if (ev.state == GameState.POST && " · " in status) DesktopLine(status.substringAfter(" · "), 10, color = desktopSportsDim)
+                        if (isLive && !hideScores) ev.situation?.let { DesktopLine(it.substringAfter(" · "), 9, color = desktopSportsDim) }
+                        DesktopSportsLiveProgress(ev, hideScores)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().height(if (gridFooter) 32.dp else 24.dp).padding(horizontal = 7.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (gridFooter) {
+                    if (recording) Icon(Icons.Filled.FiberManualRecord, "Recording set", Modifier.size(12.dp), tint = SportsLiveRed)
+                    if (channels != null && channels > 0 && ev.state != GameState.POST) ChannelsBadge(channels)
+                    DesktopLine(if (channels == 0 && ev.state != GameState.POST) "Not on your channels" else channel.orEmpty(), 10, Modifier.weight(1f), desktopSportsDim)
                 } else {
-                    Text(eventHeadline(ev, league), color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    (ev.subtitle ?: ev.note)?.let { DesktopSportsNote(it) }
-                    if (!hideScores && ev.standings.isNotEmpty()) DesktopSportsNote(ev.standings.take(3).joinToString("  ·  ") { "${it.pos} ${it.name}".trim() })
+                    DesktopLine(status, 10, Modifier.weight(1f), weight = FontWeight.Black)
+                    if (onOpenGame != null && detailsInteraction != null && (cardActive || detailsActive)) {
+                        DesktopGameDetailsChip(detailsInteraction, onOpenGame)
+                    } else if (channel != null && ev.state != GameState.POST) {
+                        DesktopLine(channel, 9, Modifier.widthIn(max = 72.dp).background(Color.White.copy(alpha = .1f), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp))
+                    }
+                }
+                if (hasReminder) ReminderBell(ev, follows.reminders.any { it.eventId == ev.id }, size = if (gridFooter) 30.dp else 22.dp)
+                if (ev.state == GameState.POST && onHighlights != null) {
+                    if (gridFooter) HighlightsButton(onHighlights)
+                    else DesktopLine("Highlights", 10, Modifier.clip(CircleShape).clickable(onClick = onHighlights).padding(4.dp), accent)
                 }
             }
-            if (hasReminder && !gridFooter) ReminderBell(ev, follows.reminders.any { it.eventId == ev.id }, size = 30.dp)
         }
-        val detail = channelName ?: ev.situation?.takeIf { isLive && !hideScores }
-            ?: if (channels == 0 && ev.state != GameState.POST) "Not on your channels" else null
-        val highlights = onHighlights?.takeIf { ev.state == GameState.POST }
-        if (gridFooter) {
-            Spacer(Modifier.weight(1f))
-            if (detail != null || hasReminder || highlights != null) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { detail?.let { DesktopSportsNote(it) } }
-                    if (hasReminder) ReminderBell(ev, follows.reminders.any { it.eventId == ev.id }, size = 30.dp)
-                    if (highlights != null) HighlightsButton(highlights)
-                }
-            }
-        } else if (highlights != null) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { HighlightsButton(highlights) }
+        if (!gridFooter) Box(Modifier.align(Alignment.BottomCenter)) { DesktopSportsLiveProgress(ev, hideScores) }
+    }
+}
+
+internal fun desktopBandColor(c: Color): Color = lerp(c, Color(0xFF0B0C10), when {
+    c.luminance() > .5f -> .5f
+    c.luminance() > .25f -> .25f
+    else -> .08f
+})
+
+@Composable
+internal fun DesktopLine(text: String, size: Int, modifier: Modifier = Modifier, color: Color = Color.White,
+                         weight: FontWeight = FontWeight.SemiBold) {
+    Text(text, modifier, color = color, fontSize = size.sp, lineHeight = (size + 2).sp, fontWeight = weight,
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+internal fun DesktopCrest(team: TeamInfo, size: Dp) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        val c = teamColor(team)
+        if (!team.logo.isNullOrBlank()) {
+            AsyncImage(team.logo, null, Modifier.fillMaxSize().background(Brush.radialGradient(
+                listOf(Color.White.copy(alpha = .16f), Color.Transparent)), CircleShape))
         } else {
-            if (onOpenGame != null) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(Modifier.weight(1f)) { detail?.let { DesktopSportsNote(it) } }
-                    if (detailsInteraction != null && (cardActive || detailsActive)) DesktopGameDetailsChip(detailsInteraction, onOpenGame)
-                }
-            } else detail?.let { DesktopSportsNote(it) }
+            Box(Modifier.size(size * .86f).background(c, CircleShape).border(1.dp, Color.White.copy(alpha = .85f), CircleShape),
+                contentAlignment = Alignment.Center) {
+                Text(team.abbr.ifBlank { team.name }.take(3).uppercase(), fontSize = (size.value * .26f).sp,
+                    lineHeight = (size.value * .32f).sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+                    color = if (c.luminance() > .55f) Color.Black else Color.White)
+            }
         }
-        DesktopSportsLiveProgress(ev, hideScores)
     }
 }
 
@@ -223,21 +285,16 @@ internal fun DesktopSportsGameCard(
 private fun DesktopGameDetailsChip(interaction: MutableInteractionSource, onClick: () -> Unit) {
     val active = interaction.isHoveredOrFocused()
     val accent = MaterialTheme.nuvio.colors.accent
-    Box(Modifier.heightIn(min = 28.dp).clip(CircleShape)
+    Box(Modifier.height(22.dp).clip(CircleShape)
         .background(if (active) accent else Color.White.copy(alpha = 0.13f))
         .clickable(interactionSource = interaction, role = Role.Button, onClick = onClick).padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center) {
         Text("Game details", color = if (active) MaterialTheme.colorScheme.onPrimary else Color.White,
-            style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, maxLines = 1)
     }
 }
 
 @Composable
 internal fun DesktopSportsFollowMark() {
     Icon(Icons.Filled.Star, "You follow this team", Modifier.size(11.dp), tint = desktopSportsFlash)
-}
-
-@Composable
-private fun DesktopSportsNote(text: String) {
-    Text(text, color = desktopSportsDim, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

@@ -1,6 +1,14 @@
 package com.nuvio.app.features.livetv.ui.sports
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import com.nuvio.app.features.livetv.ui.isHoveredOrFocused
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -53,14 +61,32 @@ internal fun DesktopMySportsHeader(row: SportsRow, tables: Map<String, Standings
         else -> null
     }
     val tableLeague = league?.takeIf { SportsRepository.mayHaveTable(it) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(row.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.nuvio.colors.textPrimary, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            tableLeague?.let { DesktopSportsTableLink { actions.onOpenLeague(it) } }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(32.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        when {
+            team != null -> DesktopCrest(TeamInfo(team.leagueId, team.teamId, team.name, team.name, team.abbr, null, team.color, null, team.logo), 22.dp)
+            league != null -> DesktopSportsLeagueMark(league, 20.dp)
+            row.kind == SportsRow.Kind.UPCOMING -> Box(Modifier.size(10.dp).background(Color(0xFFE53935), CircleShape))
+            else -> DesktopSportsFollowMark()
         }
-        DesktopSportsSectionSubtitle(subtitle)
+        DesktopLine(row.title, 15, Modifier.widthIn(max = 320.dp), weight = FontWeight.Black)
+        DesktopLine(subtitle.orEmpty(), 12, Modifier.weight(1f), Color(0xFF8B90A0))
+        tableLeague?.let { DesktopSportsTableLink { actions.onOpenLeague(it) } }
+    }
+}
+
+@Composable
+internal fun SportsHubTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    if (!sportsDesktopSkin) return com.nuvio.app.core.ui.Chip(label, selected, onClick)
+    val interaction = remember { MutableInteractionSource() }
+    val active = interaction.isHoveredOrFocused()
+    val accent = MaterialTheme.nuvio.colors.accent
+    Box(Modifier.height(32.dp).clip(CircleShape)
+        .background(if (selected) accent else Color.Transparent)
+        .border(2.dp, if (active) Color.White else Color.Transparent, CircleShape)
+        .clickable(interactionSource = interaction, indication = null, onClick = onClick).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center) {
+        DesktopLine(label, 12, color = if (selected) MaterialTheme.colorScheme.onPrimary else if (active) Color.White else Color(0xFFADB2C2), weight = FontWeight.Bold)
     }
 }
 

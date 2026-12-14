@@ -64,7 +64,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nuvio.app.core.ui.Chip
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioPrimaryButton
 import com.nuvio.app.core.ui.NuvioScreenHeader
@@ -197,6 +196,7 @@ fun SportsScreen(
                 }
             },
         )
+        val withSearch = tab == SportsTab.MINE || tab == SportsTab.ALL
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = NuvioTokens.Space.s12),
             verticalAlignment = Alignment.CenterVertically,
@@ -205,11 +205,12 @@ fun SportsScreen(
                 modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(vertical = NuvioTokens.Space.s6),
                 horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
             ) {
-                Chip(stringResource(Res.string.livetv_sports_my_sports), selected = tab == SportsTab.MINE, onClick = { tabIndex = SportsTab.MINE.ordinal })
-                Chip(stringResource(Res.string.livetv_sports_all_events), selected = tab == SportsTab.ALL, onClick = { tabIndex = SportsTab.ALL.ordinal })
-                Chip(stringResource(Res.string.livetv_sports_following), selected = tab == SportsTab.FOLLOWING, onClick = { tabIndex = SportsTab.FOLLOWING.ordinal })
-                Chip("Networks", selected = tab == SportsTab.NETWORKS, onClick = { tabIndex = SportsTab.NETWORKS.ordinal })
+                SportsHubTab(stringResource(Res.string.livetv_sports_my_sports), selected = tab == SportsTab.MINE, onClick = { tabIndex = SportsTab.MINE.ordinal })
+                SportsHubTab(stringResource(Res.string.livetv_sports_all_events), selected = tab == SportsTab.ALL, onClick = { tabIndex = SportsTab.ALL.ordinal })
+                SportsHubTab(stringResource(Res.string.livetv_sports_following), selected = tab == SportsTab.FOLLOWING, onClick = { tabIndex = SportsTab.FOLLOWING.ordinal })
+                SportsHubTab("Networks", selected = tab == SportsTab.NETWORKS, onClick = { tabIndex = SportsTab.NETWORKS.ordinal })
             }
+            if (sportsDesktopSkin && withSearch) SportsSearchBar(searchQuery, { searchQuery = it }, Modifier.weight(0.65f))
             IconButton(onClick = { repo.updateSettings { it.copy(hideScores = !it.hideScores) } }) {
                 Icon(
                     imageVector = if (settings.hideScores) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
@@ -223,8 +224,7 @@ fun SportsScreen(
         problem?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = tokens.colors.danger, modifier = Modifier.padding(horizontal = NuvioTokens.Space.s16), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        val withSearch = tab == SportsTab.MINE || tab == SportsTab.ALL
-        if (withSearch) {
+        if (withSearch && !sportsDesktopSkin) {
             SportsSearchBar(searchQuery, { searchQuery = it }, Modifier.padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s4))
         }
         if (withSearch && searchQuery.isNotBlank()) {
@@ -336,7 +336,7 @@ private fun MySportsTab(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = NuvioTokens.Space.s8, bottom = nuvioSafeBottomPadding(NuvioTokens.Space.s16)),
-        verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s18),
+        verticalArrangement = Arrangement.spacedBy(if (sportsDesktopSkin) 6.dp else NuvioTokens.Space.s18),
     ) {
         if (page.heroes.isNotEmpty()) {
             item(key = "hero") {
@@ -356,7 +356,7 @@ private fun MySportsTab(
             item { Text(if (ready == null) "Getting today's games…" else stringResource(Res.string.livetv_sports_nothing_today), style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textMuted, modifier = Modifier.padding(NuvioTokens.Space.s16)) }
         }
         items(rows, key = { it.key }) { row ->
-            Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s10)) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (sportsDesktopSkin) 0.dp else NuvioTokens.Space.s10)) {
                 MySportsRowHeader(row, tables, now, actions)
                 if (row.events.isEmpty() && sportsDesktopSkin) return@Column
                 val state = rememberLazyListState(initialFirstVisibleItemIndex = row.startIndex.coerceIn(0, (row.events.size - 1).coerceAtLeast(0)))
@@ -561,7 +561,7 @@ internal fun AllEventsTab(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = if (sportsDesktopSkin) ((maxWidth - 22.dp) / 232.dp).toInt().coerceIn(1, 8)
+        val columns = if (sportsDesktopSkin) ((maxWidth - 22.dp) / 342.dp).toInt().coerceIn(1, 8)
         else if (wide) sportsGameColumns(maxWidth - 32.dp) else 1
         Column(Modifier.fillMaxSize()) {
             if (sports.isNotEmpty()) {
@@ -569,9 +569,9 @@ internal fun AllEventsTab(
                     contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s4),
                     horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
                 ) {
-                    item { Chip("All", selected = sportFilter == null, onClick = { sportFilter = null; leaguePick = null }) }
+                    item { SportsHubTab("All", selected = sportFilter == null, onClick = { sportFilter = null; leaguePick = null }) }
                     items(sports, key = { it.name }) { s ->
-                        Chip(s.icon + " " + s.label, selected = sportFilter == s.name, onClick = {
+                        SportsHubTab(s.icon + " " + s.label, selected = sportFilter == s.name, onClick = {
                             if (sportFilter != s.name) leaguePick = null
                             sportFilter = s.name
                         })
@@ -590,7 +590,7 @@ internal fun AllEventsTab(
                         1 -> "Tomorrow"
                         else -> SportsDates.shortDayLabel(repo.dayStart(offset) + 12 * 3_600_000L)
                     }
-                    Chip(label, selected = day == offset, onClick = { day = offset })
+                    SportsHubTab(label, selected = day == offset, onClick = { day = offset })
                 }
             }
             if (sportLeagues.size > 1) {

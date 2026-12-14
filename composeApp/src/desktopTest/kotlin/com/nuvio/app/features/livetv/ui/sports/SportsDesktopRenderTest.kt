@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.nuvio.app.core.ui.Chip
 import com.nuvio.app.core.ui.LocalScreenActive
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.ui.nuvio
@@ -111,6 +110,7 @@ class SportsDesktopRenderTest {
             advance()
             assertFalse(top.contentEquals(png("02-my-sports-rows")), "My Sports did not scroll")
         }
+        capture(width = 1000, content = { HubChrome(data, mine = true); MySports(data, false) }) { png("07-my-sports-narrow") }
         capture(width = 738, height = 172, content = { SampleRow(data, data.nflLive) }) {
             val before = pngBytes()
             sendPointerEvent(PointerEventType.Move, Offset(126f, 70f), type = PointerType.Mouse)
@@ -187,14 +187,14 @@ class SportsDesktopRenderTest {
                 Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Chip("My Sports", selected = mine, onClick = {})
-                Chip("All Events", selected = !mine, onClick = {})
-                Chip("Following", selected = false, onClick = {})
-                Chip("Networks", selected = false, onClick = {})
+                SportsHubTab("My Sports", selected = mine, onClick = {})
+                SportsHubTab("All Events", selected = !mine, onClick = {})
+                SportsHubTab("Following", selected = false, onClick = {})
+                SportsHubTab("Networks", selected = false, onClick = {})
             }
+            SportsSearchBar("", {}, Modifier.weight(0.65f))
             IconButton(onClick = {}) { Icon(Icons.Filled.Visibility, "Hide scores", tint = tokens.colors.textPrimary) }
         }
-        SportsSearchBar("", {}, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
     }
 
     @Composable
@@ -207,14 +207,14 @@ class SportsDesktopRenderTest {
         LazyColumn(
             modifier = Modifier.fillMaxSize(), state = state,
             contentPadding = PaddingValues(top = 8.dp, bottom = nuvioSafeBottomPadding(16.dp)),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item(key = "hero") {
                 DesktopMySportsHero(page.heroes, data.matches, data.follows, data.tables, data.now, true, false,
                     data.actions, Modifier.padding(horizontal = 16.dp))
             }
             items(rows, key = { it.key }) { row ->
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     DesktopMySportsHeader(row, data.tables, data.now, data.actions)
                     if (row.events.isNotEmpty()) {
                         LazyRow(
@@ -238,11 +238,11 @@ class SportsDesktopRenderTest {
         listOf(listOf("All", "🏈 Football", "🏀 Basketball"), listOf("Yesterday", "Today", "Tomorrow", "Tue", "Wed", "Thu", "Fri", "Sat"))
             .forEachIndexed { index, labels ->
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    labels.forEach { text -> Chip(text, selected = text == if (index == 0) "All" else "Today", onClick = {}) }
+                    labels.forEach { text -> SportsHubTab(text, selected = text == if (index == 0) "All" else "Today", onClick = {}) }
                 }
             }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val columns = ((maxWidth - 22.dp) / 232.dp).toInt().coerceIn(1, 8)
+            val columns = ((maxWidth - 22.dp) / 342.dp).toInt().coerceIn(1, 8)
             val live = data.today.filter { it.state == GameState.LIVE }
             LazyColumn(
                 Modifier.fillMaxSize(),
@@ -341,6 +341,10 @@ class SportsDesktopRenderTest {
             game("nfl-next-3", bal, det, 5 * 24 * hour), game("nfl-next-4", chi, pit, 7 * 24 * hour),
             game("lions-next", kc, det, 14 * 24 * hour), game("celtics-next", bos, okc, 9 * 24 * hour),
             game("nfl-next-5", gb, buf, 14 * 24 * hour), game("nfl-next-6", phi, chi, 14 * 24 * hour),
+            game("lions-late", det, buf, 21 * 24 * hour), game("lions-road", det, bal, 28 * 24 * hour),
+            game("lions-home", chi, det, 35 * 24 * hour), game("celtics-road", bos, lal, 12 * 24 * hour),
+            game("celtics-home", den, bos, 14 * 24 * hour), game("celtics-west", bos, min, 16 * 24 * hour),
+            game("celtics-east", nyk, bos, 18 * 24 * hour),
             game("nba-next-6", gsw, lal, 9 * 24 * hour), game("nba-next-7", phx, den, 9 * 24 * hour),
         )
         val follows = SportsFollows(
