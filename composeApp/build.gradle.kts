@@ -1236,6 +1236,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "deskt
     jvmArgs("--add-opens=java.desktop/java.awt.event=ALL-UNNAMED")
     providers.systemProperty("SPORTS_RENDER_DIR").orNull?.let { systemProperty("SPORTS_RENDER_DIR", it) }
     inputs.property("sportsRenderDir", providers.environmentVariable("SPORTS_RENDER_DIR").orElse(""))
+    inputs.property("sortSourcesRenderDir", providers.environmentVariable("SORT_SOURCES_RENDER_DIR").orElse(""))
 }
 
 kotlin {
