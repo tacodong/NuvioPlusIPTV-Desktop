@@ -95,6 +95,7 @@ internal fun SportsChannelPreview(
     onFullscreen: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onInUse: (Boolean) -> Unit = {},
 ) {
     if (!isMultiviewSupported) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -133,6 +134,17 @@ internal fun SportsChannelPreview(
             },
         )
         val state by player.state.collectAsStateWithLifecycle()
+        if (sportsDesktopSkin) {
+            // A paused picture still owns this window. Selection/loading alone does not.
+            val inUse = state.hasRenderedVideoFrame && !state.failed && state.error == null
+            DisposableEffect(session, inUse) {
+                onInUse(inUse)
+                onDispose { onInUse(false) }
+            }
+            LaunchedEffect(state.failed, state.error) {
+                if (state.failed || state.error != null) session.exit.complete(PreviewExit.CLOSE)
+            }
+        }
         val close by rememberUpdatedState(onClose)
         val fullscreen by rememberUpdatedState(onFullscreen)
         DisposableEffect(session, lifecycle) {
@@ -211,7 +223,7 @@ internal fun SportsChannelPreview(
             }
         }
 
-        Column(modifier = modifier.fillMaxWidth()) {
+        val video: @Composable () -> Unit = {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier.fillMaxWidth().height((maxWidth * (9f / 16f)).coerceAtMost(320.dp))
@@ -231,6 +243,8 @@ internal fun SportsChannelPreview(
                     }
                 }
             }
+        }
+        val controls: @Composable () -> Unit = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -251,6 +265,15 @@ internal fun SportsChannelPreview(
                     Text(stringResource(Res.string.action_close))
                 }
             }
+        }
+        if (sportsDesktopSkin) {
+            Box(modifier) {
+                video()
+                Box(Modifier.align(Alignment.BottomCenter).height(44.dp).background(Color.Black.copy(alpha = .60f))) { controls() }
+            }
+        } else Column(modifier = modifier.fillMaxWidth()) {
+            video()
+            controls()
         }
     }
 }
