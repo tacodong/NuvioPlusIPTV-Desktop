@@ -43,10 +43,11 @@ internal fun GamePage(
                 Spacer(Modifier.height(6.dp))
             }
             Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                DesktopLine("‹  Sports", 12, Modifier.clickable(onClick = onBack).padding(vertical = 6.dp), Color(0xFFADB2C2), FontWeight.Bold)
+                // TV's top() line is 12sp for a 10-foot screen; at desktop reading distance it's navigation, so body size and up.
+                DesktopLine("‹  Sports", 15, Modifier.clickable(onClick = onBack).padding(vertical = 6.dp), Color(0xFFADB2C2), FontWeight.Bold)
                 Spacer(Modifier.width(10.dp))
                 DesktopLine(listOfNotNull(league?.name, ev.subtitle?.takeIf { sides.size == 2 }).joinToString(" · "),
-                    12, Modifier.weight(1f), Color(0xFF8B90A0))
+                    14, Modifier.weight(1f), Color(0xFF8B90A0))
                 FullscreenActionButton(buttonSize = 28.dp, iconSize = 16.dp, contentColor = Color(0xFFADB2C2))
             }
             val header: @Composable () -> Unit = {

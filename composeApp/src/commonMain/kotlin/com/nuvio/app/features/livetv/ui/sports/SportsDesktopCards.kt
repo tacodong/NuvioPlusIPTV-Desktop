@@ -256,10 +256,15 @@ internal fun desktopBandColor(c: Color): Color = lerp(c, Color(0xFF0B0C10), when
     else -> .08f
 })
 
+/** Smallest text the desktop sports skin draws, in sp. */
+internal const val DESKTOP_MIN_TEXT = 11
+
 @Composable
 internal fun DesktopLine(text: String, size: Int, modifier: Modifier = Modifier, color: Color = Color.White,
                          weight: FontWeight = FontWeight.SemiBold) {
-    Text(text, modifier, color = color, fontSize = size.sp, lineHeight = (size + 2).sp, fontWeight = weight,
+    // TV sizes go down to 9sp; on a desktop screen nothing reads below 11sp.
+    val shown = size.coerceAtLeast(DESKTOP_MIN_TEXT)
+    Text(text, modifier, color = color, fontSize = shown.sp, lineHeight = (shown + 2).sp, fontWeight = weight,
         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
 }
 
@@ -290,7 +295,7 @@ private fun DesktopGameDetailsChip(interaction: MutableInteractionSource, onClic
         .clickable(interactionSource = interaction, role = Role.Button, onClick = onClick).padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center) {
         Text("Game details", color = if (active) MaterialTheme.colorScheme.onPrimary else Color.White,
-            style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, maxLines = 1)
+            style = MaterialTheme.typography.labelSmall, fontSize = 11.sp, maxLines = 1)
     }
 }
 

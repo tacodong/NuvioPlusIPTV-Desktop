@@ -113,7 +113,7 @@ private fun GameScoreColumn(
                                 Spacer(Modifier.width(6.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(s.team.abbr.ifBlank { s.rankedName }, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                                    if (sport == Sport.AMERICAN_FOOTBALL && !hideScores) s.record?.let { Text(it, fontSize = 9.sp, color = Color(0xFF8B90A0)) }
+                                    if (sport == Sport.AMERICAN_FOOTBALL && !hideScores) s.record?.let { Text(it, fontSize = 11.sp, color = Color(0xFF8B90A0)) }
                                 }
                                 if (s.onOffense && live && !hideScores) OffenseMarker(s, sport, true, 13.dp)
                             }
@@ -161,7 +161,7 @@ private fun GameScoreColumn(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     (if (live) "● " else "") + cornerStatus(ev, use24h, hideScores).uppercase(),
-                    color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(5.dp))
                         .background(if (live) SportsLiveRed else Color.Black.copy(alpha = 0.42f))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
