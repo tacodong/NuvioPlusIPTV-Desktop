@@ -77,6 +77,7 @@ import com.nuvio.app.features.livetv.sports.SportsRepository
 import com.nuvio.app.features.livetv.sports.SportsVideos
 import com.nuvio.app.features.livetv.sports.Standings
 import com.nuvio.app.features.livetv.sports.StandingsRow
+import com.nuvio.app.features.livetv.sports.TeamInfo
 import com.nuvio.app.features.livetv.sports.StandingsView
 import com.nuvio.app.features.livetv.ui.ChannelLogo
 import kotlinx.coroutines.CoroutineScope
@@ -527,7 +528,9 @@ internal fun LeagueTablePreview(
                     .background(if (mine) tokens.colors.background.copy(alpha = 0.5f) else Color.Transparent),
             ) {
                 Text(r.pos.toString(), style = MaterialTheme.typography.labelMedium, color = tokens.colors.textMuted, modifier = Modifier.width(26.dp).padding(start = NuvioTokens.Space.s4))
-                Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)), contentAlignment = Alignment.Center) {
+                if (sportsDesktopSkin && compact) {
+                    DesktopCrest(TeamInfo(league.id, r.id, r.shortName, r.name, r.abbr, null, null, null, r.logo), 20.dp)
+                } else Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)), contentAlignment = Alignment.Center) {
                     r.logo?.let { AsyncImage(model = it, contentDescription = null, modifier = Modifier.fillMaxSize().padding(2.dp), contentScale = ContentScale.Fit) }
                 }
                 Spacer(Modifier.width(NuvioTokens.Space.s8))
