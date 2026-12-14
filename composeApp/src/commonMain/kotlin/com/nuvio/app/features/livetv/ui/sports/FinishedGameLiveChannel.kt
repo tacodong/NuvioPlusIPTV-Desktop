@@ -16,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nuvio.app.core.ui.Chip
 import com.nuvio.app.core.ui.DialogButton
 import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogOption
@@ -58,7 +57,7 @@ internal fun FinishedGameLiveChannelAction(
 
     val profile by LiveTvPreferences.activeProfile.collectAsStateWithLifecycle()
     var open by remember(event.id, profile) { mutableStateOf(false) }
-    Chip(label = stringResource(Res.string.livetv_sports_watch_live_channel), selected = false, onClick = { open = true })
+    SportsAction(label = stringResource(Res.string.livetv_sports_watch_live_channel), selected = false, onClick = { open = true })
     if (!open) return
 
     val controller = remember(profile) { SportsWatchController(profile) }

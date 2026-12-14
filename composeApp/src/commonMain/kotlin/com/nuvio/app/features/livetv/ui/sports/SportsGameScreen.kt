@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -221,7 +222,7 @@ fun SportsGameScreen(
         events.firstOrNull { it.id == shownId } ?: known.firstOrNull { it.id == shownId } ?: repo.eventById(shownId)
     }
     Column(modifier = modifier.fillMaxSize().background(tokens.colors.background).statusBarsPadding().liveTvSideInsets()) {
-        NuvioScreenHeader(
+        if (!sportsDesktopSkin || ev == null) NuvioScreenHeader(
             title = ev?.let { SportsCatalog.league(it.leagueId)?.name } ?: "Sports",
             includeStatusBarPadding = false,
             onBack = onBack,
@@ -231,7 +232,7 @@ fun SportsGameScreen(
             EmptyNote(stringResource(Res.string.livetv_sports_game_gone))
         } else {
             androidx.compose.runtime.key(ev.id) {
-                GameBody(ev, actions, active && lifecycleState.isAtLeast(Lifecycle.State.RESUMED), onPickGame = { shownId = it.id })
+                GameBody(ev, actions, active && lifecycleState.isAtLeast(Lifecycle.State.RESUMED), onPickGame = { shownId = it.id }, onBack = onBack)
             }
         }
     }
@@ -337,7 +338,7 @@ private fun GamesStrip(games: List<SportsEvent>, currentId: String, use24h: Bool
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolean, onPickGame: (SportsEvent) -> Unit) {
+private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolean, onPickGame: (SportsEvent) -> Unit, onBack: () -> Unit) {
     val tokens = MaterialTheme.nuvio
     val repo = SportsRepository
     val settings by repo.settings.collectAsStateWithLifecycle()
@@ -560,7 +561,10 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
     }
     val incidents = if (!hide && ev.state != GameState.PRE) extras?.incidents.orEmpty() else emptyList()
     val timeline = if (incidents.isNotEmpty()) GameTab(stringResource(Res.string.livetv_sports_match_timeline)) { } else null
-    val tabs = listOfNotNull(overview?.let { GameTab("Overview", it) }, timeline) +
+    val overviewTab = overview?.let { GameTab("Overview", it) } ?: if (sportsDesktopSkin) GameTab("Overview") {
+        if (timeline == null) Text(ev.about ?: ev.title, style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textSecondary)
+    } else null
+    val tabs = listOfNotNull(overviewTab, timeline) +
         (extras?.let { gameExtrasTabs(ev, it, sides, hide) } ?: emptyList())
     var tabName by remember(ev.id) { mutableStateOf<String?>(null) }
     val tab = tabs.firstOrNull { it.title == tabName } ?: tabs.firstOrNull()
@@ -578,114 +582,102 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
     } else false
     val canShowPreview = previewChannel != null && previewPermitted
     LaunchedEffect(canShowPreview) {
-        if (canShowPreview) listState.scrollToItem(if (strip.size >= 2) 3 else 2)
-        else if (previewKey != null) previewKey = null
+        if (!canShowPreview && previewKey != null) previewKey = null
     }
-
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = NuvioTokens.Space.s16, end = NuvioTokens.Space.s16, bottom = nuvioSafeBottomPadding(NuvioTokens.Space.s24)),
-        verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s10),
-    ) {
-        // ---- the day's games in this league
-        if (strip.size >= 2) {
-            item(key = "strip") { GamesStrip(strip, ev.id, use24h, hide, onPickGame) }
-        }
-        // ---- the scoreboard, in the teams' colours
-        item(key = "head") {
-            Scoreboard(ev, sides, follows, tables, extras, gameMatches, now, use24h, hide, onTeam = { teamSheet = it })
-        }
-        // ---- Watch (or play the replay), Multiview, and the game's other actions
-        item(key = "actions") {
-            Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
-                val firstChannel = matches.firstOrNull() ?: gameMatches.firstOrNull()
-                val firstReplay = replays.firstOrNull()
-                val main: Pair<String, () -> Unit>? = when {
-                    ev.state == GameState.POST && firstReplay != null -> (if (firstReplay.how.startsWith("Full game") || firstReplay.how.startsWith(SportsVideos.Kind.REPLAY.label)) "Play full replay" else "Play " + firstReplay.how.substringBefore(" · ").lowercase()) to { playVideo(firstReplay) }
-                    ev.state != GameState.POST && firstChannel != null -> "Watch" to { SportsAutoplay.watch(ev, actions, matches.ifEmpty { gameMatches }) }
-                    else -> null
+    val watch: (() -> Unit)? = if (gameMatches.isNotEmpty() && ev.state != GameState.POST) {
+        { SportsAutoplay.watch(ev, actions, matches.ifEmpty { gameMatches }) }
+    } else null
+    val actionRow: @Composable () -> Unit = {
+        GameActions {
+            val firstReplay = replays.firstOrNull()
+            val main: Pair<String, () -> Unit>? = when {
+                ev.state == GameState.POST && firstReplay != null -> (if (firstReplay.how.startsWith("Full game") || firstReplay.how.startsWith(SportsVideos.Kind.REPLAY.label)) "Play full replay" else "Play " + firstReplay.how.substringBefore(" · ").lowercase()) to { playVideo(firstReplay) }
+                watch != null -> "Watch" to watch
+                else -> null
+            }
+            if (!sportsDesktopSkin && (main != null || (isMultiviewSupported && ev.state == GameState.LIVE))) {
+                Row(horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8), verticalAlignment = Alignment.CenterVertically) {
+                    if (main != null) {
+                        GamePlayButton(main.first, Modifier.weight(1f), main.second)
+                    } else Spacer(Modifier.weight(1f))
+                    if (isMultiviewSupported && ev.state == GameState.LIVE) {
+                        Box(
+                            modifier = Modifier.size(48.dp).clip(tokens.shapes.compactCard).background(tokens.colors.surface).clickable(onClickLabel = "Open Multiview", onClick = actions.onOpenMultiview),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Filled.GridView, contentDescription = "Open Multiview", tint = tokens.colors.textPrimary) }
+                    }
                 }
-                if (main != null || (isMultiviewSupported && ev.state == GameState.LIVE)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8), verticalAlignment = Alignment.CenterVertically) {
-                        if (main != null) {
-                            Row(
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(tokens.shapes.compactCard).background(tokens.colors.accent).clickable(onClick = main.second),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = tokens.colors.onAccent, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(NuvioTokens.Space.s6))
-                                Text(main.first, style = MaterialTheme.typography.titleSmall, color = tokens.colors.onAccent, fontWeight = FontWeight.Bold)
-                            }
-                        } else Spacer(Modifier.weight(1f))
-                        if (isMultiviewSupported && ev.state == GameState.LIVE) {
-                            Box(
-                                modifier = Modifier.size(48.dp).clip(tokens.shapes.compactCard).background(tokens.colors.surface).clickable(onClickLabel = "Open Multiview", onClick = actions.onOpenMultiview),
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Filled.GridView, contentDescription = "Open Multiview", tint = tokens.colors.textPrimary) }
+            }
+            Row(modifier = (if (sportsDesktopSkin) Modifier else Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())), horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
+                if (previewSupported && channelRows.isNotEmpty()) {
+                    SportsAction(
+                        label = stringResource(Res.string.sports_channel_preview_action),
+                        selected = previewKey != null,
+                        onClick = {
+                            previewKey = if (sportsDesktopSkin && previewKey != null) null else channelRows.asSequence().map { it.match.channel }
+                                .firstOrNull(::mayPreview)?.key
+                        },
+                    )
+                }
+                if (ev.state == GameState.POST) {
+                    FinishedGameLiveChannelAction(ev, now, gameMatches, hasChannels, actions.onPlay)
+                }
+                if (sportsDesktopSkin) {
+                    if (ev.state == GameState.LIVE && isMultiviewSupported) SportsAction("Multiview", false, actions.onOpenMultiview)
+                    if (ev.state == GameState.LIVE || ev.state == GameState.POST) {
+                        matches.firstOrNull { it.catchup }?.let { m ->
+                            SportsAction("⏮  From start", false) { playFromStart(ev, m, actions) }
                         }
                     }
                 }
-                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
-                    if (previewSupported && channelRows.isNotEmpty()) {
-                        Chip(
-                            label = stringResource(Res.string.sports_channel_preview_action),
-                            selected = previewKey != null,
-                            onClick = {
-                                previewKey = channelRows.asSequence().map { it.match.channel }
-                                    .firstOrNull(::mayPreview)?.key
-                            },
-                        )
-                    }
-                    if (ev.state == GameState.POST) {
-                        FinishedGameLiveChannelAction(ev, now, gameMatches, hasChannels, actions.onPlay)
-                    }
-                    if (ev.state != GameState.POST && ev.hasTime) {
-                        Chip(label = stringResource(if (reminded) Res.string.livetv_sports_reminded else Res.string.livetv_sports_remind), selected = reminded, onClick = { repo.toggleReminder(ev) })
-                    }
-                    // Score alerts for just this game (its scores and the final result), when its teams aren't followed.
-                    if ((ev.state == GameState.PRE || ev.state == GameState.LIVE) && ev.sides.size == 2 && !hide && !repo.alertsFromFollows(ev, follows)) {
-                        val alertsOn = follows.alertGames.any { it.eventId == ev.id }
-                        Chip(label = if (alertsOn) "📣 Score alerts on" else "📣 Score alerts", selected = alertsOn, onClick = {
-                            repo.toggleGameAlerts(ev)
-                            NuvioToastController.show(if (alertsOn) "Score alerts off for this game" else "You'll get this game's scores and the final result")
-                        })
-                    }
-                    if (ev.state != GameState.POST && ev.hasTime && hasChannels && ownChannels.isNotEmpty()) {
-                        Chip(
-                            label = if (recording != null) "● Recording set" else stringResource(Res.string.livetv_sports_record),
-                            selected = recording != null,
-                            onClick = { if (recording != null) SportsRecordings.cancel(ev) else askRecord = true },
-                        )
-                    }
-                    if (hasChannels) Chip(label = stringResource(Res.string.livetv_sports_fix_channel), selected = false, onClick = { fixing = true })
-                    if (league != null && repo.mayHaveTable(league)) Chip(label = "Table", selected = false, onClick = { actions.onOpenLeague(league) })
-                    if (gameMatches.size > 1) {
-                        Chip(label = "🌐 " + ChannelRegions.shortName(settings.channelRegion), selected = settings.channelRegion.isNotBlank(), onClick = { regionPick = true })
-                    }
+                if (ev.state != GameState.POST && ev.hasTime) {
+                    SportsAction(label = stringResource(if (reminded) Res.string.livetv_sports_reminded else Res.string.livetv_sports_remind), selected = reminded, onClick = { repo.toggleReminder(ev) })
+                }
+                // Score alerts for just this game (its scores and the final result), when its teams aren't followed.
+                if ((ev.state == GameState.PRE || ev.state == GameState.LIVE) && ev.sides.size == 2 && !hide && !repo.alertsFromFollows(ev, follows)) {
+                    val alertsOn = follows.alertGames.any { it.eventId == ev.id }
+                    SportsAction(label = if (alertsOn) "📣 Score alerts on" else "📣 Score alerts", selected = alertsOn, onClick = {
+                        repo.toggleGameAlerts(ev)
+                        NuvioToastController.show(if (alertsOn) "Score alerts off for this game" else "You'll get this game's scores and the final result")
+                    })
+                }
+                if (ev.state != GameState.POST && ev.hasTime && hasChannels && ownChannels.isNotEmpty()) {
+                    SportsAction(
+                        label = if (recording != null) "● Recording set" else stringResource(Res.string.livetv_sports_record),
+                        selected = recording != null,
+                        onClick = { if (recording != null) SportsRecordings.cancel(ev) else askRecord = true },
+                    )
+                }
+                if (hasChannels) SportsAction(label = stringResource(Res.string.livetv_sports_fix_channel), selected = false, onClick = { fixing = true })
+                if (league != null && repo.mayHaveTable(league)) SportsAction(label = "Table", selected = false, onClick = { actions.onOpenLeague(league) })
+                if (gameMatches.size > 1) {
+                    SportsAction(label = "🌐 " + ChannelRegions.shortName(settings.channelRegion), selected = settings.channelRegion.isNotBlank(), onClick = { regionPick = true })
                 }
             }
         }
-        if (canShowPreview && previewChannel != null) {
-            stickyHeader(key = "preview") {
-                SportsChannelPreview(
-                    eventId = ev.id,
-                    channel = previewChannel,
-                    active = active,
-                    mayPlayChannel = ::mayPreview,
-                    onFullscreen = { actions.onPlay(previewChannel, ev.title) },
-                    onClose = { previewKey = null },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+    }
+    var previewInUse by remember(previewKey) { mutableStateOf(false) }
+    val videoSlot: (@Composable (Modifier) -> Unit)? = if (canShowPreview && previewChannel != null) {
+        { modifier ->
+            SportsChannelPreview(
+                eventId = ev.id, channel = previewChannel, active = active, mayPlayChannel = ::mayPreview,
+                onFullscreen = { actions.onPlay(previewChannel, ev.title) }, onClose = { previewKey = null },
+                modifier = modifier, onInUse = { previewInUse = it },
+            )
         }
+    } else null
+    // Keep channel keys and listState together: the probe scheduler reads the visible rows.
+    val watchOn: LazyListScope.() -> Unit = {
         // ---- a finished game: replays and highlights first
         if (ev.state == GameState.POST) {
-            item(key = "replays-h") { SectionHeading("Replays & highlights", if (replays.isNotEmpty()) replays.size.toString() else null) }
-            if (replays.isNotEmpty()) {
+            item(key = "replays-h") { SectionHeading(if (sportsDesktopSkin) "REPLAYS & HIGHLIGHTS" else "Replays & highlights", if (replays.isNotEmpty()) replays.size.toString() else null) }
+            if (sportsDesktopSkin && replays.isNotEmpty()) {
+                item("replays") { ReplaysBlock(replays, sides, ::playVideo) }
+            } else if (replays.isNotEmpty()) {
                 val shown = if (moreReplays) replays else replays.take(4)
-                items(shown, key = { "r:" + it.channel.key }) { m -> ReplayRow(m, sides, onPlay = { playVideo(m) }) }
+                items(shown, key = { "r:" + it.channel.key }) { m ->
+                    ReplayRow(m, sides) { playVideo(m) }
+                }
                 if (replays.size > 4 && !moreReplays) {
                     item(key = "replays-more") {
                         Text(
@@ -712,7 +704,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
                 }
             }
             // Your channels, folded into one line (open it for Watch from start).
-            if (suggestedRows.isNotEmpty()) {
+            if (!sportsDesktopSkin && suggestedRows.isNotEmpty()) {
                 item(key = "channels-fold") {
                     val fromStart = suggestedRows.count { it.hasCatchup }
                     Row(
@@ -737,8 +729,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
         } else {
             // ---- live or coming up: your channels, each with what its guide says
             item(key = "channels-h") {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6)) {
-                    SectionHeading(stringResource(Res.string.livetv_sports_watch_on).uppercase(), null, modifier = Modifier.weight(1f))
+                val controls: @Composable () -> Unit = {
                     if (matching) NuvioLoadingIndicator(size = NuvioTokens.Space.s16)
                     if (gameMatches.isNotEmpty()) {
                         GameSourceOrderButton(liveSettings, playlistNames, gameAddons, LiveTvPreferences::updateSettings)
@@ -756,6 +747,11 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
                         }
                     }
                 }
+                if (sportsDesktopSkin) YourChannels(watch, controls)
+                else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6)) {
+                    SectionHeading(stringResource(Res.string.livetv_sports_watch_on).uppercase(), null, modifier = Modifier.weight(1f))
+                    controls()
+                }
             }
             if (suggestedRows.isEmpty()) {
                 item(key = "channels-none") {
@@ -766,7 +762,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
                 }
             }
         }
-        if (ev.state != GameState.POST || channelsOpen) {
+        if (ev.state != GameState.POST || (!sportsDesktopSkin && channelsOpen)) {
             if (checkEnabled && suggestedRows.isNotEmpty()) {
                 item(key = "channels-checked") { ChannelCheckSummary(suggestedRows.map { probeResults[it.match.channel.key] }, now) }
             }
@@ -786,30 +782,66 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
                 )
             }
         }
-        // ---- tabs: Overview (scoring, periods, results) and the feed's extras
-        if (tabs.isNotEmpty() && tab != null) {
-            item(key = "tabs") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = NuvioTokens.Space.s8).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s4),
-                ) {
-                    tabs.forEach { t ->
-                        val selected = t.title == tab.title
-                        Column(
-                            modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(NuvioTokens.Radius.sm)).clickable { tabName = t.title }
-                                .padding(horizontal = NuvioTokens.Space.s10),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(t.title, style = MaterialTheme.typography.titleSmall, color = if (selected) tokens.colors.textPrimary else tokens.colors.textMuted, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-                            Spacer(Modifier.height(NuvioTokens.Space.s6))
-                            Box(Modifier.width(28.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (selected) tokens.colors.accent else Color.Transparent))
+    }
+    val tabContent: LazyListScope.() -> Unit = {
+        if (tab != null && tab !== timeline) item(key = "tab:" + tab.title) { tab.content() }
+        if (timeline != null && (tab === timeline || (sportsDesktopSkin && tab === overviewTab && overview == null))) {
+            mobileMatchTimelineItems(incidents)
+        }
+    }
+    if (sportsDesktopSkin) {
+        GamePage(
+            ev, sides, now, use24h, hide, onBack, listState, tabs, checkNotNull(tab), { tabName = it },
+            strip = if (strip.size >= 2) ({ DesktopGamesStrip(strip, ev.id, use24h, hide, onPickGame) }) else null,
+            scoreboard = { ScoreboardStrip(ev, sides, follows, tables[ev.leagueId], extras, gameMatches, now, use24h, hide) { teamSheet = it } },
+            actions = actionRow, videoSlot = videoSlot, windowInUse = previewInUse, watchOn = watchOn, tabContent = tabContent,
+        )
+    } else {
+        LaunchedEffect(canShowPreview) {
+            if (canShowPreview) listState.scrollToItem(if (strip.size >= 2) 3 else 2)
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = NuvioTokens.Space.s16, end = NuvioTokens.Space.s16, bottom = nuvioSafeBottomPadding(NuvioTokens.Space.s24)),
+            verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s10),
+        ) {
+            // ---- the day's games in this league
+            if (strip.size >= 2) {
+                item(key = "strip") { GamesStrip(strip, ev.id, use24h, hide, onPickGame) }
+            }
+            // ---- the scoreboard, in the teams' colours
+            item(key = "head") {
+                Scoreboard(ev, sides, follows, tables, extras, gameMatches, now, use24h, hide, onTeam = { teamSheet = it })
+            }
+            item(key = "actions") { actionRow() }
+            if (videoSlot != null) stickyHeader(key = "preview") { videoSlot(Modifier.fillMaxWidth()) }
+            watchOn()
+            // ---- tabs: Overview (scoring, periods, results) and the feed's extras
+            if (tabs.isNotEmpty() && tab != null) {
+                item(key = "tabs") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = NuvioTokens.Space.s8).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s4),
+                    ) {
+                        tabs.forEach { t ->
+                            val selected = t.title == tab.title
+                            Column(
+                                modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(NuvioTokens.Radius.sm)).clickable { tabName = t.title }
+                                    .padding(horizontal = NuvioTokens.Space.s10),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(t.title, style = MaterialTheme.typography.titleSmall, color = if (selected) tokens.colors.textPrimary else tokens.colors.textMuted, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                                Spacer(Modifier.height(NuvioTokens.Space.s6))
+                                Box(Modifier.width(28.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (selected) tokens.colors.accent else Color.Transparent))
+                            }
                         }
                     }
                 }
+                tabContent()
             }
-            if (tab === timeline) mobileMatchTimelineItems(incidents)
-            else item(key = "tab:" + tab.title) { tab.content() }
         }
     }
 
@@ -830,7 +862,21 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
 }
 
 @Composable
-private fun SectionHeading(text: String, count: String?, modifier: Modifier = Modifier) {
+internal fun GamePlayButton(label: String, modifier: Modifier, onClick: () -> Unit) {
+    val tokens = MaterialTheme.nuvio
+    Row(
+        modifier = modifier.heightIn(min = 48.dp).clip(tokens.shapes.compactCard).background(tokens.colors.accent).clickable(onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = tokens.colors.onAccent, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(NuvioTokens.Space.s6))
+        Text(label, style = MaterialTheme.typography.titleSmall, color = tokens.colors.onAccent, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+internal fun SectionHeading(text: String, count: String?, modifier: Modifier = Modifier) {
     val tokens = MaterialTheme.nuvio
     Row(modifier = modifier.padding(top = NuvioTokens.Space.s8), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = tokens.colors.textSecondary, fontWeight = FontWeight.Bold)
@@ -972,7 +1018,7 @@ private fun ReplayRow(m: ChannelMatch, sides: List<Side>, onPlay: () -> Unit) {
 }
 
 /** Before a game: "3rd · WWDLW · 62% win" for one side, from the table and the game's extras. */
-private fun preGameLine(s: Side, table: Standings?, x: GameExtras?): String? {
+internal fun preGameLine(s: Side, table: Standings?, x: GameExtras?): String? {
     val row = table?.find(s.team.id)?.second
     val form = x?.form?.firstOrNull { it.teamId == s.team.id || it.team.equals(s.team.name, true) }?.results?.joinToString("") { it.take(1) } ?: row?.form
     val win = if (s.home) x?.homeWin else x?.awayWin
@@ -1125,7 +1171,7 @@ private fun ChannelCheckSummary(results: List<SportsProbeResult?>, now: Long) {
 }
 
 @Composable
-private fun PlayRow(p: ScoringPlay) {
+internal fun PlayRow(p: ScoringPlay) {
     val tokens = MaterialTheme.nuvio
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = NuvioTokens.Space.s2), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
         Text(p.clock, style = MaterialTheme.typography.labelSmall, color = tokens.colors.textMuted, modifier = Modifier.width(64.dp))
@@ -1136,7 +1182,7 @@ private fun PlayRow(p: ScoringPlay) {
 }
 
 @Composable
-private fun PeriodTable(sides: List<Side>, sport: Sport) {
+internal fun PeriodTable(sides: List<Side>, sport: Sport) {
     val tokens = MaterialTheme.nuvio
     val n = sides.maxOf { it.periods.size }
     val heading = when (sport) { Sport.BASEBALL -> "Innings"; Sport.HOCKEY -> "Periods"; Sport.FOOTBALL, Sport.RUGBY, Sport.HANDBALL -> "Halves"; else -> "Quarters" }
@@ -1363,10 +1409,7 @@ private fun ChannelMenuSheet(ev: SportsEvent, m: ChannelMatch, actions: SportsAc
         if (m.catchup) {
             NuvioBottomSheetActionRow(title = stringResource(Res.string.livetv_watch_from_start), icon = Icons.Filled.Replay, onClick = {
                 onDismiss()
-                val league = SportsCatalog.league(ev.leagueId)
-                val program = m.program?.takeIf { it.startMs <= ev.startMs + 30 * 60_000L }
-                    ?: EpgProgram(startMs = ev.startMs, stopMs = ev.endMs ?: (ev.startMs + (league?.minutes ?: 180) * 60_000L), title = ev.title)
-                actions.onPlayCatchup(m.channel, program)
+                playFromStart(ev, m, actions)
             })
         }
         if (m.channel.sourceId != SportsAddonSource.SOURCE_ID) {
@@ -1458,8 +1501,15 @@ internal fun TeamSheet(team: TeamInfo, actions: SportsActions, onDismiss: () -> 
  * Whether each side's scores by period add up to its score. ESPN's live rugby leaves them at 0
  * all game, which showed 0-0 halves beside a 32-12 score: for rugby such a table is left out.
  */
-private fun periodsAddUp(sides: List<Side>): Boolean = sides.all { s ->
+internal fun periodsAddUp(sides: List<Side>): Boolean = sides.all { s ->
     val total = s.score?.toDoubleOrNull() ?: return@all true
     val parts = s.periods.map { it.toDoubleOrNull() ?: return@all true }
     parts.isEmpty() || kotlin.math.abs(parts.sum() - total) < 0.01
+}
+
+private fun playFromStart(ev: SportsEvent, m: ChannelMatch, actions: SportsActions) {
+    val league = SportsCatalog.league(ev.leagueId)
+    val program = m.program?.takeIf { it.startMs <= ev.startMs + 30 * 60_000L }
+        ?: EpgProgram(startMs = ev.startMs, stopMs = ev.endMs ?: (ev.startMs + (league?.minutes ?: 180) * 60_000L), title = ev.title)
+    actions.onPlayCatchup(m.channel, program)
 }
