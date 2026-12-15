@@ -18,8 +18,12 @@ import com.nuvio.app.features.settings.DesktopStartupSettings
 import java.awt.Desktop
 import java.awt.EventQueue
 import java.awt.desktop.AppReopenedListener
+import java.awt.desktop.QuitResponse
 import javax.swing.JOptionPane
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 
@@ -37,6 +41,7 @@ internal object DesktopMenuBarMode {
     private val log = Logger.withTag("DesktopMenuBarMode")
     private const val STORE = "nuvio_desktop_menubar"
     private const val EXPLAINED_KEY = "explained"
+    private const val QUIT_CHOICE = "Quit"
 
     /** Whether the main window (and everything in it) is composed. */
     val windowOpen = mutableStateOf(true)
@@ -54,6 +59,8 @@ internal object DesktopMenuBarMode {
     /** Before AWT starts: template tray images, and whether to start without the window. */
     fun prepare(args: Array<String>) {
         DesktopMenuBarTray.configureBeforeAwt()
+        MacosPowerOff.install()
+        Runtime.getRuntime().addShutdownHook(Thread(::stopRecordingsForShutdown, "Nuvio recordings shutdown"))
         resident = DesktopMenuBarPolicy.isBackgroundLaunch(args)
         val hidden = DesktopMenuBarPolicy.startHidden(resident, traySupported())
         if (resident && !hidden) log.i { "started at login, but there's no system tray here: opening the window" }
@@ -118,23 +125,72 @@ internal object DesktopMenuBarMode {
     private val actions = object : DesktopMenuBarTray.Actions {
         override fun open(url: String?) = openWindow(url)
         override fun stop(recordingId: String) = LiveTvRecorder.stop(recordingId)
-        override fun quit() = confirmQuit()
+        override fun quit() { requestQuit() }
     }
 
-    /** Quit from the tray: asks first while something is recording, then stops recordings cleanly. */
-    private fun confirmQuit() {
+    private var asking: JOptionPane? = null
+
+    /**
+     * Every quit (the tray's Quit, Cmd+Q, the app menu and Dock on macOS, closing without a tray)
+     * comes here. Nothing recording: quit. Recording: ask "Quit / Keep recording" first, unless the
+     * system is logging out or shutting down. [quitApp] always stops recordings cleanly. Returns
+     * false when the person chose to keep recording.
+     */
+    fun requestQuit(quitApp: () -> Unit = { quit?.invoke() }): Boolean {
         val recording = LiveTvRecorder.recordings.value.count { it.isRecording }
-        if (recording > 0) {
-            val message = if (recording == 1) "A recording is in progress. Quitting stops it and saves what's been recorded so far."
-            else "$recording recordings are in progress. Quitting stops them and saves what's been recorded so far."
-            val pane = JOptionPane(message, JOptionPane.WARNING_MESSAGE, JOptionPane.OK_CANCEL_OPTION, null,
-                arrayOf<Any>("Quit", "Keep recording"), "Keep recording")
-            val dialog = pane.createDialog(null, "Quit ${TrayMenuModel.APP_NAME}?").apply { isAlwaysOnTop = true }
-            dialog.isVisible = true
-            dialog.dispose()
-            if (pane.value != "Quit") return
+        val decision = DesktopMenuBarPolicy.quitDecision(recording, MacosPowerOff.willPowerOff, asking != null)
+        if (decision == DesktopMenuBarPolicy.QuitDecision.ASK && !confirmQuit(recording)) return false
+        // A repeated request while the question is up answers it.
+        asking?.let { it.value = QUIT_CHOICE; javax.swing.SwingUtilities.getWindowAncestor(it)?.isVisible = false }
+        quitApp()
+        return true
+    }
+
+    private fun confirmQuit(recording: Int): Boolean {
+        val message = if (recording == 1) "A recording is in progress. Quitting stops it and saves what's been recorded so far."
+        else "$recording recordings are in progress. Quitting stops them and saves what's been recorded so far."
+        val pane = JOptionPane(message, JOptionPane.WARNING_MESSAGE, JOptionPane.OK_CANCEL_OPTION, null,
+            arrayOf<Any>(QUIT_CHOICE, "Keep recording"), "Keep recording")
+        val dialog = pane.createDialog(null, "Quit ${TrayMenuModel.APP_NAME}?").apply { isAlwaysOnTop = true }
+        // A logout or shutdown that starts while the question is up answers it with Quit.
+        val watch = javax.swing.Timer(500) {
+            if (MacosPowerOff.willPowerOff) { pane.value = QUIT_CHOICE; dialog.isVisible = false }
         }
-        quit?.invoke()
+        asking = pane
+        try {
+            watch.start()
+            dialog.isVisible = true
+        } finally {
+            watch.stop()
+            asking = null
+            dialog.dispose()
+        }
+        return pane.value == QUIT_CHOICE
+    }
+
+    /** macOS Quit (Cmd+Q, the app menu, the Dock): the same question, never holding up a logout. */
+    private fun macQuit(response: QuitResponse) {
+        var answered = false
+        val quitAndReply: () -> Unit = {
+            quit?.invoke()
+            // The clean quit exits by itself; let macOS go ahead regardless if it takes too long.
+            javax.swing.Timer(5_000) { if (!answered) { answered = true; response.performQuit() } }
+                .apply { isRepeats = false; start() }
+        }
+        if (!requestQuit(quitAndReply)) { answered = true; response.cancelQuit() }
+    }
+
+    /**
+     * Logout or shutdown that skips the quit paths above (Windows session end, SIGTERM on Linux,
+     * macOS's own fallback): stop recordings and wait briefly for their files to be saved.
+     */
+    private fun stopRecordingsForShutdown() {
+        val active = LiveTvRecorder.recordings.value.filter { it.isRecording }
+        if (active.isEmpty() && LiveTvRecorder.writerCount.value == 0) return
+        runCatching {
+            active.forEach { LiveTvRecorder.stop(it.id) }
+            runBlocking { withTimeoutOrNull(3_000L) { LiveTvRecorder.writerCount.first { it == 0 } } }
+        }
     }
 
     /**
@@ -148,7 +204,13 @@ internal object DesktopMenuBarMode {
             val reopen = AppReopenedListener { EventQueue.invokeLater { openWindow(null) } }
             val desktop = runCatching { Desktop.getDesktop().takeIf { DesktopHostOs.current == DesktopHostOs.MACOS } }.getOrNull()
             runCatching { desktop?.addAppEventListener(reopen) }
+            runCatching {
+                desktop?.setQuitHandler { _, response ->
+                    if (EventQueue.isDispatchThread()) macQuit(response) else EventQueue.invokeLater { macQuit(response) }
+                }
+            }
             onDispose {
+                runCatching { desktop?.setQuitHandler(null) }
                 runCatching { desktop?.removeAppEventListener(reopen) }
                 DesktopMenuBarTray.hide()
                 quit = null

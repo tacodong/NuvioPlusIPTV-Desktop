@@ -188,7 +188,11 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
         // Menu-bar mode hooks: alarms, second launches and the tray live outside the window,
         // so closing the window into the menu bar keeps them running.
         val closeWindow: () -> Unit = {
-            if (smokePlayerUrl != null || !DesktopMenuBarMode.onCloseRequested()) closeApplication()
+            when {
+                smokePlayerUrl != null -> closeApplication()
+                // Hidden into the menu bar, or quitting (asked first while recording, e.g. no tray).
+                !DesktopMenuBarMode.onCloseRequested() -> DesktopMenuBarMode.requestQuit(closeApplication)
+            }
         }
         if (smokePlayerUrl == null) {
             LaunchedEffect(Unit) {

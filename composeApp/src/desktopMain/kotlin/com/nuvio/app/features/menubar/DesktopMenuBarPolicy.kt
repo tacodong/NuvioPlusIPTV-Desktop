@@ -41,6 +41,23 @@ internal object DesktopMenuBarPolicy {
     fun forwardedArgs(args: Array<String>): Array<String> =
         if (isBackgroundLaunch(args) || args.any { it.trim() == OPEN_URL }) args else args + OPEN_URL
 
+    enum class QuitDecision {
+        /** Nothing recording: quit straight away. */
+        QUIT,
+        /** Recording, and the person asked to quit: confirm first ("Quit" / "Keep recording"). */
+        ASK,
+        /** Recording, but the system is logging out or shutting down (or the quit was asked again
+         *  while the question is up): stop the recordings cleanly and quit without asking. */
+        STOP_AND_QUIT,
+    }
+
+    /** Every quit (the tray's Quit, Cmd+Q, the app menu, the Dock, closing without a tray). */
+    fun quitDecision(recordings: Int, systemShuttingDown: Boolean, alreadyAsking: Boolean): QuitDecision = when {
+        recordings <= 0 -> QuitDecision.QUIT
+        systemShuttingDown || alreadyAsking -> QuitDecision.STOP_AND_QUIT
+        else -> QuitDecision.ASK
+    }
+
     fun isOpenWindowUrl(value: String): Boolean = value.trim().equals(OPEN_URL, ignoreCase = true)
 
     /**

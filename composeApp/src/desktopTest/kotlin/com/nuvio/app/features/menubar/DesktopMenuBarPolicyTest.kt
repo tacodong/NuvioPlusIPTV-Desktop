@@ -83,4 +83,25 @@ class DesktopMenuBarPolicyTest {
         assertFalse(quit.update(hidden = true, resident = true, work = nothing, nowMs = 0L))
         assertFalse(quit.update(hidden = true, resident = true, work = nothing, nowMs = 10_000_000L))
     }
+
+    @Test fun quitAsksOnlyWhileRecording() {
+        assertEquals(DesktopMenuBarPolicy.QuitDecision.QUIT,
+            DesktopMenuBarPolicy.quitDecision(recordings = 0, systemShuttingDown = false, alreadyAsking = false))
+        assertEquals(DesktopMenuBarPolicy.QuitDecision.ASK,
+            DesktopMenuBarPolicy.quitDecision(recordings = 1, systemShuttingDown = false, alreadyAsking = false))
+        assertEquals(DesktopMenuBarPolicy.QuitDecision.ASK,
+            DesktopMenuBarPolicy.quitDecision(recordings = 3, systemShuttingDown = false, alreadyAsking = false))
+    }
+
+    @Test fun shutdownStopsRecordingsWithoutAsking() {
+        assertEquals(DesktopMenuBarPolicy.QuitDecision.STOP_AND_QUIT,
+            DesktopMenuBarPolicy.quitDecision(recordings = 1, systemShuttingDown = true, alreadyAsking = false))
+        assertEquals(DesktopMenuBarPolicy.QuitDecision.QUIT,
+            DesktopMenuBarPolicy.quitDecision(recordings = 0, systemShuttingDown = true, alreadyAsking = false))
+    }
+
+    @Test fun aSecondQuitWhileAskingQuitsWithoutAskingAgain() {
+        assertEquals(DesktopMenuBarPolicy.QuitDecision.STOP_AND_QUIT,
+            DesktopMenuBarPolicy.quitDecision(recordings = 1, systemShuttingDown = false, alreadyAsking = true))
+    }
 }
