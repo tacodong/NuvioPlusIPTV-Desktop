@@ -60,6 +60,13 @@ def screen():
 PHONE = "Back Up or Restore with Your Phone"
 SYNC = "Sync to your other devices"
 PACKAGE = "com.nuvio.livetv"
+BACKUPS = "Backups"
+SAVE = "Save a Backup on This TV"
+RESTORE = "Restore from This TV"
+UP, DOWN, SELECT = "19", "20", "23"
+# Only the two headers and the phone row may be selected. Save and Restore
+# are landmarks to move past if the TV did not consume all directional keys.
+ROWS = (SYNC, BACKUPS, SAVE, RESTORE, PHONE)
 
 
 def focused(xml):
@@ -71,25 +78,68 @@ def focused(xml):
 
 
 def navigate(*keys):
-    # Only fixed DPAD actions. Never enter a PIN or choose restore, save or sign-in.
-    adb("shell", "input", "keyevent", *keys)
-    time.sleep(0.55)
+    # Send separate key events so a scrolling Compose list can settle between moves.
+    for key in keys:
+        adb("shell", "input", "keyevent", key)
+        time.sleep(0.20)
+    time.sleep(0.35)
     return screen()
 
 
-def recover(pair, xml):
-    # The dedicated TV returns to the phone row after dismissing its dialog.
-    # Only move focus until the intended control has been identified by label.
+def position(xml):
     row = focused(xml)
-    if PHONE in row:
-        xml = navigate("19", "19", "19", "19")
-        row = focused(xml)
-    if SYNC not in row:
-        raise ValueError("Unexpected settings row")
-    if "Closed" in row:
-        xml = navigate("23")
-        row = focused(xml)
-    if not {SYNC, "Open"} <= row:
+    matches = row.intersection(ROWS)
+    if len(matches) != 1:
+        raise ValueError("Unknown or ambiguous TV settings row")
+    label = matches.pop()
+    if label in (SYNC, BACKUPS) and len(row.intersection({"Open", "Closed"})) != 1:
+        raise ValueError("Cannot verify section state")
+    if label in (SAVE, RESTORE):
+        # A standalone restore action or confirmation is never a navigation anchor.
+        labels = {n.get("text") for n in hierarchy(xml).iter("node") if n.get("package") == PACKAGE}
+        if not labels.intersection({PHONE, BACKUPS}):
+            raise ValueError("Outside the backup list")
+    return label, row
+
+
+def move_to(xml, target):
+    # Recalculate distance from actual focus after each batch. Never send SELECT
+    # here, even if we land on a different control or a key is dropped.
+    stalled = False
+    for attempt in range(5):
+        label, row = position(xml)
+        if label == target:
+            return xml
+        if label == BACKUPS and "Open" not in row:
+            raise ValueError("Backups section is collapsed")
+        if label == SYNC and "Closed" not in row:
+            raise ValueError("Sync section is expanded")
+        if attempt == 4:
+            break
+        distance = ROWS.index(target) - ROWS.index(label)
+        direction = DOWN if distance > 0 else UP
+        xml = navigate(*([direction] * abs(distance)))
+        same_row = position(xml)[0] == label
+        if same_row and stalled:
+            raise ValueError("TV focus did not advance")
+        stalled = same_row
+    raise ValueError("TV navigation did not converge")
+
+
+def recover(pair, xml):
+    label, row = position(xml)
+    if label == BACKUPS and "Closed" in row:
+        if not any(n.get("package") == PACKAGE and n.get("text") == SYNC
+                   for n in hierarchy(xml).iter("node")):
+            raise ValueError("Cannot verify Profiles & Sync")
+        xml = navigate(SELECT)
+        label, row = position(xml)
+        if label != BACKUPS or "Open" not in row:
+            raise ValueError("Cannot confirm the expanded backup section")
+    xml = move_to(xml, SYNC)
+    if "Closed" in focused(xml):
+        xml = navigate(SELECT)
+    if position(xml)[0] != SYNC or "Open" not in focused(xml):
         raise ValueError("Setup Sync is not open")
     accounts = [n for n in hierarchy(xml).iter("node")
                 if n.get("package") == PACKAGE and n.get("focusable") == "true"
@@ -99,14 +149,14 @@ def recover(pair, xml):
             hmac.compare_digest(hashlib.sha256(n.get("text").strip().lower().encode()).hexdigest(),
                                 pair["owner"]) for n in accounts[0].iter("node")):
         raise ValueError("Cannot verify the paired Setup Sync account")
-    # Collapse the verified header and move down to the phone row. A changed
-    # layout must stop here before another select event is sent.
-    adb("shell", "input", "keyevent", "23")
-    time.sleep(0.5)
-    xml = navigate("20", "20", "20", "20")
-    if PHONE not in focused(xml):
-        raise ValueError("Cannot confirm the phone backup row")
-    return endpoint(navigate("23"))
+    # Only collapse the same verified header. Check again before moving past
+    # the save/restore actions. No account approval survives a failed pull.
+    xml = navigate(SELECT)
+    label, row = position(xml)
+    if label != SYNC or "Closed" not in row:
+        raise ValueError("Cannot confirm the collapsed sync section")
+    xml = move_to(xml, PHONE)
+    return endpoint(navigate(SELECT))
 
 
 def fetch(pair, xml):

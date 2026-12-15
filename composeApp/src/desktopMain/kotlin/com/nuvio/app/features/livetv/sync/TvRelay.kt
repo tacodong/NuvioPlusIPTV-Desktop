@@ -103,7 +103,9 @@ internal object TvRelay {
         val process = ProcessBuilder("ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
             "-oConnectTimeout=8", "-oClearAllForwardings=yes", "-oForwardAgent=no",
             "nuvio-tv-relay", "nuvio-tv-backup").redirectError(ProcessBuilder.Redirect.DISCARD).start()
-        val timeout = scope.launch { delay(45_000); process.destroyForcibly() }
+        // A closed dialog takes several accessibility snapshots. Allow the gateway
+        // to finish its bounded recovery and return the same request's result.
+        val timeout = scope.launch { delay(115_000); process.destroyForcibly() }
         try {
             process.outputStream.use { it.write((uid + "\n").encodeToByteArray()) }
             val bytes = process.inputStream.use { it.readNBytes(MAX_BYTES + 66) }
