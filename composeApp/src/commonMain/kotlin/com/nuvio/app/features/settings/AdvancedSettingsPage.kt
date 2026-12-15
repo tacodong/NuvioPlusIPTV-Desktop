@@ -58,6 +58,8 @@ import nuvio.composeapp.generated.resources.sentry_enable_dialog_subtitle_deskto
 import nuvio.composeapp.generated.resources.sentry_enable_dialog_title
 import nuvio.composeapp.generated.resources.sentry_help_body
 import nuvio.composeapp.generated.resources.sentry_help_body_desktop
+import nuvio.composeapp.generated.resources.settings_advanced_open_at_login
+import nuvio.composeapp.generated.resources.settings_advanced_open_at_login_description
 import nuvio.composeapp.generated.resources.sentry_help_title
 import nuvio.composeapp.generated.resources.sentry_keep_enabled
 import nuvio.composeapp.generated.resources.sentry_not_sent_body
@@ -86,6 +88,20 @@ internal fun LazyListScope.advancedSettingsContent(
                     isTablet = isTablet,
                     onCheckedChange = ProfileRepository::setRememberLastProfileEnabled,
                 )
+                // Desktop-only (menu-bar mode): null on Android and iOS.
+                DesktopStartupSettings.openAtLogin?.takeIf { it.isAvailable }?.let { toggle ->
+                    var openAtLogin by remember { mutableStateOf(toggle.isEnabled()) }
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.settings_advanced_open_at_login),
+                        description = stringResource(Res.string.settings_advanced_open_at_login_description),
+                        checked = openAtLogin,
+                        isTablet = isTablet,
+                        onCheckedChange = { enabled ->
+                            if (toggle.setEnabled(enabled)) openAtLogin = enabled
+                        },
+                    )
+                }
             }
         }
     }

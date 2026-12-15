@@ -1,5 +1,8 @@
 package com.nuvio.app.features.livetv.record
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
@@ -15,6 +18,9 @@ internal class DesktopRecordingAlarms(
     private val pending = runCatching {
         load()?.let { Json.decodeFromString<Map<String, Long>>(it) }?.toMutableMap()
     }.getOrNull() ?: mutableMapOf()
+    private val _queued = MutableStateFlow(pending.toMap())
+    /** Alarm id -> wall-clock time, for the menu-bar mode's "is anything still to do" check. */
+    val queued: StateFlow<Map<String, Long>> = _queued.asStateFlow()
     private val timer = ScheduledThreadPoolExecutor(1) { work -> Thread(work, "Nuvio Live TV alarms").apply { isDaemon = true } }
         .apply { removeOnCancelPolicy = true }
     private var wake: ScheduledFuture<*>? = null
@@ -38,7 +44,11 @@ internal class DesktopRecordingAlarms(
         try { persist() } finally { arm() }
     }
 
-    private fun persist() = save(Json.encodeToString(pending.toMap()))
+    private fun persist() {
+        val snapshot = pending.toMap()
+        _queued.value = snapshot
+        save(Json.encodeToString(snapshot))
+    }
 
     private fun arm() {
         if (!started || closed) return

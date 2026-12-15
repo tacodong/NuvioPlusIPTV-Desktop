@@ -22,6 +22,8 @@ internal actual object RecordingPlatform {
     )
 
     fun start() = alarms.start()
+    /** Every Live TV alarm still waiting (recordings, reminders, sports), read by the menu-bar mode. */
+    val queuedAlarms get() = alarms.queued
     fun stopAlarms() = alarms.close()
     fun close() {
         stopAlarms()
