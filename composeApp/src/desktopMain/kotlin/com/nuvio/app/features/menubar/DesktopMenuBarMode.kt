@@ -76,10 +76,10 @@ internal object DesktopMenuBarMode {
     /** What a second launch forwards to this copy. */
     fun forwardedArgs(args: Array<String>) = DesktopMenuBarPolicy.forwardedArgs(args)
 
-    /** Links from a second launch: handle them, and show the window. */
+    /** Native and forwarded links share the same window activation and URL dispatch. */
     fun onArrival(links: Array<String>, handle: (Array<String>) -> Unit) {
-        handle(links.filterNot(DesktopMenuBarPolicy::isOpenWindowUrl).toTypedArray())
         openWindow(null)
+        handle(links.filterNot(DesktopMenuBarPolicy::isOpenWindowUrl).toTypedArray())
     }
 
     /**
@@ -106,9 +106,9 @@ internal object DesktopMenuBarMode {
 
     /** Shows the window (from the tray, a notification or a second launch), then opens [url]. */
     fun openWindow(url: String?) {
-        url?.let(::handleAppUrl)
         windowOpen.value = true
         focusRequests.intValue++
+        url?.let(::handleAppUrl)
     }
 
     private fun traySupported() = runCatching { DesktopMenuBarTray.isSupported }.getOrDefault(false)

@@ -373,7 +373,7 @@ private fun installDesktopOpenUriHandler() {
                 ?.toString()
                 ?.trim()
                 ?.takeIf(::isDesktopAppUrl)
-                ?.let(::handleAppUrl)
+                ?.let { DesktopMenuBarMode.onArrival(arrayOf(it), ::handleDesktopLaunchArgs) }
         }
     }
 }

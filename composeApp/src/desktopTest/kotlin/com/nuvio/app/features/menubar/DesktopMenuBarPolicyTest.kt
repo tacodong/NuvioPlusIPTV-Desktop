@@ -54,6 +54,27 @@ class DesktopMenuBarPolicyTest {
         assertFalse(DesktopMenuBarPolicy.isOpenWindowUrl("nuvio://livetv/sports"))
     }
 
+    @Test fun arrivalReopensAndRequestsFocusBeforeDispatchingTheLink() {
+        val mode = DesktopMenuBarMode
+        val wasOpen = mode.windowOpen.value
+        val focusRequests = mode.focusRequests.intValue
+        val link = "nuvio://livetv/sports"
+        try {
+            mode.windowOpen.value = false
+            var handled = false
+            mode.onArrival(arrayOf(link, DesktopMenuBarPolicy.OPEN_URL)) { links ->
+                assertTrue(mode.windowOpen.value)
+                assertEquals(focusRequests + 1, mode.focusRequests.intValue)
+                assertContentEquals(arrayOf(link), links)
+                handled = true
+            }
+            assertTrue(handled)
+        } finally {
+            mode.windowOpen.value = wasOpen
+            mode.focusRequests.intValue = focusRequests
+        }
+    }
+
     @Test fun autoQuitWaitsForTheGracePeriodOnceNothingIsLeft() {
         val quit = DesktopMenuBarPolicy.AutoQuit(graceMs = 30_000L)
         assertFalse(quit.update(hidden = true, resident = false, work = recording, nowMs = 0L))
