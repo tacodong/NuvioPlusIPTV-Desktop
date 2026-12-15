@@ -40,6 +40,7 @@ import com.nuvio.app.features.player.desktop.DesktopAppFullscreenController
 import com.nuvio.app.features.livetv.record.RecordingPlatform
 import com.nuvio.app.features.livetv.record.LiveTvRecorder
 import com.nuvio.app.features.livetv.record.LiveTvRecordingScheduler
+import com.nuvio.app.features.menubar.DesktopMenuBarMode
 import com.nuvio.app.features.player.desktop.DesktopHostOs
 import com.nuvio.app.features.player.desktop.DesktopWindowGeometry
 import com.nuvio.app.features.player.desktop.DesktopWindowModeStorage
@@ -73,7 +74,7 @@ fun main(args: Array<String>) {
     val root = DesktopStorage.appDataDir
     val lock = DesktopStorage.acquireInstanceLock()
     if (lock == null) {
-        DesktopLaunchLinks.forward(root, args)
+        DesktopLaunchLinks.forward(root, DesktopMenuBarMode.forwardedArgs(args))
         return
     }
     lock.use {
@@ -98,6 +99,9 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
     configureDesktopQuickJsLibrary()
     configureDesktopChrome()
     configureLinuxSwingGlobalsBeforeAwt()
+    // Menu-bar mode hook (template tray images, --background start). It starts AWT, so it
+    // comes after the Linux Swing globals.
+    DesktopMenuBarMode.prepare(args)
     installDesktopOpenUriHandler()
     handleDesktopLaunchArgs(args)
     preloadNativePlayerBridgeAsync()
@@ -181,24 +185,38 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
             DesktopAccountRelaunch.requested.collect { if (it) closeApplication() }
         }
 
-        SwingWindow(
-            onCloseRequest = closeApplication,
+        // Menu-bar mode hooks: alarms, second launches and the tray live outside the window,
+        // so closing the window into the menu bar keeps them running.
+        val closeWindow: () -> Unit = {
+            if (smokePlayerUrl != null || !DesktopMenuBarMode.onCloseRequested()) closeApplication()
+        }
+        if (smokePlayerUrl == null) {
+            LaunchedEffect(Unit) {
+                LiveTvRecordingScheduler.awaitDesktopAlarmsReady()
+                RecordingPlatform.start()
+            }
+            DesktopMenuBarMode.Host(quitApp = closeApplication)
+        }
+        LaunchedEffect(Unit) {
+            for (links in arrivals) DesktopMenuBarMode.onArrival(links, ::handleDesktopLaunchArgs)
+        }
+
+        if (DesktopMenuBarMode.windowOpen.value) SwingWindow(
+            onCloseRequest = closeWindow,
             title = if (smokePlayerUrl == null) "Nuvio+IPTV" else "Nuvio Player Smoke",
             state = windowState,
             icon = painterResource(appIconState.selected.transparentPreviewResource),
             init = ::configureMacosWindowBeforePeer,
         ) {
             MacosAppMenuBar(
-                onCloseRequest = closeApplication,
+                onCloseRequest = closeWindow,
                 onMinimizeRequest = { windowState.isMinimized = true },
             )
-            LaunchedEffect(window) {
-                for (links in arrivals) {
-                    handleDesktopLaunchArgs(links)
-                    windowState.isMinimized = false
-                    window.toFront()
-                    window.requestFocus()
-                }
+            LaunchedEffect(window, DesktopMenuBarMode.focusRequests.intValue) {
+                if (DesktopMenuBarMode.focusRequests.intValue == 0) return@LaunchedEffect
+                windowState.isMinimized = false
+                window.toFront()
+                window.requestFocus()
             }
             SideEffect {
                 window.background = NuvioDesktopNativeBackground
@@ -284,10 +302,6 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
             }
 
             if (smokePlayerUrl == null) {
-                LaunchedEffect(Unit) {
-                    LiveTvRecordingScheduler.awaitDesktopAlarmsReady()
-                    RecordingPlatform.start()
-                }
                 ClickableHandCursor(window)
                 Box(
                     modifier = Modifier

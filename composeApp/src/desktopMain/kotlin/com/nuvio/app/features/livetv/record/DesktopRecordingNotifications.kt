@@ -1,17 +1,16 @@
 package com.nuvio.app.features.livetv.record
 
-import com.nuvio.app.core.deeplink.handleAppUrl
 import com.nuvio.app.core.deeplink.isDesktopAppUrl
 import com.nuvio.app.core.ui.NuvioToastController
+import com.nuvio.app.features.menubar.DesktopMenuBarMode
+import com.nuvio.app.features.menubar.DesktopMenuBarTray
 import com.nuvio.app.features.player.desktop.DesktopHostOs
-import java.awt.Color
 import java.awt.EventQueue
 import java.awt.Frame
 import java.awt.GraphicsEnvironment
 import java.awt.SystemTray
 import java.awt.TrayIcon
 import java.awt.Window
-import java.awt.image.BufferedImage
 
 internal object DesktopRecordingNotifications {
     val supported: Boolean get() = !GraphicsEnvironment.isHeadless()
@@ -30,16 +29,14 @@ internal object DesktopRecordingNotifications {
                 NuvioToastController.show("$title · $text", durationMillis = 4_000L)
                 NuvioToastController.currentToast.value?.id
             } else null
-            val tray = runCatching {
+            // In menu-bar mode the persistent icon carries the notice, so there's never a second icon.
+            val shared = runCatching { DesktopMenuBarTray.notify(title, text, important, openUrl) }.getOrDefault(false)
+            val tray = if (shared) null else runCatching {
                 if (!SystemTray.isSupported()) return@runCatching null
-                val icon = TrayIcon(window?.iconImages?.firstOrNull() ?: makeIcon(), "Nuvio+IPTV").apply {
-                    isImageAutoSize = true
+                val icon = TrayIcon(DesktopMenuBarTray.iconImage(recording = false), "Nuvio+IPTV").apply {
+                    isImageAutoSize = DesktopHostOs.current != DesktopHostOs.MACOS
                     addActionListener {
-                        mainWindow()?.let { frame ->
-                            frame.extendedState = frame.extendedState and Frame.ICONIFIED.inv()
-                            frame.toFront()
-                        }
-                        openUrl?.takeIf(::isDesktopAppUrl)?.let(::handleAppUrl)
+                        DesktopMenuBarMode.openWindow(openUrl?.takeIf(::isDesktopAppUrl))
                         clear(id)
                     }
                 }
@@ -48,7 +45,7 @@ internal object DesktopRecordingNotifications {
                 icon
             }.getOrNull()
             // AWT tray balloons are not supported on every Mac/desktop environment.
-            if (tray == null && DesktopHostOs.current == DesktopHostOs.MACOS) macNotification(title, text)
+            if (!shared && tray == null && DesktopHostOs.current == DesktopHostOs.MACOS) macNotification(title, text)
             val notice = Notice(tray, toast)
             notices[id] = notice
             javax.swing.Timer(15_000) { if (notices[id] === notice) clear(id) }.apply { isRepeats = false; start() }
@@ -56,6 +53,14 @@ internal object DesktopRecordingNotifications {
     }
 
     fun cancel(id: String) { if (supported) EventQueue.invokeLater { clear(id) } }
+
+    /** The menu-bar icon is going up: drop the notices' own icons so there's only ever one. Event thread only. */
+    fun releaseTrayIcons() {
+        notices.replaceAll { _, notice ->
+            notice.icon?.let { runCatching { SystemTray.getSystemTray().remove(it) } }
+            notice.copy(icon = null)
+        }
+    }
 
     fun close() {
         if (!supported) return
@@ -81,15 +86,5 @@ internal object DesktopRecordingNotifications {
                 "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", "--", title, text)
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
         }
-    }
-
-    private fun makeIcon() = BufferedImage(24, 24, BufferedImage.TYPE_INT_ARGB).apply {
-        val graphics = createGraphics()
-        try {
-            graphics.color = Color(0x165BCE)
-            graphics.fillRoundRect(1, 1, 22, 22, 8, 8)
-            graphics.color = Color.WHITE
-            graphics.fillPolygon(intArrayOf(9, 9, 17), intArrayOf(6, 18, 12), 3)
-        } finally { graphics.dispose() }
     }
 }
