@@ -29,7 +29,7 @@ internal object SharingOrder {
 
     fun shown(field: SharingField): Boolean = field.id !in hiddenKeys
 
-    fun fields(category: SharingCategory): List<SharingField> = SharingCatalog.fields.filter { it.category == category }
+    fun fields(category: SharingCategory): List<SharingField> = SharingCatalog.fields.filter { it.category == category && SharingUiFields.supported(it) }
 
     /** The heading a setting is listed under. */
     fun section(field: SharingField): String = when (field.section) {

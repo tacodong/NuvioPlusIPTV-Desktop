@@ -138,7 +138,7 @@ internal fun LazyListScope.sharingSettingsContent(s:SharingUiState,isTablet:Bool
    row("source",{stringResource(Res.string.sharing_copy_from)},{s.profiles.firstOrNull {it.id==s.source}?.name ?: stringResource(Res.string.sharing_main_profile)},!s.busy) {s.picker="source"}
    row("targets",{stringResource(Res.string.sharing_copy_to)},{s.profiles.filter {it.id in s.targets}.joinToString {it.name}.ifEmpty {stringResource(Res.string.sharing_choose_profiles)}},!s.busy) {s.picker="targets"}
    item("copy-label") {NuvioSectionLabel(text=stringResource(Res.string.sharing_copy_choose_label),modifier=Modifier.padding(top=12.dp,bottom=4.dp))}
-   SharingOrder.categories.filter {c->SharingCatalog.fields.any {it.category==c && it.canCopy && SharingOrder.shown(it)}}.forEach {c->
+   SharingOrder.categories.filter {c->SharingOrder.fields(c).any {it.canCopy && SharingOrder.shown(it)}}.forEach {c->
     item("copy-cat-${c.name}") {SettingsGroup(isTablet) {
      val isOpen=c in s.copyCategories
      ExpandHeader(stringResource(SharingStrings.category(c)),stringResource(Res.string.sharing_selected_count,SharingCatalog.fields.count {it.category==c && it.id in s.selected}),isOpen,isTablet) {
@@ -204,7 +204,7 @@ internal fun LazyListScope.sharingSettingsContent(s:SharingUiState,isTablet:Bool
     val isOpen=SHARING_CHOICES in s.open
     ExpandHeader(stringResource(Res.string.sharing_section_choices),stringResource(Res.string.sharing_section_choices_summary),isOpen,isTablet,Icons.Default.Tune) {s.toggle(SHARING_CHOICES)}
    }}
-   if(SHARING_CHOICES in s.open) SharingOrder.categories.filter {c->SharingCatalog.fields.any {it.category==c}}.forEach {c->
+   if(SHARING_CHOICES in s.open) SharingOrder.categories.filter {c->SharingOrder.fields(c).isNotEmpty()}.forEach {c->
     item("cat-${c.name}") {SettingsGroup(isTablet,modifier=Modifier.padding(start=12.dp)) {
      val isOpen=c in s.openCategories
      val all=SharingOrder.fields(c)
