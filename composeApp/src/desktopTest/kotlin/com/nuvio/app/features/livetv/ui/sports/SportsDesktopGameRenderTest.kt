@@ -256,7 +256,7 @@ class SportsDesktopGameRenderTest {
             "Rams vs. 49ers | Game Highlights", "Every touchdown from Week 14", "San Francisco's best plays", "Rams at 49ers | Condensed game")
         val matches = names.mapIndexed { i, name -> ChannelMatch(
             LiveChannel("fixture-$i", "fixture", "Fixture", name, null, null, null, "sports", "Sports", i, "https://example.invalid/$i"),
-            100, if (live) "FOX" else "Highlights · ${12-i}:30", null, "HD", false) }
+            100, com.nuvio.app.features.livetv.sports.MatchReason.Legacy(if (live) "FOX" else "Highlights · ${12-i}:30"), null, "HD", false) }
         GamePage(game, game.sides, now, true, false, {}, rememberLazyListState(), tabs, overview, {},
             strip = { DesktopGamesStrip(games, game.id, true, false) {} },
             scoreboard = { ScoreboardStrip(game, game.sides, SportsFollows(), null, extras, matches, now, true, false) {} },

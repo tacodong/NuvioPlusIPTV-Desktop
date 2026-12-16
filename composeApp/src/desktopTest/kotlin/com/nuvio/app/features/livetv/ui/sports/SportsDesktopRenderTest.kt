@@ -106,7 +106,7 @@ class SportsDesktopRenderTest {
         var loaded by mutableStateOf(false)
         capture(width = 720, height = 120, content = {
             val games = if (loaded) past + data.upcoming else past
-            DesktopTimeline(SportsRow("late", "NFL", SportsRow.Kind.LEAGUE, events = games, startIndex = games.lastIndex)) {
+            DesktopTimeline(SportsRow("late", "NFL", SportsRow.Kind.LEAGUE, events = games, startIndex = games.lastIndex), data.now) {
                 Card(data, it, Modifier.width(222.dp))
             }
         }) {
@@ -232,7 +232,7 @@ class SportsDesktopRenderTest {
                 Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     DesktopMySportsHeader(row, data.tables, data.now, data.actions)
                     if (row.events.isNotEmpty()) {
-                        DesktopTimeline(row) { game -> Card(data, game, Modifier.width(222.dp)) }
+                        DesktopTimeline(row, data.now) { game -> Card(data, game, Modifier.width(222.dp)) }
                     }
                 }
             }
@@ -377,7 +377,7 @@ class SportsDesktopRenderTest {
 
         private fun match(name: String, number: Int) = ChannelMatch(
             LiveChannel("fixture-$number", "fixture", "Fixture", name, null, null, null, "sports", "Sports", number, "https://example.invalid/$number"),
-            100, "Fixture", null, "HD", false,
+            100, com.nuvio.app.features.livetv.sports.MatchReason.Legacy("Fixture"), null, "HD", false,
         )
         val matches = mapOf(
             nflLive.id to listOf(match("FOX Sports", 10), match("NFL RedZone", 11)),
