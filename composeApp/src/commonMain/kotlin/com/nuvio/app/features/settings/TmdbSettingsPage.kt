@@ -121,6 +121,7 @@ internal fun LazyListScope.tmdbSettingsContent(
                     isTablet = isTablet,
                     value = settings.originalLanguageOnly.joinToString(", "),
                     enabled = enrichmentControlsEnabled && settings.preferOriginalLanguage,
+                    multiple = true,
                     title = Res.string.settings_tmdb_original_language_list,
                     description = Res.string.settings_tmdb_original_language_list_description,
                     label = Res.string.settings_tmdb_original_language_list_label,
@@ -297,7 +298,35 @@ private fun TmdbLanguageRow(
     title: StringResource = Res.string.settings_tmdb_preferred_language,
     description: StringResource = Res.string.settings_tmdb_preferred_language_description,
     label: StringResource = Res.string.settings_tmdb_language_code_label,
+    multiple: Boolean = false,
     normalizeDraft: (String) -> String = ::normalizeLanguage,
+    onLanguageCommitted: (String) -> Unit,
+) {
+    PlatformTmdbLanguageRow(isTablet, value, enabled, title, multiple, onLanguageCommitted) {
+        TmdbLanguageTextField(isTablet, value, enabled, title, description, label, normalizeDraft, onLanguageCommitted)
+    }
+}
+
+@Composable
+internal expect fun PlatformTmdbLanguageRow(
+    isTablet: Boolean,
+    value: String,
+    enabled: Boolean,
+    title: StringResource,
+    multiple: Boolean,
+    onLanguageCommitted: (String) -> Unit,
+    textField: @Composable () -> Unit,
+)
+
+@Composable
+private fun TmdbLanguageTextField(
+    isTablet: Boolean,
+    value: String,
+    enabled: Boolean,
+    title: StringResource,
+    description: StringResource,
+    label: StringResource,
+    normalizeDraft: (String) -> String,
     onLanguageCommitted: (String) -> Unit,
 ) {
     val horizontalPadding = if (isTablet) 20.dp else 16.dp
