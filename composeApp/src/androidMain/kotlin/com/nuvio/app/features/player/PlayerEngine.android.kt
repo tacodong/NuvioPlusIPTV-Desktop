@@ -280,7 +280,7 @@ actual fun PlatformPlayerSurface(
             modifier = modifier,
             playWhenReady = playWhenReady,
             initialPositionMs = vpnResumeMs ?: initialPositionMs,
-            initialProgressFraction = initialProgressFraction,
+            initialProgressFraction = if (vpnResumeMs != null) null else initialProgressFraction,
             initialPositionRequestKey = initialPositionRequestKey,
             resizeMode = resizeMode,
             useNativeController = useNativeController,
@@ -296,7 +296,10 @@ actual fun PlatformPlayerSurface(
             val libmpvStartFraction = initialProgressFraction.resumeStartFraction(libmpvStartPositionMs)
             LaunchedEffect(initialPositionRequestKey) {
                 initialPositionRequestKey?.let { key ->
-                    if (isCurrentVpnSurface()) onInitialPositionHandled(key, libmpvStartPositionMs > 0L || libmpvStartFraction != null)
+                    if (isCurrentVpnSurface()) onInitialPositionHandled(
+                        key,
+                        vpnResumeMs != null || libmpvStartPositionMs > 0L || libmpvStartFraction != null,
+                    )
                 }
             }
             LibmpvPlayerSurface(
@@ -843,7 +846,7 @@ private fun ExoPlayerSurface(
     }
 
     fun dispatchExoPlayerSnapshot() {
-        val snapshot = timeshift.snapshot(exoPlayer.snapshot().withFractionResumeHold(fractionResume))
+        val snapshot = timeshift.snapshot(exoPlayer.snapshot()).withFractionResumeHold(fractionResume)
         latestOnSnapshot.value(snapshot)
         nowPlayingController.syncPlayback(snapshot)
     }
@@ -898,6 +901,7 @@ private fun ExoPlayerSurface(
                 )
             }
         }
+        // A resume by percentage holds playback until the seek lands, so the first frame isn't shown.
         if (fractionResume.isHolding) exoPlayer.playWhenReady = false
     }
 
@@ -1126,8 +1130,8 @@ private fun ExoPlayerSurface(
             }
 
             override fun onRenderedFirstFrame() {
-                playerViewRef?.let(::reshapeIptv)
                 if (fractionResume.seekIssued) releaseFractionResumeHold()
+                playerViewRef?.let(::reshapeIptv)
                 Log.i(
                     PLAYER_DIAGNOSTIC_TAG,
                     "firstFrame attempt=${playbackDiagnostics.attempt} " +
@@ -2024,7 +2028,7 @@ private fun LibmpvPlayerSurface(
             PLAYER_DIAGNOSTIC_TAG,
             "mpv_prepare_begin attempt=${playbackDiagnostics.attempt} " +
                 "source=${diagnosticPlaybackSource(sourceUrl)} audioSource=${!sourceAudioUrl.isNullOrBlank()} " +
-                "startPositionMs=${vpnResumeMs ?: 0L}",
+                "startPositionMs=${vpnResumeMs ?: startPositionMs} startFraction=${startFraction ?: "none"}",
         )
         val snapshot = PlayerPlaybackSnapshot()
         latestOnSnapshot.value(snapshot)
@@ -2037,8 +2041,9 @@ private fun LibmpvPlayerSurface(
             clearKeys = clearKeys,
             externalSubtitles = externalSubtitles,
             playWhenReady = latestPlayWhenReady.value,
-            startPositionMs = vpnResumeMs ?: startPositionMs,
-            startFraction = startFraction.takeIf { vpnResumeMs == null },
+            startPositionMs = startPositionMs,
+            startFraction = startFraction,
+            absoluteStartMs = vpnResumeMs,
         )
     }
 
@@ -2367,6 +2372,7 @@ private class NuvioLibmpvView(
         playWhenReady: Boolean,
         startPositionMs: Long = 0L,
         startFraction: Float? = null,
+        absoluteStartMs: Long? = null,
     ) {
         surfaceReady.await()
         withContext(mpvDispatcher) {
@@ -2403,6 +2409,7 @@ private class NuvioLibmpvView(
                     fallbackUserAgentRetried = false
                     initialStartPositionMs = startPositionMs
                     initialStartFraction = startFraction
+                    initialAbsoluteStartMs = absoluteStartMs
                     loadCurrentSourceNow(playWhenReady = playWhenReady, useInitialStart = true)
                 } else {
                     applyRequestHeadersNow(currentRequestHeaders)
@@ -2448,6 +2455,8 @@ private class NuvioLibmpvView(
 
     private var initialStartPositionMs = 0L
     private var initialStartFraction: Float? = null
+    // Live TV fork: an absolute start (playback reopened where it was after a VPN change).
+    private var initialAbsoluteStartMs: Long? = null
 
     private fun loadCurrentSourceNow(
         playWhenReady: Boolean,
@@ -2463,9 +2472,11 @@ private class NuvioLibmpvView(
         mpv.setPropertyString("aid", "auto")
         fileLoaded = false
         val useInitial = useInitialStart && resumePositionMs <= 0L
+        val absoluteStartMs = initialAbsoluteStartMs.takeIf { useInitial }
         val startPositionMs = if (useInitial) initialStartPositionMs else resumePositionMs
         val startFraction = initialStartFraction.takeIf { useInitial }
         val startOption = when {
+            absoluteStartMs != null -> String.format(Locale.US, "start=%.3f", absoluteStartMs / 1000.0)
             startPositionMs > 0L -> String.format(Locale.US, "start=+%.3f", startPositionMs / 1000.0)
             startFraction != null -> String.format(Locale.US, "start=%.4f%%", startFraction * 100f)
             else -> null

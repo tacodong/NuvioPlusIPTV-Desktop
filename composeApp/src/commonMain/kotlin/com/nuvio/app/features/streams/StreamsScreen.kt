@@ -335,7 +335,7 @@ fun StreamsScreen(
                     NuvioToastController.show(error.serverDownloadMessage())
                     return@launch
                 }
-                if (ProfileRepository.activeProfileId == downloadProfileId) enqueueDownload(prepared)
+                enqueueDownload(prepared)
             }
         } else if (DirectDebridPlaybackResolver.shouldResolveToPlayableStream(stream)) {
             downloadScope.launch {

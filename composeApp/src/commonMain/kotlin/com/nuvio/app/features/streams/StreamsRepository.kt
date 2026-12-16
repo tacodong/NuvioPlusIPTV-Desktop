@@ -126,11 +126,11 @@ object StreamsRepository {
         recovery.cancel()
         armRecovery = null
         activeJob?.cancel()
-        deferredBadges?.cancel()
-        deferredBadges = null
         onDemandOnlyRetryJob?.cancel()
         onDemandOnlyRetryJob = null
         if (!recovering) onDemandOnlyRetried = false
+        deferredBadges?.cancel()
+        deferredBadges = null
         if (!recovering) _uiState.value = StreamsUiState(requestToken = requestToken)
 
         PlayerSettingsRepository.ensureLoaded()

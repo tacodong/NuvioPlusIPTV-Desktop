@@ -875,8 +875,10 @@ internal object OnDemandRepository {
                 }
             }
         }
-        val durationSecs = item.durationSecs?.toInt()
-        val durationText = if (durationSecs != null) getPluralString(Res.plurals.livetv_ui_minutes_short, durationSecs / 60, durationSecs / 60) else null
+        val durationText = item.durationSecs?.let { durationSecs ->
+            val minutes = durationSecs / 60
+            getPluralString(Res.plurals.livetv_ui_minutes_short, minutes.toInt(), minutes)
+        }
         return VodInfo(item.plot, item.icon, null, item.genre, item.year?.toString(),
             durationText, episodes = episodes.sortedWith(compareBy({ it.season }, { it.episode })))
     }

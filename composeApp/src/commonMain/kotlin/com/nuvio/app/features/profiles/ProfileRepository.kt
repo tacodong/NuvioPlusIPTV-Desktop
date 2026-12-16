@@ -307,9 +307,10 @@ object ProfileRepository {
             avatarUrl = avatarUrl,
         )
 
+        val pushed = pushProfiles(allPayloads)
         when {
-            pushProfiles(allPayloads) -> ProfileCreationResult.Created(nextIndex)
             AuthRepository.state.value != authState -> ProfileCreationResult.SignInRequired
+            pushed -> ProfileCreationResult.Created(nextIndex)
             else -> ProfileCreationResult.Failed
         }
     }

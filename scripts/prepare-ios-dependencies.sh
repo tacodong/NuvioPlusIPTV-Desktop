@@ -8,10 +8,6 @@ engine_checksum=371a172b5d1600a1b1e89c4c72e19c33db10fce9722b50c1b1f82c7711674a6b
 engine_root="${NUVIO_ENGINE_ROOT:-${repository_root}/../nuvio-engine}"
 engine_framework="${engine_root}/platform/apple/NuvioEngine.xcframework"
 
-if [[ ! -f "${repository_root}/MPVKit/Package.swift" ]]; then
-    git -C "${repository_root}" submodule update --init --depth 1 MPVKit
-fi
-
 # The Usenet engine as a static library (iOS apps cannot start its Android sidecar process).
 usenet_engine_tag=usenet-ios-cbd2eff07c6471de
 usenet_engine_checksum=95110b24042b505b1a6fd5c3d228c584d5755eccffdf5a8ca4726358a4e78ad7

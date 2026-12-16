@@ -212,15 +212,15 @@ fun SportsScreen(
     var showTeamPicker by remember { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val findingHighlights = stringResource(Res.string.livetv_sports_finding_highlights)
-    val noHighlights = stringResource(Res.string.livetv_sports_no_highlights_yet)
-    val cannotPlayHighlights = stringResource(Res.string.livetv_sports_video_cant_play_now)
+    val findingText = stringResource(Res.string.livetv_sports_finding_highlights)
+    val noHighlightsText = stringResource(Res.string.livetv_sports_no_highlights_yet)
+    val cantPlayText = stringResource(Res.string.livetv_sports_video_cant_play_now)
     val onHighlights: (SportsEvent) -> Unit = { ev ->
         playGameHighlights(
             ev, actions, scope,
-            findingText = findingHighlights,
-            noHighlightsText = noHighlights,
-            cantPlayText = cannotPlayHighlights,
+            findingText = findingText,
+            noHighlightsText = noHighlightsText,
+            cantPlayText = cantPlayText,
         )
     }
 

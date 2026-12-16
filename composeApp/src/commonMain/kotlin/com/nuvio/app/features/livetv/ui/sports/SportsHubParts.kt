@@ -1,6 +1,5 @@
 package com.nuvio.app.features.livetv.ui.sports
 
-import nuvio.composeapp.generated.resources.livetv_sports_open_name
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -103,6 +102,7 @@ import nuvio.composeapp.generated.resources.livetv_sports_live_on_channels
 import nuvio.composeapp.generated.resources.livetv_sports_more_channels
 import nuvio.composeapp.generated.resources.livetv_sports_not_on_channels
 import nuvio.composeapp.generated.resources.livetv_sports_on_now
+import nuvio.composeapp.generated.resources.livetv_sports_open_name
 import nuvio.composeapp.generated.resources.livetv_sports_hub_search_hint
 import nuvio.composeapp.generated.resources.livetv_sports_standings_league
 import nuvio.composeapp.generated.resources.livetv_sports_table_team
@@ -510,8 +510,8 @@ internal fun LeagueTablePreview(league: League, follows: SportsFollows, hideScor
     val tables by repo.standings.collectAsStateWithLifecycle()
     LaunchedEffect(league.id) { runCatching { repo.standings(league.id) } }
     val table = tables[league.id] ?: return
-    val leagueFallback = stringResource(Res.string.livetv_sports_standings_league)
-    val rows = remember(table, follows, leagueFallback) { previewRows(table, follows, leagueFallback) }
+    val leagueLabel = stringResource(Res.string.livetv_sports_standings_league)
+    val rows = remember(table, follows, leagueLabel) { previewRows(table, follows, leagueLabel) }
     if (rows.isEmpty()) return
     LeagueTablePreview(league, follows, table, rows, onFullTable = onFullTable)
 }
