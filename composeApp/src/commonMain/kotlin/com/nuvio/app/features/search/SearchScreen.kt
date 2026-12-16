@@ -300,7 +300,9 @@ fun SearchScreen(
                         NuvioInputField(
                             value = query,
                             onValueChange = {
-                                if (it.isBlank()) focusRequester.freeFocus() else focusRequester.captureFocus()
+                                if (!isDesktop) {
+                                    if (it.isBlank()) focusRequester.freeFocus() else focusRequester.captureFocus()
+                                }
                                 query = it
                             },
                             placeholder = stringResource(Res.string.compose_search_placeholder),

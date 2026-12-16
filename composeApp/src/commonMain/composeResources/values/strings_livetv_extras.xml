@@ -178,7 +178,7 @@
 <string name="livetv_rec_problem_metadata_unprepared">The recording metadata could not be prepared; no source connection was opened</string>
 <string name="livetv_rec_problem_unknown_error">unknown error</string>
 <string name="livetv_rec_still_finishing">This recording is still finishing. Try again shortly</string>
-<string name="livetv_rec_details_unreadable">The recording\'s details couldn\'t be read</string>
+<string name="livetv_rec_details_unreadable">The recording's details couldn't be read</string>
 <string name="livetv_rec_title_save_failed">The recording\'s title couldn\'t be saved</string>
 <string name="livetv_rec_not_owned_by_phone">This recording isn\'t owned by this phone</string>
 <string name="livetv_rec_keep_save_failed">The recording\'s keep choice couldn\'t be saved</string>

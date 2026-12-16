@@ -18,7 +18,11 @@ internal actual fun formatDateSkeleton(isoDate: String, localeTag: String, skele
     val pattern = when (skeleton) {
         "EEEMMMd" -> if (monthFirst) "EEE, MMM d" else "EEE, d MMM"
         "EEEEMMMMd" -> if (monthFirst) "EEEE, MMMM d" else "EEEE, d MMMM"
-        "MMMMy" -> if (yearFirst) "y LLLL" else "LLLL y"
+        "MMMMy" -> when (locale.language) {
+            "ja", "zh" -> "y'年'M'月'"
+            "ko" -> "y'년' M'월'"
+            else -> if (yearFirst) "y LLLL" else "LLLL y"
+        }
         "MMM" -> "LLL"
         else -> skeleton
     }
