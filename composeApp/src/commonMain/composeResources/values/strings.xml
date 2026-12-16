@@ -1394,6 +1394,12 @@
     <string name="hero_show_display_language">Show in display language</string>
     <string name="hero_show_original_language">Show in original language</string>
     <string name="settings_tmdb_preferred_language">Language</string>
+    <string name="settings_tmdb_language_picker_default">Default / app language</string>
+    <string name="settings_tmdb_language_picker_all">All languages</string>
+    <string name="settings_tmdb_language_picker_chinese_cantonese">Chinese and Cantonese</string>
+    <string name="settings_tmdb_language_picker_english_australia">English (Australia)</string>
+    <string name="settings_tmdb_language_picker_english_canada">English (Canada)</string>
+    <string name="settings_tmdb_language_picker_english_uk">English (United Kingdom)</string>
     <string name="settings_tmdb_preferred_language_description">TMDB metadata language for title, logo, and enabled fields</string>
     <string name="settings_tmdb_section_localization">LOCALIZATION</string>
     <string name="settings_tmdb_section_modules">MODULES</string>
