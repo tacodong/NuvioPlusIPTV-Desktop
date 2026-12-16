@@ -2680,4 +2680,12 @@
     <string name="addons_move_down">Pomakni dodatak dolje</string>
     <string name="addons_move_up">Pomakni dodatak gore</string>
     <string name="compose_player_fetch_subtitles">Dodirnite za dohvaćanje titlova</string>
+    <string name="livetv_xtream_backup_hosts">Pričuvni poslužitelji (neobavezno, odvojeni zarezom)</string>
+    <string name="livetv_xtream_backup_hosts_error">Unesite do pet HTTP ili HTTPS adresa poslužitelja bez prijave i parametara upita.</string>
+    <string name="livetv_xtream_lineup_title">Raspored kanala</string>
+    <string name="livetv_xtream_lineup_provider">Raspored kanala · Xtream</string>
+    <string name="livetv_xtream_lineup_m3u">Raspored kanala · M3U</string>
+    <string name="livetv_xtream_lineup_url">URL M3U popisa (neobavezno)</string>
+    <string name="livetv_xtream_lineup_description">Koristi nazive kanala, grupe i redoslijed iz M3U dok se reprodukcija odvija preko ove Xtream prijave. Neusklađeni unosi se preskaču. Ostavite prazno za Xtream raspored. XMLTV poveznicu dodajte zasebno pod Vodiči.</string>
+    <string name="livetv_xtream_lineup_invalid_url">Unesite valjani HTTP ili HTTPS URL popisa.</string>
 </resources>

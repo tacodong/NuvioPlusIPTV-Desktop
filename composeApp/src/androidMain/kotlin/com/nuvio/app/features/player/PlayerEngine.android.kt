@@ -857,6 +857,7 @@ private fun ExoPlayerSurface(
             resolvedMediaItem.buildUpon().setSubtitleConfigurations(listOf(config)).build()
         } ?: resolvedMediaItem
         val requestedStartPositionMs = stallSession.prepareStartPositionMs(fallbackStartPositionMs)
+        if (continuousLive) com.nuvio.app.features.livetv.data.VideoPlaying.protectLiveTune()
         playbackDiagnostics.attempt += 1
         playbackDiagnostics.prepareStartedAtMs = SystemClock.elapsedRealtime()
         Log.i(
@@ -3596,7 +3597,7 @@ private fun ExoPlayer.extractSubtitleTracks(context: Context): List<SubtitleTrac
             SubtitleTrack(
                 index = idx,
                 id = captionKind ?: format.id ?: idx.toString(),
-                label = captionKind?.let { LiveTvCaptions.label(it) } ?: trackNameProvider.getSubtitleTrackName(format),
+                label = captionKind?.let { com.nuvio.app.features.livetv.record.LiveTvRecorder.text(LiveTvCaptions.label(it)) { getString(LiveTvCaptions.labelRes(it)) } } ?: trackNameProvider.getSubtitleTrackName(format),
                 language = format.language,
                 isSelected = group.isSelected,
                 isForced = inferForcedSubtitleTrack(

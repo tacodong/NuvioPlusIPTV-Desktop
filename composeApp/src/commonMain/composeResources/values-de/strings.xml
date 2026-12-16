@@ -1478,4 +1478,12 @@
     <string name="addons_move_down">Addon nach unten verschieben</string>
     <string name="addons_move_up">Addon nach oben verschieben</string>
     <string name="compose_player_fetch_subtitles">Tippen, um Untertitel zu laden</string>
+    <string name="livetv_xtream_backup_hosts">Ersatzserver (optional, durch Komma getrennt)</string>
+    <string name="livetv_xtream_backup_hosts_error">Gib bis zu fünf HTTP- oder HTTPS-Serveradressen ohne Anmeldedaten oder Abfrageparameter ein.</string>
+    <string name="livetv_xtream_lineup_title">Senderliste</string>
+    <string name="livetv_xtream_lineup_provider">Senderliste · Xtream</string>
+    <string name="livetv_xtream_lineup_m3u">Senderliste · M3U</string>
+    <string name="livetv_xtream_lineup_url">M3U-Playlist-URL (optional)</string>
+    <string name="livetv_xtream_lineup_description">Sendernamen, Gruppen und Reihenfolge aus der M3U verwenden, während über diesen Xtream-Login abgespielt wird. Nicht zugeordnete Einträge werden übersprungen. Leer lassen, um die Xtream-Senderliste zu verwenden. Den XMLTV-Link separat unter Guides hinzufügen.</string>
+    <string name="livetv_xtream_lineup_invalid_url">Gib eine gültige HTTP- oder HTTPS-Playlist-URL ein.</string>
 </resources>

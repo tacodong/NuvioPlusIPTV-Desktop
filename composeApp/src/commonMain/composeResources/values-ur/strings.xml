@@ -2591,4 +2591,12 @@
     <string name="addons_move_down">Addon کو نیچے منتقل کریں</string>
     <string name="addons_move_up">Addon کو اوپر منتقل کریں</string>
     <string name="compose_player_fetch_subtitles">سب ٹائٹلز حاصل کرنے کے لیے ٹیپ کریں</string>
+    <string name="livetv_xtream_backup_hosts">بیک اپ سرورز (اختیاری، کوما سے الگ)</string>
+    <string name="livetv_xtream_backup_hosts_error">لاگ اِن یا کوئری پیرامیٹرز کے بغیر زیادہ سے زیادہ پانچ HTTP یا HTTPS سرور پتے درج کریں۔</string>
+    <string name="livetv_xtream_lineup_title">چینل فہرست</string>
+    <string name="livetv_xtream_lineup_provider">چینل فہرست · Xtream</string>
+    <string name="livetv_xtream_lineup_m3u">چینل فہرست · M3U</string>
+    <string name="livetv_xtream_lineup_url">M3U پلے لسٹ URL (اختیاری)</string>
+    <string name="livetv_xtream_lineup_description">اس Xtream لاگ اِن سے چلاتے وقت M3U کے چینل نام، گروپس اور ترتیب استعمال کریں۔ غیر مماثل اندراجات چھوڑ دیے جاتے ہیں۔ Xtream فہرست کے لیے خالی چھوڑ دیں۔ XMLTV لنک گائیڈز میں الگ سے شامل کریں۔</string>
+    <string name="livetv_xtream_lineup_invalid_url">درست HTTP یا HTTPS پلے لسٹ URL درج کریں۔</string>
 </resources>

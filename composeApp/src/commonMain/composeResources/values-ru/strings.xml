@@ -2492,4 +2492,12 @@
     <string name="addons_move_down">Переместить аддон вниз</string>
     <string name="addons_move_up">Переместить аддон вверх</string>
     <string name="compose_player_fetch_subtitles">Нажмите, чтобы получить субтитры</string>
+    <string name="livetv_xtream_backup_hosts">Резервные серверы (необязательно, через запятую)</string>
+    <string name="livetv_xtream_backup_hosts_error">Введите до пяти адресов серверов HTTP или HTTPS без логина и параметров запроса.</string>
+    <string name="livetv_xtream_lineup_title">Список каналов</string>
+    <string name="livetv_xtream_lineup_provider">Список каналов · Xtream</string>
+    <string name="livetv_xtream_lineup_m3u">Список каналов · M3U</string>
+    <string name="livetv_xtream_lineup_url">URL плейлиста M3U (необязательно)</string>
+    <string name="livetv_xtream_lineup_description">Использовать названия каналов, группы и порядок из M3U, пока воспроизведение идёт через этот вход Xtream. Несовпадающие записи пропускаются. Оставьте пустым, чтобы использовать список Xtream. Ссылку XMLTV добавьте отдельно в разделе «Телегиды».</string>
+    <string name="livetv_xtream_lineup_invalid_url">Введите корректный URL плейлиста HTTP или HTTPS.</string>
 </resources>

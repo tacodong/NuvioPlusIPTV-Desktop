@@ -214,6 +214,6 @@ internal fun ChannelLine(match: ChannelMatch, sides: List<Side>, onClick: () -> 
         }
         DesktopLine(match.channel.name, 14, Modifier.weight(1f).then(if (focused) Modifier.basicMarquee() else Modifier))
         Spacer(Modifier.width(10.dp))
-        DesktopLine(match.how, 11, Modifier.widthIn(max = 112.dp), Color(0xFF8B90A0))
+        DesktopLine(match.how.text(), 11, Modifier.widthIn(max = 112.dp), Color(0xFF8B90A0))
     }
 }

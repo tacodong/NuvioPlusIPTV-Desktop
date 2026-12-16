@@ -8,14 +8,31 @@ headings as changes land on dev. Typing in the box uses the box instead and leav
 -->
 
 ## Live TV
+- Find in Nuvio picks the right movie when two have the same name: the listing's description now counts, not just which one is more famous
+- Show details in the guide have a Fix match button to pick the right show or movie yourself; Find in Nuvio then opens it (the same pick as Recordings' Fix match, synced with the TV)
+- Xtream logins can have backup servers: if the main address is down, the next one is used automatically
+- Xtream playlists can use a tidier channel list from an M3U link (playlist menu › Channel lineup), while still playing through Xtream
+- Changing channels now gets priority over background work, so tuning feels quicker
+- Rewind starts once the spot you picked is actually ready to play
+- Restarting an add-on channel gets a fresh link from the add-on
+- A channel only remembers a switch to TS once it actually starts playing
+- Backups list: copies of the same channel are found even when playlists name them differently (local channels' call letters, SportsNet versions, US package prefixes, NHL team channels); channels opened from a custom group find their backups too
 
 ## Recordings
-- Series recordings: if catch-up keeps failing on the series' playlist, the episode is saved from the same channel in your other playlists (Backup channels in the series sheet: Automatic, Off, or untick copies)
+
 
 ## Faster and lighter
+- Big guides use much less memory (repeated guide text is stored once)
+
 
 ## Sports
+- New Sports setting "Include Hidden Groups" (off by default): turn it on and channels in groups you hid from Live TV can also be found for games. Hidden channels and hidden playlists still stay out. It takes effect at the next channel search.
+- A finished game's Replays & highlights now also offer the full game from your channels' catch-up and your own recording of it; people without Nuvio Live Sports get a button that opens Add-ons
+- Edit League List: press and hold a league to move it up or down, so Sports lists your leagues in your order (the order syncs with your TV)
+- Team names written with dots, like "N.E.C." or "A.C. Milan", now match their usual spelling, so those games find their channels and show up when you search by name
+- Sports rows (My Sports): games already played sit off to the left, and each row opens with the game on now or next in the first spot. Before, a row could open on games that had finished since the row was last loaded.
 
 ## Other
-- VPN import: falls back to your own file manager when the phone's file picker is missing; you can also open a .ovpn, .conf or ZIP file with the app from a file manager to import it
-- Updated to Nuvio Mobile 1.1.0-beta.6: Calendar wide and landscape layouts, a Premieres switch, direct trailer streams, next-episode sources ready before the post-credits skip, Debrid "link expired" false alarms fixed, Usenet connection fixes, movie resume on MDBList and Simkl, and translation updates
+- Much more of Live TV, Sports, Recordings and their menus now shows in the phone's language instead of English
+- Profiles & Sync › Choices for each setting: groups follow the Settings menu order, settings are listed A–Z under clearer headings, and a new "All settings in this group" row changes a whole group at once
+

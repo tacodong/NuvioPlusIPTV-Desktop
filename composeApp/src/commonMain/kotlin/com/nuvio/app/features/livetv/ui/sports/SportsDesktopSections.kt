@@ -161,8 +161,8 @@ internal fun DesktopLiveOnChannelsRow(
 
 /** Leave enough scroll range to put even the final fixture at the leading edge. */
 @Composable
-internal fun DesktopTimeline(row: SportsRow, card: @Composable (SportsEvent) -> Unit) {
-    val index = row.startIndex.coerceIn(0, row.events.lastIndex.coerceAtLeast(0))
+internal fun DesktopTimeline(row: SportsRow, now: Long, card: @Composable (SportsEvent) -> Unit) {
+    val index = row.startAt(now)
     val anchor = row.events.getOrNull(index)?.id
     val state = rememberLazyListState(initialFirstVisibleItemIndex = index)
     // Save the applied id alongside the scroll state: recycling a row must not undo manual browsing.

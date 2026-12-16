@@ -2781,4 +2781,12 @@
     <string name="addons_move_down">將附加元件下移</string>
     <string name="addons_move_up">將附加元件上移</string>
     <string name="compose_player_fetch_subtitles">點按以取得字幕</string>
+    <string name="livetv_xtream_backup_hosts">備用伺服器（選填，以逗號分隔）</string>
+    <string name="livetv_xtream_backup_hosts_error">最多輸入五個 HTTP 或 HTTPS 伺服器位址，請勿包含登入資訊或查詢參數。</string>
+    <string name="livetv_xtream_lineup_title">頻道列表</string>
+    <string name="livetv_xtream_lineup_provider">頻道列表 · Xtream</string>
+    <string name="livetv_xtream_lineup_m3u">頻道列表 · M3U</string>
+    <string name="livetv_xtream_lineup_url">M3U 播放清單網址（選填）</string>
+    <string name="livetv_xtream_lineup_description">透過此 Xtream 登入播放時，使用 M3U 中的頻道名稱、群組與順序。未符合的項目會被略過。留空則使用 Xtream 頻道列表。請在「節目表」中另外加入 XMLTV 連結。</string>
+    <string name="livetv_xtream_lineup_invalid_url">請輸入有效的 HTTP 或 HTTPS 播放清單網址。</string>
 </resources>
