@@ -1,6 +1,6 @@
 package com.nuvio.app.features.livetv.stalker
 
-import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 
 internal object StalkerPlaybackSupport {

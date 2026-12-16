@@ -1,5 +1,7 @@
 package com.nuvio.app.features.livetv.ui
 
+import nuvio.composeapp.generated.resources.home_rows_pick_favorites
+import nuvio.composeapp.generated.resources.home_rows_pick_recent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -99,14 +101,16 @@ fun LiveTvManageScreen(
     val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
     val playlists by LiveTvPreferences.playlists.collectAsStateWithLifecycle()
     // Everything, hidden and locked included: that's what's being managed.
-    val all = remember(channels, user, settings, playlists) {
+    val favoritesTitle = stringResource(Res.string.home_rows_pick_favorites)
+    val recentTitle = stringResource(Res.string.home_rows_pick_recent)
+    val all = remember(channels, user, settings, playlists, favoritesTitle, recentTitle) {
         LiveTvViewState.build(
             channels,
             user.copy(hiddenChannels = emptySet(), hiddenGroups = emptySet()),
             settings.copy(parentalPin = "", showFavoritesGroup = true, showRecentGroup = false),
             playlists.any { it.liveEnabled },
-            favoritesTitle = stringResource(Res.string.home_rows_pick_favorites),
-            recentTitle = stringResource(Res.string.home_rows_pick_recent),
+            favoritesTitle = favoritesTitle,
+            recentTitle = recentTitle,
         )
     }
     Column(modifier = modifier.fillMaxSize().background(tokens.colors.background).statusBarsPadding().liveTvSideInsets()) {

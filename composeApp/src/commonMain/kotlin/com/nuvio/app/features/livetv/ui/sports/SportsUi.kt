@@ -181,7 +181,7 @@ internal fun startLabel(ev: SportsEvent, use24h: Boolean): String = when {
 /** What the corner of a card says: the game clock, "Started 1:00", "Final", or the start time. */
 @Composable
 internal fun cornerStatus(ev: SportsEvent, use24h: Boolean, hideScores: Boolean): String = when (ev.state) {
-    GameState.LIVE -> if (!hideScores && ev.displayStatus() != null && ev.source != EventSource.GUIDE && ev.hasScore) ev.displayStatus()
+    GameState.LIVE -> if (!hideScores && ev.source != EventSource.GUIDE && ev.hasScore) ev.displayStatus() ?: stringResource(Res.string.livetv_sports_started_at, clockText(ev.startMs, use24h))
     else stringResource(Res.string.livetv_sports_started_at, clockText(ev.startMs, use24h))
     GameState.POST -> if (ev.source == EventSource.GUIDE) stringResource(Res.string.livetv_sports_ended) else (ev.displayStatus() ?: stringResource(Res.string.livetv_sports_final))
     GameState.OFF -> ev.displayStatus() ?: stringResource(Res.string.iptv_sports_postponed)
@@ -255,7 +255,7 @@ internal fun SportsEvent.displayStatus(): String? = statusText { res, args -> st
 /** [displayStatus] for code that is not inside a composable (a notification, a toast). */
 internal suspend fun SportsEvent.displayStatusText(): String? = statusText { res, args -> getString(res, *args) }
 
-private fun SportsEvent.statusText(resolve: (StringResource, Array<out Any>) -> String): String? = when (statusCode) {
+private inline fun SportsEvent.statusText(resolve: (StringResource, Array<out Any>) -> String): String? = when (statusCode) {
     "final", "ft" -> resolve(Res.string.livetv_sports_final, emptyArray())
     "live" -> resolve(Res.string.livetv_sports_live, emptyArray())
     "postponed" -> resolve(Res.string.iptv_sports_postponed, emptyArray())
@@ -277,7 +277,7 @@ internal fun SportsEvent.displayNote(): String? = noteText { res, args -> string
 /** [displayNote] for code that is not inside a composable. */
 internal suspend fun SportsEvent.displayNoteText(): String? = noteText { res, args -> getString(res, *args) }
 
-private fun SportsEvent.noteText(resolve: (StringResource, Array<out Any>) -> String): String? = when (noteCode) {
+private inline fun SportsEvent.noteText(resolve: (StringResource, Array<out Any>) -> String): String? = when (noteCode) {
     "tbc" -> resolve(Res.string.livetv_sports_time_to_be_confirmed, emptyArray())
     "starts_today" -> resolve(Res.string.livetv_sports_starts_today, emptyArray())
     "until" -> endMs?.let { resolve(Res.string.livetv_sports_until_date, arrayOf(SportsDates.dayLabel(it))) } ?: note

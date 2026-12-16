@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.ui.sports
 
+import nuvio.composeapp.generated.resources.livetv_sports_open_name
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

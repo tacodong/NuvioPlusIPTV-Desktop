@@ -1,5 +1,9 @@
 package com.nuvio.app.features.livetv.multiview
 
+import nuvio.composeapp.generated.resources.livetv_mv_single
+import nuvio.composeapp.generated.resources.livetv_mv_dual
+import nuvio.composeapp.generated.resources.livetv_mv_triple
+import nuvio.composeapp.generated.resources.livetv_mv_quad
 import com.nuvio.app.core.ui.onDesktopSecondaryClick
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -604,6 +608,9 @@ private fun MultiviewPane(
     modifier: Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
+    val paneDescription = stringResource(Res.string.livetv_ui_mv_pane_n, pane + 1) + ", " +
+        (channel?.name ?: stringResource(Res.string.livetv_ui_mv_add_channel)) +
+        if (focused) ", " + stringResource(Res.string.livetv_ui_mv_audio_selected) else ""
     var attempt by remember(ownerId, channel) { mutableIntStateOf(0) }
     // Channels this pane already moved off because they wouldn't play (a run of backups).
     val backupTried = remember(ownerId) { HashSet<String>() }
@@ -691,9 +698,7 @@ private fun MultiviewPane(
                 onClick = { if (channel == null) onEdit() else onFocus() },
                 onLongClick = onEdit,
             ).semantics {
-                contentDescription = stringResource(Res.string.livetv_ui_mv_pane_n, pane + 1) + ", " +
-                    (channel?.name ?: stringResource(Res.string.livetv_ui_mv_add_channel)) +
-                    if (focused) ", " + stringResource(Res.string.livetv_ui_mv_audio_selected) else ""
+                contentDescription = paneDescription
                 selected = focused
             },
             contentAlignment = Alignment.Center,
@@ -794,6 +799,7 @@ internal fun MultiviewControlsSheet(
     var targetPane by remember { mutableStateOf(initialPane) }
     var query by remember { mutableStateOf("") }
     val target = targetPane.coerceAtMost(selection.layout.paneCount - 1)
+    val searchDescription = stringResource(Res.string.livetv_ui_mv_search, target + 1)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scoped = remember(channels, groups, group) { groups.firstOrNull { it.id == group }?.channels ?: channels }
     val groupTitle = groups.firstOrNull { it.id == group }?.title
@@ -864,7 +870,7 @@ internal fun MultiviewControlsSheet(
                             .background(tokens.colors.surfaceCard)
                             .border(tokens.borders.thin, tokens.colors.borderDefault, tokens.shapes.compactCard)
                             .padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s8)
-                            .semantics { contentDescription = stringResource(Res.string.livetv_ui_mv_search, target + 1) },
+                            .semantics { contentDescription = searchDescription },
                         decorationBox = { field ->
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (query.isEmpty()) Text(groupTitle?.let { stringResource(Res.string.livetv_ui_mv_search_group, it, target + 1) } ?: stringResource(Res.string.livetv_ui_mv_search, target + 1), style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -1,5 +1,6 @@
 package com.nuvio.app.core.i18n
 
+import nuvio.composeapp.generated.resources.livetv_weekday_friday
 import kotlinx.coroutines.runBlocking
 import nuvio.composeapp.generated.resources.player_picture_in_picture
 import nuvio.composeapp.generated.resources.Res

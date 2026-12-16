@@ -123,7 +123,7 @@ internal fun PlayerDestination(
         onOpenInExternalPlayer = if (externalPlayerSupported) { external@{ request ->
             if (launch.stalkerMediaPolicy != null) {
                 NuvioToastController.show(com.nuvio.app.features.livetv.stalker.StalkerPlaybackSupport.ENGINE)
-                return@external
+                return@external false
             }
             val playerLaunch = PlayerLaunch(
                 profileId = launch.profileId,
@@ -156,21 +156,22 @@ internal fun PlayerDestination(
             )
             when (intentResult) {
                 is ExternalPlayerIntentResult.Success -> {
-                    coroutineScope.launch {
-                        if (navController.currentRoute !== route) return@launch
+                    if (navController.currentRoute !== route) return@external false
                         val documentPlayback = com.nuvio.app.features.livetv.record.documents.RecordingDocumentPlayback.owns(request.sourceUrl)
                         val launched = launchPreparedExternalPlayer(playerLaunch, intentResult)
                         if (!launched) NuvioToastController.show(externalPlayerFailedText)
                         // A document handoff retires the built-in reader. Return to the
                         // recordings list; selecting it again prepares a fresh reader.
-                        if (documentPlayback || (launched && externalPlayerId == "infuse")) popBack()
-                    }
+                    if (documentPlayback) popBack()
+                    launched
                 }
                 ExternalPlayerIntentResult.NotConfigured -> {
                     NuvioToastController.show(externalPlayerNotConfiguredText)
+                    false
                 }
                 ExternalPlayerIntentResult.Failed -> {
                     NuvioToastController.show(externalPlayerFailedText)
+                    false
                 }
             }
         } } else null,

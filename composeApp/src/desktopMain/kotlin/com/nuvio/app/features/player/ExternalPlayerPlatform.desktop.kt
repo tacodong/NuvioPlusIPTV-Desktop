@@ -1,149 +1,172 @@
 package com.nuvio.app.features.player
 
-import java.awt.Desktop
+import com.nuvio.app.features.player.desktop.DesktopHostOs
+import com.nuvio.app.features.player.desktop.DesktopPlaybackUserAgent
+import java.awt.FileDialog
+import java.awt.Frame
+import java.awt.KeyboardFocusManager
 import java.io.File
 import java.net.URI
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
-
-private data class DesktopExternalPlayerIntent(
-    val request: ExternalPlayerPlaybackRequest,
-    val playerId: String?,
-)
 
 internal actual object ExternalPlayerPlatform {
-    private const val systemPlayerId = "system"
-    private val isMac = System.getProperty("os.name").orEmpty().lowercase().contains("mac")
+    actual fun defaultPlayerId(): String? = null
 
-    /** Video players on a Mac that can play a stream link. Detected by their app bundle. */
-    private enum class MacPlayer(val id: String, val label: String, val bundleName: String, val bundleId: String) {
-        Iina("iina", "IINA", "IINA.app", "com.colliderli.iina"),
-        Vlc("vlc", "VLC", "VLC.app", "org.videolan.vlc"),
-        Mpv("mpv", "mpv", "mpv.app", "io.mpv"),
-        Infuse("infuse", "Infuse", "Infuse 8.app", "com.firecore.infuse"),
+    @Volatile
+    private var handlers: List<VideoHandler>? = null
+
+    private fun players(refresh: Boolean = false): List<InstalledPlayer> {
+        val registered = if (refresh) null else handlers
+        val current = registered ?: registeredVideoPlayers().also { handlers = it }
+        val installed = installedPlayers(DesktopHostOs.current, handlers = current)
+        val custom = PlayerSettingsStorage.loadCustomPlayerPath()?.let { customPlayer(File(it)) } ?: return installed
+        return installed.filterNot { it.executable == custom.executable } + custom
     }
 
-    actual fun defaultPlayerId(): String? =
-        if (isMac) installedMacPlayers().firstOrNull()?.first?.id else systemPlayerId
+    private fun customPlayer(file: File): InstalledPlayer? {
+        val name = if (file.extension.lowercase() in setOf("app", "exe")) file.nameWithoutExtension else file.name
+        return VideoHandler(file, name).toPlayer(DesktopHostOs.current, custom = true)
+    }
 
-    actual fun availablePlayers(): List<ExternalPlayerApp> =
-        if (isMac) {
-            installedMacPlayers().map { (player, _) -> ExternalPlayerApp(player.id, player.label) }
-        } else {
-            listOf(ExternalPlayerApp(systemPlayerId, "System default"))
+    internal fun selectCustomPlayer(file: File): ExternalPlayerApp? {
+        val player = customPlayer(file) ?: return null
+        players().firstOrNull { it.executable == player.executable }?.let { return it.app }
+        PlayerSettingsStorage.saveCustomPlayerPath(file.absolutePath)
+        return player.app
+    }
+
+    actual fun chooseCustomPlayer(title: String): ExternalPlayerApp? {
+        val owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow as? Frame
+        val dialog = FileDialog(owner, title, FileDialog.LOAD)
+        val mac = DesktopHostOs.current == DesktopHostOs.MACOS
+        val packages = "apple.awt.use-file-dialog-packages"
+        val previous = if (mac) System.setProperty(packages, "true") else null
+        try {
+            if (mac) dialog.directory = "/Applications"
+            if (DesktopHostOs.current == DesktopHostOs.WINDOWS) {
+                dialog.setFilenameFilter { _, name -> name.endsWith(".exe", ignoreCase = true) }
+            }
+            dialog.isVisible = true
+            val file = dialog.files.firstOrNull() ?: return null
+            return requireNotNull(selectCustomPlayer(file))
+        } finally {
+            dialog.dispose()
+            if (mac) {
+                if (previous == null) System.clearProperty(packages) else System.setProperty(packages, previous)
+            }
         }
+    }
+
+    actual fun availablePlayers(refresh: Boolean): List<ExternalPlayerApp> =
+        players(refresh).map { it.app }
 
     actual fun open(
         request: ExternalPlayerPlaybackRequest,
         playerId: String?,
-    ): ExternalPlayerOpenResult {
-        if (!isMac) {
-            return if (openUri(request.sourceUrl)) ExternalPlayerOpenResult.Opened else ExternalPlayerOpenResult.Failed
-        }
-        val installed = installedMacPlayers()
-        if (installed.isEmpty()) return ExternalPlayerOpenResult.NoPlayerAvailable
-        // A saved choice that's been uninstalled falls back to the first player that's there.
-        val (player, app) = installed.firstOrNull { it.first.id == playerId } ?: installed.first()
-        val command = macCommand(player, app, request) ?: return ExternalPlayerOpenResult.Failed
-        return if (runCatching { ProcessBuilder(command).redirectErrorStream(true).start() }.isSuccess) {
-            ExternalPlayerOpenResult.Opened
-        } else {
-            ExternalPlayerOpenResult.Failed
+    ): ExternalPlayerOpenResult = when (val intent = buildIntent(request, playerId)) {
+        ExternalPlayerIntentResult.NotConfigured -> ExternalPlayerOpenResult.NotConfigured
+        ExternalPlayerIntentResult.Failed -> ExternalPlayerOpenResult.Failed
+        is ExternalPlayerIntentResult.Success -> {
+            val process = launchExternalPlayer(intent.intent) { result ->
+                result?.let { recordExternalPlaybackProgress(it, null) }
+            }
+            if (process != null) ExternalPlayerOpenResult.Opened else ExternalPlayerOpenResult.Failed
         }
     }
 
     actual fun buildIntent(
         request: ExternalPlayerPlaybackRequest,
         playerId: String?,
-    ): ExternalPlayerIntentResult =
-        ExternalPlayerIntentResult.Success(DesktopExternalPlayerIntent(request, playerId))
-
-    internal fun launch(intent: Any): Boolean {
-        val desktopIntent = intent as? DesktopExternalPlayerIntent ?: return false
-        return open(desktopIntent.request, desktopIntent.playerId) == ExternalPlayerOpenResult.Opened
+    ): ExternalPlayerIntentResult {
+        val player = players().firstOrNull { playerId == null || it.app.id == playerId }
+            ?: return ExternalPlayerIntentResult.NotConfigured
+        val command = player.command(request) ?: return ExternalPlayerIntentResult.Failed
+        return ExternalPlayerIntentResult.Success(DesktopPlayerIntent(command, player.protocol, request))
     }
+}
 
-    private fun installedMacPlayers(): List<Pair<MacPlayer, File>> =
-        MacPlayer.entries.mapNotNull { player -> findApp(player)?.let { player to it } }
+internal class InstalledPlayer(
+    app: ExternalPlayerApp,
+    val executable: File,
+    private val os: DesktopHostOs,
+    private val arguments: List<String> = emptyList(),
+    val protocol: String? = app.id,
+) {
+    val app = app.copy(
+        supportedHeaders = when (protocol) {
+            "mpv", "iina" -> setOf("user-agent", "referer", "referrer", "origin")
+            "vlc" -> setOf("user-agent", "referer", "referrer")
+            else -> emptySet()
+        },
+    )
 
-    private fun findApp(player: MacPlayer): File? {
-        val home = System.getProperty("user.home").orEmpty()
-        val names = if (player == MacPlayer.Infuse) listOf("Infuse 8.app", "Infuse 7.app", "Infuse.app") else listOf(player.bundleName)
-        listOf("/Applications", "$home/Applications").forEach { dir ->
-            names.forEach { name -> File(dir, name).takeIf { it.isDirectory }?.let { return it } }
+    fun command(request: ExternalPlayerPlaybackRequest): List<String>? {
+        val source = request.sourceUrl.trim()
+        val uri = runCatching { URI(source) }.getOrNull() ?: return null
+        val media = when (uri.scheme?.lowercase()) {
+            "http", "https" -> source.takeIf { uri.host != null }
+            "file" -> localPath(source)
+            else -> null
+        } ?: return null
+        if (!app.acceptsHeaders(request.sourceHeaders)) return null
+        if (protocol == "infuse") {
+            val encoded = java.net.URLEncoder.encode(media, java.nio.charset.StandardCharsets.UTF_8)
+                .replace("+", "%20")
+            return listOf("/usr/bin/open", "-W", "-a", executable.absolutePath, "infuse://x-callback-url/play?url=$encoded")
         }
-        // Apps kept somewhere else: ask Spotlight by bundle id.
-        return runCatching {
-            val process = ProcessBuilder("mdfind", "kMDItemCFBundleIdentifier == '${player.bundleId}'")
-                .redirectErrorStream(true).start()
-            val found = process.inputStream.bufferedReader().readLines()
-            process.waitFor()
-            found.map(::File).firstOrNull { it.isDirectory && it.name.endsWith(".app") }
-        }.getOrNull()
-    }
-
-    private fun macCommand(player: MacPlayer, app: File, request: ExternalPlayerPlaybackRequest): List<String>? {
-        val url = request.sourceUrl
-        val title = request.buildPlayerTitle(includeEpisodeTitle = true).trim()
-        val startSeconds = request.resumePositionMs.takeIf { it > 0 }?.let { it / 1000 }
-        val subtitles = request.subtitles.orEmpty().map { it.url }.filter { it.isNotBlank() }
-        val headers = request.sourceHeaders.filter { (k, v) -> k.isNotBlank() && v.isNotBlank() }
-        return when (player) {
-            MacPlayer.Iina, MacPlayer.Mpv -> {
-                // IINA takes mpv's own options with an --mpv- prefix through its command-line tool.
-                val prefix = if (player == MacPlayer.Iina) "--mpv-" else "--"
-                val binary = if (player == MacPlayer.Iina) File(app, "Contents/MacOS/iina-cli") else File(app, "Contents/MacOS/mpv")
-                val options = buildList {
-                    headers.forEach { (k, v) -> add("${prefix}http-header-fields-append=$k: $v") }
-                    startSeconds?.let { add("${prefix}start=$it") }
-                    if (title.isNotEmpty()) add("${prefix}force-media-title=$title")
-                    subtitles.forEach { add("${prefix}sub-files-append=$it") }
-                }
-                if (binary.canExecute()) listOf(binary.path, url) + options
-                else listOf("open", "-a", app.path, url) // older IINA without its CLI: play without extras
-            }
-            MacPlayer.Vlc -> {
-                val binary = File(app, "Contents/MacOS/VLC")
-                val options = buildList {
-                    headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.let { add("--http-user-agent=${it.value}") }
-                    headers.entries.firstOrNull { it.key.equals("Referer", true) }?.let { add("--http-referrer=${it.value}") }
-                    startSeconds?.let { add("--start-time=$it") }
-                    if (title.isNotEmpty()) add("--meta-title=$title")
-                    subtitles.firstOrNull()?.let { add("--sub-file=$it") }
-                }
-                if (binary.canExecute()) listOf(binary.path, url) + options else listOf("open", "-a", app.path, url)
-            }
-            MacPlayer.Infuse -> {
-                val encoded = URLEncoder.encode(url, StandardCharsets.UTF_8)
-                listOf("open", "infuse://x-callback-url/play?url=$encoded")
+        if (!app.supportsPlaybackOptions) {
+            return if (os == DesktopHostOs.MACOS && executable.isDirectory) {
+                listOf("/usr/bin/open", "-W", "-a", executable.absolutePath, media)
+            } else {
+                listOf(executable.absolutePath) + arguments + media
             }
         }
-    }
-
-    private fun openUri(rawUri: String): Boolean {
-        val uri = runCatching { URI(rawUri) }.getOrNull() ?: return false
-        val desktop = runCatching { Desktop.getDesktop() }.getOrNull()
-
-        if (desktop != null && Desktop.isDesktopSupported()) {
-            val opened = runCatching {
-                if (uri.scheme.equals("file", ignoreCase = true)) {
-                    desktop.open(File(uri))
+        val headers = sanitizePlaybackHeaders(request.sourceHeaders).mapKeys { it.key.lowercase() }
+        val userAgent = DesktopPlaybackUserAgent.userAgent(headers)
+        val referrer = headers["referer"] ?: headers["referrer"]
+        val isIina = protocol == "iina"
+        val isMpv = protocol == "mpv" || isIina
+        val start = request.resumePositionMs.takeIf { it > 0 }?.div(1000.0)
+        val title = request.buildPlayerTitle(includeEpisodeTitle = true).filterNot(Char::isISOControl)
+        val subtitles = request.subtitles.orEmpty().mapNotNull { localPath(it.url) }.distinct()
+        return buildList {
+            add(executable.absolutePath)
+            if (isMpv) {
+                val prefix = if (isIina) "--mpv-" else "--"
+                if (isIina) {
+                    add("--no-stdin")
+                    add("--keep-running")
+                    if (start != null) add("--mpv-resume-playback=no")
                 } else {
-                    desktop.browse(uri)
+                    add("--no-terminal")
                 }
-            }.isSuccess
-            if (opened) return true
+                if (title.isNotBlank()) add("${prefix}force-media-title=$title")
+                if (start != null) add("${prefix}start=$start")
+                if (userAgent != null) add("${prefix}user-agent=$userAgent")
+                if (referrer != null) add("${prefix}referrer=$referrer")
+                if (isIina) {
+                    headers["origin"]?.let { add("--mpv-http-header-fields=Origin: $it") }
+                    if (subtitles.isNotEmpty()) {
+                        val paths = subtitles.joinToString(":") { it.replace(":", "\\:") }
+                        add("--mpv-sub-files=$paths")
+                    }
+                } else {
+                    headers["origin"]?.let { add("--http-header-fields-append=Origin: $it") }
+                    subtitles.forEach { add("--sub-file=$it") }
+                }
+            } else {
+                if (os != DesktopHostOs.MACOS) add("--no-one-instance")
+                add("--play-and-exit")
+                if (title.isNotBlank()) add("--meta-title=$title")
+                if (start != null) add("--start-time=$start")
+                if (referrer != null) add("--http-referrer=$referrer")
+                subtitles.firstOrNull()?.let { add("--sub-file=$it") }
+            }
+            if (!isIina) add("--")
+            add(media)
+            if (!isMpv && userAgent != null) add(":http-user-agent=$userAgent")
         }
-
-        return openWithPlatformCommand(rawUri)
     }
 
-    private fun openWithPlatformCommand(rawUri: String): Boolean {
-        val osName = System.getProperty("os.name").orEmpty().lowercase()
-        val command = when {
-            osName.contains("win") -> listOf("rundll32", "url.dll,FileProtocolHandler", rawUri)
-            else -> listOf("xdg-open", rawUri)
-        }
-        return runCatching { ProcessBuilder(command).start() }.isSuccess
-    }
+    private fun localPath(url: String): String? =
+        runCatching { File(URI(url)) }.getOrNull()?.takeIf(File::isFile)?.absolutePath
 }

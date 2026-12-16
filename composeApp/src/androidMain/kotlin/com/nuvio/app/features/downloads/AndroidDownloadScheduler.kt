@@ -174,10 +174,11 @@ internal class AndroidDownloadScheduler(val context: Context) {
             currentCoroutineContext().ensureActive()
             if (!isActive(transfer)) return@withLock false
             var lastProgressAt = 0L
-            val onHeaders: (Long?, String?) -> Unit = { total, validator ->
+            val onHeaders = { total: Long?, validator: String? ->
                 updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
+                Unit
             }
-            val progress: (Long, Long?) -> Unit = { bytes, total ->
+            val onTransferProgress = { bytes: Long, total: Long? ->
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastProgressAt >= 1_000L || bytes == total) {
                     lastProgressAt = now
@@ -188,12 +189,29 @@ internal class AndroidDownloadScheduler(val context: Context) {
             }
             val folder = transfer.item.folder
             if (folder != null) {
-                downloadToFolder(transfer, folder, client, onHeaders, progress)
+                downloadToFolder(transfer, folder, client, onHeaders, onTransferProgress)
                 return@withLock false
             }
-            val partial = if (destination.isFile) destination else transferAndroidDownload(
-                transfer.item, directory, transfer.validator, client, onHeaders, progress,
-            )
+            val torrentSource = transfer.item.torrentSource
+            val partial = when {
+                destination.isFile -> destination
+                torrentSource != null -> transferTorrentDownload(
+                    context = context,
+                    item = transfer.item,
+                    source = torrentSource,
+                    directory = directory,
+                    onHeaders = onHeaders,
+                    onProgress = onTransferProgress,
+                )
+                else -> transferAndroidDownload(
+                    item = transfer.item,
+                    directory = directory,
+                    validator = transfer.validator,
+                    client = client,
+                    onHeaders = onHeaders,
+                    onProgress = onTransferProgress,
+                )
+            }
             currentCoroutineContext().ensureActive()
             updateActive(transfer) { current ->
                 if (partial != destination && !partial.renameTo(destination)) {

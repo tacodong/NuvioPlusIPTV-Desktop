@@ -800,7 +800,7 @@ internal object LiveTvRepository {
                         }
                     }
                 } else downloadGuide(target, file) { bytes ->
-                    setStatus(loading = true, message = getString(Res.string.livetv_repository_downloading_guide_size, target.name, sizeLabel(bytes)))
+                    setStatus(loading = true, message = com.nuvio.app.features.livetv.record.LiveTvRecorder.text("Updating Live TV…") { getString(Res.string.livetv_repository_downloading_guide_size, target.name, sizeLabel(bytes)) })
                 }
             }
             val err = result.exceptionOrNull()?.let {
@@ -1146,7 +1146,7 @@ internal object LiveTvRepository {
 
     /** An Xtream login: the API's channel list written as an M3U; get.php when the API won't answer. */
     private suspend fun downloadXtream(pl: PlaylistSource, file: String): Boolean {
-        val viaApi = runCatching { xtream.livePlaylistM3u(pl) { count -> setStatus(loading = true, message = getString(Res.string.livetv_repository_reading_playlist_count, pl.name, count)) } }
+        val viaApi = runCatching { xtream.livePlaylistM3u(pl) { count -> setStatus(loading = true, message = com.nuvio.app.features.livetv.record.LiveTvRecorder.text("Updating Live TV…") { getString(Res.string.livetv_repository_reading_playlist_count, pl.name, count) }) } }
         val playlist = viaApi.getOrNull()
         if (playlist != null) {
             playlist.account.account?.let { a ->
@@ -1167,7 +1167,7 @@ internal object LiveTvRepository {
         // The panel's API failed: the plain playlist link usually still works.
         REPORT.add("Playlist \"${pl.name}\": the Xtream API didn't answer (${e?.message?.take(120) ?: "no reason given"}); trying the plain playlist link")
         return LiveTvFiles.download(pl.resolvedUrl(), LiveTvDirs.PLAYLISTS, file, pl.userAgent) { bytes ->
-            setStatus(loading = true, message = getString(Res.string.livetv_repository_downloading_playlist_size, pl.name, sizeLabel(bytes)))
+            setStatus(loading = true, message = com.nuvio.app.features.livetv.record.LiveTvRecorder.text("Updating Live TV…") { getString(Res.string.livetv_repository_downloading_playlist_size, pl.name, sizeLabel(bytes)) })
         }
     }
 
@@ -1180,7 +1180,7 @@ internal object LiveTvRepository {
      */
     private suspend fun downloadM3u(pl: PlaylistSource, file: String): Boolean {
         val url = pl.resolvedUrl()
-        val progress: (Long) -> Unit = { bytes -> setStatus(loading = true, message = getString(Res.string.livetv_repository_downloading_playlist_size, pl.name, sizeLabel(bytes))) }
+        val progress: (Long) -> Unit = { bytes -> setStatus(loading = true, message = com.nuvio.app.features.livetv.record.LiveTvRecorder.text("Updating Live TV…") { getString(Res.string.livetv_repository_downloading_playlist_size, pl.name, sizeLabel(bytes)) }) }
         if (pl.userAgent.isNotBlank()) return LiveTvFiles.download(url, LiveTvDirs.PLAYLISTS, file, pl.userAgent, onProgress = progress)
         val first = pl.fallbackUserAgent.ifBlank { XtreamClient.DEFAULT_UA }
         val second = if (first == XtreamClient.DEFAULT_UA) PLAYER_UA else XtreamClient.DEFAULT_UA

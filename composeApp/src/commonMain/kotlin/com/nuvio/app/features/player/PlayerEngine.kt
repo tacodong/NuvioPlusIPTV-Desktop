@@ -20,6 +20,8 @@ interface PlayerEngineController {
     fun currentSeekPositionMs(requirePlaying: Boolean = false): Long? = null
     fun seekBy(offsetMs: Long)
     fun retry()
+    /** Reloads the current stream with the audio track disabled (e.g. missing ClearKey audio key). */
+    fun playWithoutAudio() {}
     fun setPlaybackSpeed(speed: Float)
     /** The speed chosen by the viewer, excluding temporary buffer recovery. */
     fun userPlaybackSpeed(currentSpeed: Float): Float = currentSpeed
@@ -502,6 +504,7 @@ expect fun PlatformPlayerSurface(
     modifier: Modifier = Modifier,
     playWhenReady: Boolean = true,
     initialPositionMs: Long? = null,
+    initialProgressFraction: Float? = null,
     initialPositionRequestKey: String? = null,
     resizeMode: PlayerResizeMode = PlayerResizeMode.Fit,
     playbackEngine: AndroidPlaybackEngine? = null,

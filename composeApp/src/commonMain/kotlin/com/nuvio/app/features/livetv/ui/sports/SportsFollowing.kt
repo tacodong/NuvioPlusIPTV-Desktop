@@ -1,5 +1,7 @@
 package com.nuvio.app.features.livetv.ui.sports
 
+import nuvio.composeapp.generated.resources.livetv_sports_include_hidden_groups
+import nuvio.composeapp.generated.resources.livetv_sports_include_hidden_groups_description
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -208,7 +210,7 @@ internal fun SportsSearchTab(known: List<SportsEvent>, follows: SportsFollows, a
                                 val followed = l.id in follows.pins || l.id in follows.leagues
                                 FollowRow(
                                     title = l.name,
-                                    subtitle = l.regions.takeIf { it.isNotEmpty() }?.joinToString(", ") { stringResource(SportsCatalog.regionName(it)) } ?: "",
+                                    subtitle = l.regions.takeIf { it.isNotEmpty() }?.map { stringResource(SportsCatalog.regionName(it)) }?.joinToString(", ") ?: "",
                                     leading = { LeagueMark(l, 28.dp) },
                                     followed = followed,
                                     onToggle = { repo.togglePin(l.id) },

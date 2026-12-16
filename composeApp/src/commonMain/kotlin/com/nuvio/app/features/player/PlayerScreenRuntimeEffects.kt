@@ -145,6 +145,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         adaptiveBackupJob = null
         credentialRefreshJob?.cancel()
         credentialRefreshJob = null
+        sourceFallbackJob?.cancel()
+        usenetFallbackJob?.cancel()
         credentialRefreshAttemptedSourceUrl = null
         initialLoadCompleted = false
         lastProgressPersistEpochMs = 0L
@@ -545,6 +547,7 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         errorMessage,
     ) {
         if (
+            isDesktop ||
             !controlsVisible ||
             isScrubbingTimeline ||
             !playbackSnapshot.isPlaying ||
@@ -1052,6 +1055,7 @@ internal fun PlayerScreenRuntime.removeFailedStreamFromCache() {
  * Each failed URL is refreshed at most once.
  */
 internal fun PlayerScreenRuntime.tryRefreshExpiredLinkAfterError(message: String?): Boolean {
+    if (sourceReplacementInProgress) return true
     val restriction = com.nuvio.app.features.livetv.stalker.StalkerPlaybackSupport.restrictionRes(message)
     if (restriction != null) {
         errorMessage = LiveTvRecorder.text(message.orEmpty()) { getString(restriction) }
@@ -1088,7 +1092,7 @@ internal fun PlayerScreenRuntime.tryRefreshExpiredLinkAfterError(message: String
     controlsVisible = !playerControlsLocked
 
     credentialRefreshJob = scope.launch {
-        try {
+        val stream = try {
             PlayerStreamsRepository.loadSources(
                 type = type,
                 parentMetaId = parentMetaId,
@@ -1123,38 +1127,27 @@ internal fun PlayerScreenRuntime.tryRefreshExpiredLinkAfterError(message: String
                 pollCount++
             }
 
-            val candidate = refreshedStream
-            if (candidate == null) {
-                showErrorUnlessSourceFallback(message)
-                return@launch
-            }
-            // Debrid links are always requested anew; a prepared or in-memory one may be the expired link.
-            val unresolved = if (candidate.debridResolved) candidate.copy(url = null, debridResolved = false) else candidate
-            val stream = when (
+            refreshedStream?.let { candidate ->
+                val unresolved = if (candidate.debridResolved) candidate.copy(url = null, debridResolved = false) else candidate
                 val resolved = DirectDebridPlaybackResolver.resolveToPlayableStream(
                     stream = unresolved,
                     season = season,
                     episode = episode,
                     forceRefresh = true,
                 )
-            ) {
-                is DirectDebridPlayableResult.Success -> resolved.stream
-                else -> {
-                    showErrorUnlessSourceFallback(message)
-                    return@launch
-                }
+                (resolved as? DirectDebridPlayableResult.Success)?.stream
             }
-
-            val refreshedUrl = stream.playableDirectUrl
-            if (refreshedUrl.isNullOrBlank() || refreshedUrl == failedUrl) {
-                showErrorUnlessSourceFallback(message)
-                return@launch
-            }
-
-            playReplacementSource(stream, refreshedUrl, currentVideoId)
         } finally {
             PlayerStreamsRepository.stopSourcesLoading()
         }
+        if (activeSourceUrl != failedUrl) return@launch
+        val refreshedUrl = stream?.playableDirectUrl
+        if (stream == null || refreshedUrl.isNullOrBlank() || refreshedUrl == failedUrl) {
+            credentialRefreshJob = null
+            showErrorUnlessSourceFallback(message)
+            return@launch
+        }
+        playReplacementSource(stream, refreshedUrl, currentVideoId)
     }
     return true
 }
@@ -1307,7 +1300,6 @@ private suspend fun PlayerScreenRuntime.applyLiveFallback(fallback: LiveFallback
 }
 
 private fun PlayerScreenRuntime.retryServerSourceAfterError(message: String?): Boolean {
-    if (credentialRefreshJob?.isActive == true) return true
     val failedUrl = activeSourceUrl
     if (credentialRefreshAttemptedSourceUrl == failedUrl) return false
     credentialRefreshAttemptedSourceUrl = failedUrl

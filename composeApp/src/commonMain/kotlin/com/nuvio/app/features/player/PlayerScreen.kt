@@ -24,7 +24,7 @@ internal fun PlayerScreen(
     onOpenRecommendation: ((MetaPreview, PlayerReleaseBeforeBack) -> Unit)? = null,
     onBack: PlayerBackRequest,
     onSystemBackHandlerChanged: (handler: (() -> Unit)?) -> Unit = {},
-    onOpenInExternalPlayer: ((ExternalPlayerPlaybackRequest) -> Unit)? = null,
+    onOpenInExternalPlayer: (suspend (ExternalPlayerPlaybackRequest) -> Boolean)? = null,
     onOpenExternalUrl: ((String) -> Unit)? = null,
     onOpenPartyMedia: (PartyMedia) -> Unit = {},
     modifier: Modifier = Modifier,
