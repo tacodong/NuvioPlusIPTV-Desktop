@@ -26,7 +26,7 @@ internal data class PlayerScreenArgs(
     val onOpenRecommendation: ((MetaPreview, PlayerReleaseBeforeBack) -> Unit)? = null,
     val onBack: PlayerBackRequest,
     val onSystemBackHandlerChanged: (handler: (() -> Unit)?) -> Unit = {},
-    val onOpenInExternalPlayer: ((ExternalPlayerPlaybackRequest) -> Unit)?,
+    val onOpenInExternalPlayer: (suspend (ExternalPlayerPlaybackRequest) -> Boolean)?,
     val onOpenExternalUrl: ((String) -> Unit)?,
     val modifier: Modifier,
     val logo: String?,

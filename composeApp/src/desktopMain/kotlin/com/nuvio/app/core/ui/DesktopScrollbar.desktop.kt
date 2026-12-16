@@ -20,6 +20,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
 @Composable
+internal actual fun DesktopHorizontalScrollbar(state: LazyListState, modifier: Modifier) {
+    HorizontalScrollbar(
+        adapter = rememberScrollbarAdapter(state),
+        modifier = modifier,
+        style = nuvioDesktopScrollbarStyle(null),
+    )
+}
+
+@Composable
 internal actual fun NuvioDesktopVerticalScrollbar(
     state: LazyListState,
     modifier: Modifier,

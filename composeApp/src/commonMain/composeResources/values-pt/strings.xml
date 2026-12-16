@@ -2796,4 +2796,12 @@
     <string name="compose_nav_settings">Definições</string>
     <string name="compose_player_fetch_subtitles">Toca para procurar legendas</string>
     <string name="cw_airs_in_days_format">Estreia dentro de %1$d dias</string>
+    <string name="livetv_xtream_backup_hosts">Servidores de reserva (opcional, separados por vírgulas)</string>
+    <string name="livetv_xtream_backup_hosts_error">Introduza até cinco endereços de servidor HTTP ou HTTPS sem credenciais nem parâmetros de consulta.</string>
+    <string name="livetv_xtream_lineup_title">Lista de canais</string>
+    <string name="livetv_xtream_lineup_provider">Lista de canais · Xtream</string>
+    <string name="livetv_xtream_lineup_m3u">Lista de canais · M3U</string>
+    <string name="livetv_xtream_lineup_url">URL da playlist M3U (opcional)</string>
+    <string name="livetv_xtream_lineup_description">Usa os nomes, grupos e ordem dos canais da M3U enquanto a reprodução passa por este início de sessão Xtream. Entradas sem correspondência são ignoradas. Deixe em branco para usar a lista Xtream. Adicione o link XMLTV separadamente em Guias.</string>
+    <string name="livetv_xtream_lineup_invalid_url">Introduza um URL de playlist HTTP ou HTTPS válido.</string>
 </resources>

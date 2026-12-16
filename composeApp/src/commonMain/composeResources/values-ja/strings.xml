@@ -2755,4 +2755,12 @@
     <string name="addons_move_down">アドオンを下へ移動</string>
     <string name="addons_move_up">アドオンを上へ移動</string>
     <string name="compose_player_fetch_subtitles">タップして字幕を取得</string>
+    <string name="livetv_xtream_backup_hosts">バックアップサーバー（任意、カンマ区切り）</string>
+    <string name="livetv_xtream_backup_hosts_error">ログイン情報やクエリパラメータを含まない HTTP または HTTPS のサーバーアドレスを最大5つまで入力してください。</string>
+    <string name="livetv_xtream_lineup_title">チャンネルラインナップ</string>
+    <string name="livetv_xtream_lineup_provider">チャンネルラインナップ · Xtream</string>
+    <string name="livetv_xtream_lineup_m3u">チャンネルラインナップ · M3U</string>
+    <string name="livetv_xtream_lineup_url">M3U プレイリスト URL（任意）</string>
+    <string name="livetv_xtream_lineup_description">この Xtream ログインで再生しながら、M3U のチャンネル名・グループ・並び順を使用します。一致しない項目はスキップされます。Xtream のラインナップを使う場合は空欄にしてください。XMLTV リンクはガイドで別途追加してください。</string>
+    <string name="livetv_xtream_lineup_invalid_url">有効な HTTP または HTTPS のプレイリスト URL を入力してください。</string>
 </resources>

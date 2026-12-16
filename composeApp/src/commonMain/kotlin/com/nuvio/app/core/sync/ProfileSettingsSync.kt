@@ -53,8 +53,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -574,20 +574,22 @@ object ProfileSettingsSync {
     @OptIn(FlowPreview::class)
     private fun observeLocalChangesAndPush() {
         observeJob = scope.launch {
-            combine(observedSignatureFlows()) { currentObservedStateSignature() }
-                .distinctUntilChanged()
+            var lastSyncedSignature = currentObservedStateSignature()
+            combine(observedSignatureFlows()) { }
                 .drop(1)
                 .debounce(PUSH_DEBOUNCE_MS)
-                .collect { signature ->
+                .collect {
+                    val signature = currentObservedStateSignature()
+                    if (signature == lastSyncedSignature) return@collect
+                    if (signature == skipNextPushSignature) {
+                        skipNextPushSignature = null
+                        lastSyncedSignature = signature
+                        return@collect
+                    }
                     val authState = AuthRepository.state.value
                     if (authState !is AuthState.Authenticated || authState.isAnonymous) return@collect
                     if (isApplyingRemoteBlob || isServerSyncInFlight) return@collect
-                    if (signature != currentObservedStateSignature()) return@collect
-                    if (signature == skipNextPushSignature) {
-                        skipNextPushSignature = null
-                        return@collect
-                    }
-                    pushCurrentProfileToRemote()
+                    if (pushCurrentProfileToRemote()) lastSyncedSignature = signature
                 }
         }
     }

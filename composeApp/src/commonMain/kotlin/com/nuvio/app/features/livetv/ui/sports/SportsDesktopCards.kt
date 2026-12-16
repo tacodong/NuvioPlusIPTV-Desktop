@@ -116,6 +116,7 @@ internal fun DesktopSportsLiveProgress(event: SportsEvent, hideScores: Boolean) 
     if (event.state == GameState.LIVE && !hideScores) NuvioProgressBar(progress = progress, height = 3.dp)
 }
 
+@Composable
 internal fun desktopSportsStatus(event: SportsEvent, now: Long, use24h: Boolean, hideScores: Boolean): String =
     if (event.state == GameState.LIVE) {
         event.status?.takeIf { !hideScores && event.source != EventSource.GUIDE }

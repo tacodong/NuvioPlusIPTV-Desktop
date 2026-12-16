@@ -156,6 +156,7 @@ import nuvio.composeapp.generated.resources.livetv_title
 import nuvio.composeapp.generated.resources.livetv_update_now
 import org.jetbrains.compose.resources.stringResource
 import nuvio.composeapp.generated.resources.livetv_ui_groups
+import nuvio.composeapp.generated.resources.livetv_ui_multiview
 import nuvio.composeapp.generated.resources.livetv_ui_pick_favorites
 import org.jetbrains.compose.resources.pluralStringResource
 
@@ -462,7 +463,7 @@ fun LiveTvScreen(
                     item(key = "g:$id") {
                         GroupCard(section.group, section.channels, isCollapsed, playlistTag = if (playlistId == null && playlistChoices.size > 1) playlistNames[section.group.sourceId] else null,
                             onPickFavorites = if (id != ChannelGroup.FAVORITES && id != ChannelGroup.RECENT && section.channels.isNotEmpty()) ({ pickFavoritesFor = section }) else null,
-                            onLongClick = if (section.group.special && id != ChannelGroup.RECENT) null else ({
+                            onLongClick = if (section.group.special && id != ChannelGroup.RECENT && id != ChannelGroup.FAVORITES) null else ({
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress); sheetGroup = section.group
                             })) {
                             if (section.group.locked) unlockGroup = section.group
@@ -514,7 +515,7 @@ fun LiveTvScreen(
     }
 
     sheetGroup?.let { g ->
-        GroupActionsSheet(g, onDismiss = { sheetGroup = null })
+        GroupActionsSheet(g, channels = state.sections.firstOrNull { it.group.id == g.id }?.channels.orEmpty(), onDismiss = { sheetGroup = null })
     }
 
     pickFavoritesFor?.let { sec ->
@@ -840,7 +841,7 @@ internal fun ChannelRow(
             }
             if (current != null) {
                 Text(
-                    text = com.nuvio.app.features.livetv.record.RecordingRules.shownTitle(current.title) + (current.episode?.let { "  ·  $it" } ?: ""),
+                    text = localizedGuideTitle(current.title) + (current.episode?.let { "  ·  $it" } ?: ""),
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (showName) tokens.colors.textSecondary else tokens.colors.textPrimary,
                     fontWeight = if (showName) FontWeight.Normal else FontWeight.Medium,
@@ -850,7 +851,7 @@ internal fun ChannelRow(
                 NuvioProgressBar(progress = current.progress(nowMs), height = NuvioTokens.Space.s3, fillColor = tokens.colors.accent)
                 nowNext.next?.let { next ->
                     Text(
-                        text = formatClock(next.startMs) + "  " + com.nuvio.app.features.livetv.record.RecordingRules.shownTitle(next.title),
+                        text = formatClock(next.startMs) + "  " + localizedGuideTitle(next.title),
                         style = MaterialTheme.typography.bodySmall,
                         color = tokens.colors.textMuted,
                         maxLines = 1,

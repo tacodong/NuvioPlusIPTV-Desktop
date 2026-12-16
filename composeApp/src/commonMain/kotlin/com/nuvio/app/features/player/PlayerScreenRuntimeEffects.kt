@@ -39,6 +39,7 @@ import com.nuvio.app.features.player.skip.internalSkipAction
 import com.nuvio.app.features.player.skip.intervalsAtSeekPositions
 import com.nuvio.app.features.livetv.player.LiveTvPlayback
 import com.nuvio.app.features.livetv.player.LiveFallback
+import com.nuvio.app.features.livetv.record.LiveTvRecorder
 import com.nuvio.app.features.livetv.sports.sportsFeedFailures
 import com.nuvio.app.features.servers.ServerPlayback
 import com.nuvio.app.features.servers.ServerStreams
@@ -144,6 +145,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         adaptiveBackupJob = null
         credentialRefreshJob?.cancel()
         credentialRefreshJob = null
+        sourceFallbackJob?.cancel()
+        usenetFallbackJob?.cancel()
         credentialRefreshAttemptedSourceUrl = null
         initialLoadCompleted = false
         lastProgressPersistEpochMs = 0L
@@ -544,6 +547,7 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         errorMessage,
     ) {
         if (
+            isDesktop ||
             !controlsVisible ||
             isScrubbingTimeline ||
             !playbackSnapshot.isPlaying ||
@@ -598,7 +602,9 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
             isLoading = playbackSnapshot.isLoading,
             isEnded = playbackSnapshot.isEnded,
         )
-        if (playbackSnapshot.isPlaying) LiveTvPlayback.onPlaying(activeSourceUrl)
+        if (playbackSnapshot.isPlaying && playbackSnapshotKey == activePlaybackKey &&
+            playerControllerSourceUrl == activeSourceUrl
+        ) LiveTvPlayback.onPlaying(activeSourceUrl)
         if (playbackSnapshot.isEnded) {
             flushWatchProgress(TrackingScrobbleAction.STOP)
             previousIsPlaying = false
@@ -1049,8 +1055,10 @@ internal fun PlayerScreenRuntime.removeFailedStreamFromCache() {
  * Each failed URL is refreshed at most once.
  */
 internal fun PlayerScreenRuntime.tryRefreshExpiredLinkAfterError(message: String?): Boolean {
-    if (com.nuvio.app.features.livetv.stalker.StalkerPlaybackSupport.isRestriction(message)) {
-        errorMessage = message
+    if (sourceReplacementInProgress) return true
+    val restriction = com.nuvio.app.features.livetv.stalker.StalkerPlaybackSupport.restrictionRes(message)
+    if (restriction != null) {
+        errorMessage = LiveTvRecorder.text(message.orEmpty()) { getString(restriction) }
         controlsVisible = !playerControlsLocked
         return true
     }
@@ -1084,7 +1092,7 @@ internal fun PlayerScreenRuntime.tryRefreshExpiredLinkAfterError(message: String
     controlsVisible = !playerControlsLocked
 
     credentialRefreshJob = scope.launch {
-        try {
+        val stream = try {
             PlayerStreamsRepository.loadSources(
                 type = type,
                 parentMetaId = parentMetaId,
@@ -1119,38 +1127,27 @@ internal fun PlayerScreenRuntime.tryRefreshExpiredLinkAfterError(message: String
                 pollCount++
             }
 
-            val candidate = refreshedStream
-            if (candidate == null) {
-                showErrorUnlessSourceFallback(message)
-                return@launch
-            }
-            // Debrid links are always requested anew; a prepared or in-memory one may be the expired link.
-            val unresolved = if (candidate.debridResolved) candidate.copy(url = null, debridResolved = false) else candidate
-            val stream = when (
+            refreshedStream?.let { candidate ->
+                val unresolved = if (candidate.debridResolved) candidate.copy(url = null, debridResolved = false) else candidate
                 val resolved = DirectDebridPlaybackResolver.resolveToPlayableStream(
                     stream = unresolved,
                     season = season,
                     episode = episode,
                     forceRefresh = true,
                 )
-            ) {
-                is DirectDebridPlayableResult.Success -> resolved.stream
-                else -> {
-                    showErrorUnlessSourceFallback(message)
-                    return@launch
-                }
+                (resolved as? DirectDebridPlayableResult.Success)?.stream
             }
-
-            val refreshedUrl = stream.playableDirectUrl
-            if (refreshedUrl.isNullOrBlank() || refreshedUrl == failedUrl) {
-                showErrorUnlessSourceFallback(message)
-                return@launch
-            }
-
-            playReplacementSource(stream, refreshedUrl, currentVideoId)
         } finally {
             PlayerStreamsRepository.stopSourcesLoading()
         }
+        if (activeSourceUrl != failedUrl) return@launch
+        val refreshedUrl = stream?.playableDirectUrl
+        if (stream == null || refreshedUrl.isNullOrBlank() || refreshedUrl == failedUrl) {
+            credentialRefreshJob = null
+            showErrorUnlessSourceFallback(message)
+            return@launch
+        }
+        playReplacementSource(stream, refreshedUrl, currentVideoId)
     }
     return true
 }
@@ -1248,6 +1245,38 @@ internal fun PlayerScreenRuntime.tryFreezeBackup(onNone: () -> Unit) {
     }
 }
 
+/** Play on a stopped live channel asks its add-on for a fresh URL before reopening the owner. */
+internal fun PlayerScreenRuntime.restartLiveSourceByUser() {
+    cancelLiveEndReconnect(resetAttempts = true)
+    val url = activeSourceUrl
+    val channel = LiveTvPlayback.addonChannelForRestart(url, activeVideoId)
+    if (channel == null) {
+        reopenLiveSource()
+        return
+    }
+    if (credentialRefreshJob?.isActive == true) return
+    val key = activePlaybackKey
+    val generation = livePlaybackGeneration
+    fun stillCurrent() = shouldPlay && activePlaybackKey == key && livePlaybackGeneration == generation &&
+        activeSourceUrl == url
+    credentialRefreshJob = scope.launch {
+        try {
+            val refreshed = LiveTvPlayback.resolveAddonRestart(channel, url, ::stillCurrent) ?: return@launch
+            if (!stillCurrent()) return@launch
+            applyLiveFallback(refreshed, 0L)
+            reopenLiveSource()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (stillCurrent()) {
+                shouldPlay = false
+                errorMessage = getString(Res.string.livetv_error_renew)
+                controlsVisible = !playerControlsLocked
+            }
+        }
+    }
+}
+
 private suspend fun PlayerScreenRuntime.applyLiveFallback(fallback: LiveFallback, resumePosition: Long) {
     errorMessage = null
     activeSourceUrl = fallback.request.url
@@ -1271,7 +1300,6 @@ private suspend fun PlayerScreenRuntime.applyLiveFallback(fallback: LiveFallback
 }
 
 private fun PlayerScreenRuntime.retryServerSourceAfterError(message: String?): Boolean {
-    if (credentialRefreshJob?.isActive == true) return true
     val failedUrl = activeSourceUrl
     if (credentialRefreshAttemptedSourceUrl == failedUrl) return false
     credentialRefreshAttemptedSourceUrl = failedUrl

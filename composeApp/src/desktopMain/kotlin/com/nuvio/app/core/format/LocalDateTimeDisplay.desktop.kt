@@ -14,3 +14,8 @@ actual fun formatLocalTime(epochMs: Long): String =
     DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
         .withZone(ZoneId.systemDefault())
         .format(Instant.ofEpochMilli(epochMs))
+
+actual fun formatLocalTime12h(epochMs: Long): String =
+    DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.getDefault())
+        .withZone(ZoneId.systemDefault())
+        .format(Instant.ofEpochMilli(epochMs))

@@ -176,6 +176,8 @@
   <string name="compose_player_panel_sources">Sorgenti</string>
   <string name="compose_player_panel_streams">Flussi</string>
   <string name="compose_player_playback_error">Errore di riproduzione</string>
+    <string name="compose_player_play_without_audio">Riproduci comunque senza audio</string>
+    <string name="compose_player_audio_unavailable_hint">La traccia audio di questo stream non può essere decifrata perché manca la chiave DRM. Puoi comunque guardare il video senza audio.</string>
   <string name="compose_player_playing">In riproduzione</string>
   <string name="compose_player_go_back">Torna indietro</string>
   <string name="compose_player_reload">Ricarica</string>
@@ -2849,4 +2851,12 @@
     <string name="compose_player_fetch_subtitles">Tocca per scaricare i sottotitoli</string>
     <string name="entity_browse_title_count_one">%1$d titolo</string>
     <string name="entity_browse_title_count_other">%1$d titoli</string>
+    <string name="livetv_xtream_backup_hosts">Server di riserva (facoltativo, separati da virgole)</string>
+    <string name="livetv_xtream_backup_hosts_error">Inserisci fino a cinque indirizzi server HTTP o HTTPS senza credenziali né parametri di query.</string>
+    <string name="livetv_xtream_lineup_title">Elenco canali</string>
+    <string name="livetv_xtream_lineup_provider">Elenco canali · Xtream</string>
+    <string name="livetv_xtream_lineup_m3u">Elenco canali · M3U</string>
+    <string name="livetv_xtream_lineup_url">URL playlist M3U (facoltativo)</string>
+    <string name="livetv_xtream_lineup_description">Usa nomi, gruppi e ordine dei canali della M3U mentre la riproduzione passa da questo accesso Xtream. Le voci senza corrispondenza vengono saltate. Lascia vuoto per usare l'elenco Xtream. Aggiungi il link XMLTV separatamente in Guide.</string>
+    <string name="livetv_xtream_lineup_invalid_url">Inserisci un URL di playlist HTTP o HTTPS valido.</string>
 </resources>

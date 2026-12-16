@@ -41,6 +41,13 @@ import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import com.nuvio.app.features.livetv.ondemand.PlaylistDownloadUnavailableException
 import com.nuvio.app.features.livetv.ondemand.playlistDownloadSourceAllowed
+import com.nuvio.app.features.livetv.record.LiveTvRecorder
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.playlist_download_could_not_start
+import nuvio.composeapp.generated.resources.playlist_download_folder_unavailable
+import nuvio.composeapp.generated.resources.playlist_download_name_conflict
+import nuvio.composeapp.generated.resources.playlist_download_no_video
+import org.jetbrains.compose.resources.getString
 
 internal class AndroidDownloadScheduler(val context: Context) {
     val store = AndroidDownloadStore(File(context.filesDir, "download-transfers"))
@@ -55,9 +62,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
         if (existing && Build.VERSION.SDK_INT >= 34) return transfer
         try {
             if (Build.VERSION.SDK_INT >= 34) {
-                check(jobScheduler().schedule(buildJob(transfer)) == JobScheduler.RESULT_SUCCESS) {
-                    "Android could not start the download. Open the app and try again."
-                }
+                if (jobScheduler().schedule(buildJob(transfer)) != JobScheduler.RESULT_SUCCESS) throw DownloadStartException()
             } else {
                 val work = OneTimeWorkRequestBuilder<DownloadsTransferWorker>()
                     .setInputData(workDataOf(FILE_NAME to item.fileName, GENERATION to transfer.generation))
@@ -169,10 +174,11 @@ internal class AndroidDownloadScheduler(val context: Context) {
             currentCoroutineContext().ensureActive()
             if (!isActive(transfer)) return@withLock false
             var lastProgressAt = 0L
-            val onHeaders: (Long?, String?) -> Unit = { total, validator ->
+            val onHeaders = { total: Long?, validator: String? ->
                 updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
+                Unit
             }
-            val progress: (Long, Long?) -> Unit = { bytes, total ->
+            val onTransferProgress = { bytes: Long, total: Long? ->
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastProgressAt >= 1_000L || bytes == total) {
                     lastProgressAt = now
@@ -183,12 +189,29 @@ internal class AndroidDownloadScheduler(val context: Context) {
             }
             val folder = transfer.item.folder
             if (folder != null) {
-                downloadToFolder(transfer, folder, client, onHeaders, progress)
+                downloadToFolder(transfer, folder, client, onHeaders, onTransferProgress)
                 return@withLock false
             }
-            val partial = if (destination.isFile) destination else transferAndroidDownload(
-                transfer.item, directory, transfer.validator, client, onHeaders, progress,
-            )
+            val torrentSource = transfer.item.torrentSource
+            val partial = when {
+                destination.isFile -> destination
+                torrentSource != null -> transferTorrentDownload(
+                    context = context,
+                    item = transfer.item,
+                    source = torrentSource,
+                    directory = directory,
+                    onHeaders = onHeaders,
+                    onProgress = onTransferProgress,
+                )
+                else -> transferAndroidDownload(
+                    item = transfer.item,
+                    directory = directory,
+                    validator = transfer.validator,
+                    client = client,
+                    onHeaders = onHeaders,
+                    onProgress = onTransferProgress,
+                )
+            }
             currentCoroutineContext().ensureActive()
             updateActive(transfer) { current ->
                 if (partial != destination && !partial.renameTo(destination)) {
@@ -299,9 +322,12 @@ internal class AndroidDownloadScheduler(val context: Context) {
     fun fail(transfer: AndroidDownloadTransfer, error: Exception) {
         updateActive(transfer) {
             val message = when {
+                error is DownloadFolderException -> LiveTvRecorder.text(error.message ?: "Download failed") { getString(Res.string.playlist_download_folder_unavailable) }
+                error is DownloadNameConflictException -> LiveTvRecorder.text(error.message ?: "Download failed") { getString(Res.string.playlist_download_name_conflict) }
+                error is DownloadFormatException -> LiveTvRecorder.text(error.message ?: "Download failed") { getString(Res.string.playlist_download_no_video) }
+                error is DownloadStartException -> LiveTvRecorder.text(error.message ?: "Download failed") { getString(Res.string.playlist_download_could_not_start) }
                 it.item.folder == null -> error.message
-                error is DownloadHttpException || error is DownloadFormatException || error is DownloadFolderException || error is PlaylistDownloadUnavailableException ||
-                    error is DownloadNameConflictException -> error.message
+                error is DownloadHttpException || error is PlaylistDownloadUnavailableException -> error.message
                 else -> "Download interrupted. Check the connection and available space, then retry."
             }
             it.copy(item = it.item.copy(status = DownloadStatus.Failed, errorMessage = message ?: "Download failed"))

@@ -2758,4 +2758,12 @@
     <string name="addons_move_down">Add-on omlaag verplaatsen</string>
     <string name="addons_move_up">Add-on omhoog verplaatsen</string>
     <string name="compose_player_fetch_subtitles">Tik om ondertitels op te halen</string>
+    <string name="livetv_xtream_backup_hosts">Reserveservers (optioneel, gescheiden door komma's)</string>
+    <string name="livetv_xtream_backup_hosts_error">Voer maximaal vijf HTTP- of HTTPS-serveradressen in, zonder inloggegevens of queryparameters.</string>
+    <string name="livetv_xtream_lineup_title">Zenderlijst</string>
+    <string name="livetv_xtream_lineup_provider">Zenderlijst · Xtream</string>
+    <string name="livetv_xtream_lineup_m3u">Zenderlijst · M3U</string>
+    <string name="livetv_xtream_lineup_url">M3U-afspeellijst-URL (optioneel)</string>
+    <string name="livetv_xtream_lineup_description">Gebruik de zendernamen, groepen en volgorde uit de M3U terwijl het afspelen via deze Xtream-login loopt. Items zonder match worden overgeslagen. Laat leeg om de Xtream-zenderlijst te gebruiken. Voeg de XMLTV-link apart toe onder Gidsen.</string>
+    <string name="livetv_xtream_lineup_invalid_url">Voer een geldige HTTP- of HTTPS-afspeellijst-URL in.</string>
 </resources>

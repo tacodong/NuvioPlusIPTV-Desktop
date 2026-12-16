@@ -55,6 +55,7 @@ import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.nuvio.app.core.ui.LocalPosterClickAnchor
 import com.nuvio.app.core.ui.LocalVerticalBarPadding
+import com.nuvio.app.core.ui.PosterCardStyleRepository
 import com.nuvio.app.core.ui.collectMappedAsState
 import com.nuvio.app.features.usenet.UsenetRepository
 import com.nuvio.app.navigation.PosterNavigationState
@@ -122,6 +123,8 @@ import com.nuvio.app.features.home.buildHomeCatalogDefinitions
 import com.nuvio.app.features.home.opensDetails
 import com.nuvio.app.features.home.components.shouldBlurContinueWatchingArtwork
 import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.library.LibraryMembershipLookup
+import com.nuvio.app.features.library.LocalLibraryMembershipLookup
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.library.LibrarySection
 import com.nuvio.app.features.library.rememberLibrarySectionTitleResolver
@@ -190,6 +193,7 @@ import com.nuvio.app.features.settings.AccountSettingsScreen
 import com.nuvio.app.features.settings.AddonsSettingsScreen
 import com.nuvio.app.features.settings.ContinueWatchingSettingsScreen
 import com.nuvio.app.features.settings.HomescreenSettingsScreen
+import com.nuvio.app.features.settings.CatalogsSettingsScreen
 import com.nuvio.app.features.settings.LicensesAttributionsSettingsScreen
 import com.nuvio.app.features.settings.MetaScreenSettingsScreen
 import com.nuvio.app.features.settings.PluginsSettingsScreen
@@ -365,6 +369,14 @@ internal fun MainAppContent(
             LibraryRepository.ensureLoaded()
             LibraryRepository.uiState
         }.collectMappedAsState { it.sourceMode }
+        val libraryUiStateForBadge by LibraryRepository.uiState.collectAsStateWithLifecycle()
+        val showLibraryBadge by remember {
+            PosterCardStyleRepository.ensureLoaded()
+            PosterCardStyleRepository.uiState
+        }.collectMappedAsState { it.showLibraryBadge }
+        val libraryMembershipLookup = remember(libraryUiStateForBadge, showLibraryBadge) {
+            if (showLibraryBadge) LibraryRepository.membershipLookup() else LibraryMembershipLookup.NONE
+        }
         val authState by AuthRepository.state.collectAsStateWithLifecycle()
         val openPosterActions: (PosterActionTarget) -> Unit = { target ->
             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -411,6 +423,10 @@ internal fun MainAppContent(
     val externalPlayerNotConfiguredText = stringResource(Res.string.external_player_not_configured)
     val externalPlayerUnavailableText = stringResource(Res.string.external_player_unavailable)
     val externalPlayerFailedText = stringResource(Res.string.external_player_failed)
+    val stalkerVpnProtectionText = stringResource(Res.string.livetv_stalker_err_vpn_protection)
+    val stalkerRouteMismatchText = stringResource(Res.string.livetv_stalker_err_route_mismatch)
+    val providerCouldNotOpenChannelText = stringResource(Res.string.livetv_provider_could_not_open_channel)
+    val providerCouldNotOpenArchiveText = stringResource(Res.string.livetv_provider_could_not_open_archive)
     val failedOpenBrowserText = stringResource(Res.string.settings_trakt_failed_open_browser)
     val cloudLibraryPlayFailedText = stringResource(Res.string.cloud_library_play_failed)
     val cloudLibraryPlayDisabledText = stringResource(Res.string.cloud_library_play_disabled)
@@ -422,6 +438,7 @@ internal fun MainAppContent(
     val nativeSwitchProfileTitle = stringResource(Res.string.compose_settings_root_switch_profile_title)
     val nativeAddProfileTitle = stringResource(Res.string.compose_profile_add_profile)
     val homescreenSettingsTitle = stringResource(Res.string.compose_settings_page_homescreen)
+    val catalogsSettingsTitle = stringResource(Res.string.compose_settings_page_catalogs)
     val metaScreenSettingsTitle = stringResource(Res.string.compose_settings_page_meta_screen)
     val continueWatchingSettingsTitle = stringResource(Res.string.compose_settings_page_continue_watching)
     val debridSettingsTitle = stringResource(Res.string.compose_settings_page_debrid)
@@ -591,6 +608,8 @@ internal fun MainAppContent(
     ) {
         if (ownsAppRuntime) {
             onRootContentReady?.invoke(rootContentReady)
+            // Live TV hook: start-up reads (saved channels and guide, Sports' other leagues) wait for this.
+            if (rootContentReady) com.nuvio.app.features.livetv.AppSettled.markDrawn()
         }
     }
 
@@ -830,6 +849,13 @@ internal fun MainAppContent(
         if (inPlaybackFlow) {
             resumePromptItem = null
         }
+        // Live TV hook: a movie or episode (not a Live TV channel or recording) is open in the player.
+        if (ownsAppRuntime) {
+            val movie = (currentRoute as? PlayerRoute)?.let {
+                com.nuvio.app.features.player.PlayerLaunchStore.contentTypeOf(it.launchId) != LiveTvPlayback.CONTENT_TYPE
+            } == true
+            com.nuvio.app.features.livetv.data.VideoPlaying.setMovieOpen(movie)
+        }
     }
 
         LaunchedEffect(navController) {
@@ -916,7 +942,7 @@ internal fun MainAppContent(
             if (!externalPlayerSupported) return false
 
             if (launch.stalkerMediaPolicy != null) {
-                NuvioToastController.show(com.nuvio.app.features.livetv.stalker.StalkerPlaybackSupport.ENGINE)
+                NuvioToastController.show(getString(Res.string.livetv_stalker_err_engine))
                 return false
             }
             pendingLiveTvLaunch.cancel()
@@ -1024,16 +1050,16 @@ internal fun MainAppContent(
 
         fun openLiveChannel(channel: LiveChannel, nowTitle: String?) {
             pendingLiveTvLaunch.start(
-                prepare = { LiveTvPlayback.prepare(channel, activePlaybackProfileId, nowTitle?.let { com.nuvio.app.features.livetv.record.RecordingRules.shownTitle(it) }) },
+                prepare = { LiveTvPlayback.prepare(channel, activePlaybackProfileId, nowTitle) },
                 onPrepared = { result ->
                     result.onSuccess { launchId ->
                         if (launchId != null) navController.navigate(PlayerRoute(launchId = launchId, title = channel.name))
                     }.onFailure { failure ->
                         NuvioToastController.show(when (failure) {
-                            is com.nuvio.app.features.livetv.stalker.StalkerRoutingException,
-                            is com.nuvio.app.features.livetv.stalker.StalkerRouteMismatchException,
+                            is com.nuvio.app.features.livetv.stalker.StalkerRoutingException -> stalkerVpnProtectionText
+                            is com.nuvio.app.features.livetv.stalker.StalkerRouteMismatchException -> stalkerRouteMismatchText
                             is com.nuvio.app.features.livetv.data.AddonChannels.AddonLinkException -> failure.message.orEmpty()
-                            else -> "The provider could not open this channel. Check the source and VPN settings."
+                            else -> providerCouldNotOpenChannelText
                         })
                     }
                 },
@@ -1121,9 +1147,9 @@ internal fun MainAppContent(
                         else navController.navigate(PlayerRoute(launchId = launchId, title = program.title))
                     }.onFailure { failure ->
                         NuvioToastController.show(when (failure) {
-                            is com.nuvio.app.features.livetv.stalker.StalkerRoutingException,
-                            is com.nuvio.app.features.livetv.stalker.StalkerRouteMismatchException -> failure.message.orEmpty()
-                            else -> "The provider could not open this archive. Check the source and VPN settings."
+                            is com.nuvio.app.features.livetv.stalker.StalkerRoutingException -> stalkerVpnProtectionText
+                            is com.nuvio.app.features.livetv.stalker.StalkerRouteMismatchException -> stalkerRouteMismatchText
+                            else -> providerCouldNotOpenArchiveText
                         })
                     }
                 },
@@ -1146,6 +1172,11 @@ internal fun MainAppContent(
         /** The player's Multiview button: the one Multiview, with this channel in the first pane. */
         fun openMultiviewWith(channelKey: String? = null) {
             if (!isMultiviewSupported) return
+            // A game's add-on stream is only known to Sports: its Multiview seeds it in the first pane.
+            if (channelKey?.startsWith("addon:") == true) {
+                openSportsMultiview(channelKey)
+                return
+            }
             channelKey?.let(MultiviewQueue::addFirst)
             navController.navigate(LiveTvMultiviewRoute()) {
                 if (navController.currentRoute is PlayerRoute) popUpTo<PlayerRoute> { inclusive = true }
@@ -1167,6 +1198,8 @@ internal fun MainAppContent(
             onOpenGame = { ev -> navController.navigate(LiveTvSportsGameRoute(eventId = ev.id, title = ev.title)) },
             onOpenLeague = { l -> navController.navigate(LiveTvSportsLeagueRoute(leagueId = l.id, title = l.name)) },
             onOpenMultiview = { openSportsMultiview() },
+            onPlayRecording = { rec -> openRecording(rec) },
+            onOpenAddons = { navController.navigate(AddonsSettingsRoute(addonsSettingsTitle)) { launchSingleTop = true } },
         )
 
         // Live TV hook: what Home's Live TV, Sports and On Demand rows open.
@@ -1649,13 +1682,7 @@ internal fun MainAppContent(
                 !item.isCloudLibraryContinueWatchingItem() &&
                 continueWatchingPreferencesUiState.clickAction.opensDetails(item)
             ) {
-                navController.navigate(
-                    DetailRoute(
-                        type = item.parentMetaType,
-                        id = item.parentMetaId,
-                        title = item.title,
-                    ),
-                )
+                navController.navigate(item.toContinueWatchingDetailRoute())
             } else {
                 openContinueWatching(item, false, false)
             }
@@ -1740,6 +1767,7 @@ internal fun MainAppContent(
                     LocalUseNativeNavigation provides useNativeNavigation,
                     LocalNativeNavigationBarHidden provides (currentRoute?.hidesNavigationBar == true),
                     LocalVerticalBarPadding provides if (drawsUnderVerticalBar) verticalBarPadding else PaddingValues(),
+                    LocalLibraryMembershipLookup provides libraryMembershipLookup,
                 ) {
                 val navigateBack = {
                     val routeAtRequest = navController.currentRoute
@@ -1939,6 +1967,7 @@ internal fun MainAppContent(
                                     null
                                 },
                                 onHomescreenSettingsClick = { navController.navigate(HomescreenSettingsRoute(homescreenSettingsTitle)) },
+                                onCatalogsSettingsClick = { navController.navigate(CatalogsSettingsRoute(catalogsSettingsTitle)) },
                                 onMetaScreenSettingsClick = { navController.navigate(MetaScreenSettingsRoute(metaScreenSettingsTitle)) },
                                 onContinueWatchingSettingsClick = { navController.navigate(ContinueWatchingSettingsRoute(continueWatchingSettingsTitle)) },
                                 onAddonsSettingsClick = { navController.navigate(AddonsSettingsRoute(addonsSettingsTitle)) },
@@ -2141,6 +2170,11 @@ internal fun MainAppContent(
                         HomescreenSettingsScreen(onBack = onBack)
                     }
                 }
+                entry<CatalogsSettingsRoute> { route ->
+                    SettingsDestination(route, navController) { onBack ->
+                        CatalogsSettingsScreen(onBack = onBack)
+                    }
+                }
                 entry<MetaScreenSettingsRoute> { route ->
                     SettingsDestination(route, navController) { onBack ->
                         MetaScreenSettingsScreen(onBack = onBack)
@@ -2338,6 +2372,7 @@ internal fun MainAppContent(
                         route = route,
                         navController = navController,
                         onCatalogClick = onCatalogClick,
+                        onPosterLongClick = openPosterActions,
                     )
                 }
                     }.let { provider ->
@@ -2378,6 +2413,8 @@ internal fun MainAppContent(
                                 if (char.isLowerCase()) char.titlecase() else char.toString()
                             },
                         isWatched = isWatched,
+                        isInLibrary = posterActionTarget.libraryItem == null &&
+                            libraryMembershipLookup.contains(preview.id, preview.type),
                         anchor = selectedPosterAnchor,
                         actions = listOfNotNull(
                             if (posterActionTarget.fromHome &&
@@ -2557,13 +2594,7 @@ internal fun MainAppContent(
                                             icon = Icons.Default.Info,
                                             label = stringResource(Res.string.cw_action_go_to_details),
                                             onSelected = {
-                                                navController.navigate(
-                                                    DetailRoute(
-                                                        type = item.parentMetaType,
-                                                        id = item.parentMetaId,
-                                                        title = item.title,
-                                                    ),
-                                                )
+                                                navController.navigate(item.toContinueWatchingDetailRoute())
                                             },
                                         ),
                                     )
@@ -2634,13 +2665,7 @@ internal fun MainAppContent(
                 onDismiss = { selectedContinueWatchingForActions = null },
                 onOpenDetails = {
                     selectedContinueWatchingForActions?.let { item ->
-                        navController.navigate(
-                            DetailRoute(
-                                type = item.parentMetaType,
-                                id = item.parentMetaId,
-                                title = item.title,
-                            ),
-                        )
+                        navController.navigate(item.toContinueWatchingDetailRoute())
                     }
                 },
                 onStartFromBeginning = selectedContinueWatchingForActions
@@ -2782,3 +2807,11 @@ private fun AppRoute?.drawsUnderVerticalBar(selectedTab: AppScreenTab): Boolean 
         is TabsRoute -> selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.Library
         else -> false
     }
+
+internal fun ContinueWatchingItem.toContinueWatchingDetailRoute(): DetailRoute =
+    DetailRoute(
+        type = parentMetaType,
+        id = parentMetaId,
+        title = title,
+        episodeFocus = if (isNextUp) DetailEpisodeFocus(videoId, seasonNumber, episodeNumber) else null,
+    )

@@ -40,6 +40,7 @@ internal data class PlayerSurfaceSource(
     val externalSubtitles: List<com.nuvio.app.features.streams.StreamSubtitle>,
     val streamType: String?,
     val initialPositionMs: Long?,
+    val initialProgressFraction: Float?,
     val initialPositionRequestKey: String?,
 )
 
@@ -130,6 +131,7 @@ internal class PlayerScreenRuntime(
 
     var playerSettingsUiState by mutableStateOf(PlayerSettingsUiState())
     var liveSubtitleAppearance by mutableStateOf<LiveSubtitleAppearance?>(null)
+    var externalLaunchJob: Job? = null
     var p2pSettingsUiState by mutableStateOf(P2pSettingsUiState())
     var p2pStreamingState by mutableStateOf<P2pStreamingState>(P2pStreamingState.Idle)
     var metaScreenSettingsUiState: MetaScreenSettingsUiState = MetaScreenSettingsUiState()
@@ -227,6 +229,7 @@ internal class PlayerScreenRuntime(
     val liveEndRecovery = LiveTvEndRecovery()
     var liveEndReconnectJob: Job? = null
     var errorMessage by mutableStateOf<String?>(null)
+    var audioOnlyFallbackAvailable by mutableStateOf(false)
     var isScrubbingTimeline by mutableStateOf(false)
     var scrubbingPositionMs by mutableStateOf<Long?>(null)
     var pausedOverlayVisible by mutableStateOf(false)
@@ -324,6 +327,9 @@ internal class PlayerScreenRuntime(
     /** Automatic Usenet fallback of the release playing now, from the stream screen or a source switch. */
     var usenetFallbackSession: UsenetFallbackSession? = null
     var usenetFallbackJob: Job? = null
+    val sourceReplacementInProgress: Boolean
+        get() = credentialRefreshJob?.isActive == true || sourceFallbackJob?.isActive == true ||
+            usenetFallbackJob?.isActive == true
 
     var showAudioModal by mutableStateOf(false)
     var showSubtitleModal by mutableStateOf(false)
