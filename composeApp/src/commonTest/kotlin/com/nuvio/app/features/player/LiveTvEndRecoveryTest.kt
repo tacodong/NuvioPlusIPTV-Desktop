@@ -236,11 +236,13 @@ class LiveTvEndRecoveryTest {
         try {
             val source = channel("42").copy(catchup = CatchupInfo("xc", null, 3))
             val now = LiveTvClock.nowMs()
-            val id = assertNotNull(LiveTvPlayback.prepareCatchup(source, EpgProgram(now - 7_200_000L, now - 3_600_000L, "Past show"), 1))
+            val program = EpgProgram(now - 7_200_000L, now - 3_600_000L, "Past show")
+            val id = assertNotNull(LiveTvPlayback.prepareCatchup(source, program, 1))
             val launch = assertNotNull(PlayerLaunchStore.get(id))
             val runtime = runtime(launch.sourceUrl, launch.providerAddonId).apply { scope = backgroundScope }
             assertTrue(LiveTvPlayback.isCatchup(runtime.activeSourceUrl))
-            assertFinal(runtime)
+            val durationMs = program.stopMs - program.startMs
+            assertFinal(runtime, ended.copy(positionMs = durationMs, durationMs = durationMs))
             PlayerLaunchStore.remove(id)
         } finally {
             LiveTvPreferences.edit { it.clear(); it.putAll(oldPreferences) }
@@ -248,11 +250,11 @@ class LiveTvEndRecoveryTest {
         }
     }
 
-    private fun TestScope.assertFinal(runtime: PlayerScreenRuntime) {
+    private fun TestScope.assertFinal(runtime: PlayerScreenRuntime, snapshot: PlayerPlaybackSnapshot = ended) {
         assertFalse(runtime.isContinuousLivePlayback)
-        eof(runtime)
+        eof(runtime, snapshot = snapshot)
         assertFalse(runtime.shouldPlay)
-        assertEquals(35_000L, runtime.playbackSnapshot.durationMs)
+        assertEquals(snapshot.durationMs, runtime.playbackSnapshot.durationMs)
         assertNull(runtime.liveEndReconnectJob)
     }
 
