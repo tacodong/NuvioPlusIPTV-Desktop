@@ -19,11 +19,14 @@ class HomePrefetchTest {
 
     @Test
     fun preparesTheNextRowWithoutMeasuringTheWholeList() {
-        // Fork CI only: this upstream test fails on the headless Linux runner (it passes on
-        // macOS and Windows with identical code). Remove once it passes on Linux upstream.
+        // Fork CI only: the desktop prefetch scheduler gives each frame a real-time 4 ms budget
+        // and drops a row after 24 frames without fitting it. On the 2-core software-rendered
+        // Linux runner a row never fits, so prefetch (correctly) gives up and row 2 is never
+        // measured. That is a property of the runner, not a timing race in this test.
         Assume.assumeFalse(System.getProperty("os.name").orEmpty().contains("Linux", ignoreCase = true))
         val state = LazyListState()
         val measured = mutableSetOf<Int>()
+        compose.mainClock.autoAdvance = false
         compose.setContent {
             ProvideHomePrefetch {
                 NuvioReorderableLazyColumn(
@@ -38,7 +41,13 @@ class HomePrefetchTest {
                 }
             }
         }
-        compose.mainClock.advanceTimeBy(500)
+        // Prefetch is frame-driven, but its budget and the scheduler's yield are real-time.
+        compose.waitUntil("the third row is measured", timeoutMillis = 15_000) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.runOnIdle { 2 in measured }
+        }
+        // Drain the remaining prefetch work before asserting that no other rows were measured.
+        compose.mainClock.autoAdvance = true
         compose.runOnIdle {
             assertEquals(listOf(0, 1), state.layoutInfo.visibleItemsInfo.map { it.index })
             assertTrue(2 in measured, "Measured rows: $measured")
