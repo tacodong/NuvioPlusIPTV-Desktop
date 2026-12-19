@@ -2870,8 +2870,4 @@
     <string name="livetv_xtream_lineup_url">URL danh sách phát M3U (tùy chọn)</string>
     <string name="livetv_xtream_lineup_description">Dùng tên kênh, nhóm và thứ tự từ M3U trong khi phát qua đăng nhập Xtream này. Các mục không khớp sẽ bị bỏ qua. Để trống để dùng danh sách Xtream. Thêm liên kết XMLTV riêng trong Hướng dẫn.</string>
     <string name="livetv_xtream_lineup_invalid_url">Nhập URL danh sách phát HTTP hoặc HTTPS hợp lệ.</string>
-    <string name="compose_settings_page_catalogs">Danh mục</string>
-    <string name="cd_in_library">Trong thư viện</string>
-    <string name="settings_poster_show_library_badge">Hiển thị nhãn "Trong thư viện"</string>
-    <string name="settings_content_discovery_catalogs_description">Chọn, đổi tên và sắp xếp lại các danh mục, bộ sưu tập hiển thị trên Trang chủ.</string>
 </resources>
