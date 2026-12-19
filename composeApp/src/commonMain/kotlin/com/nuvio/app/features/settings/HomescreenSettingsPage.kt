@@ -161,7 +161,8 @@ internal fun LazyListScope.catalogsSettingsContent(
             selectedHeroSourceCount = items.count { it.heroSourceEnabled },
         )
     }
-    // Live TV hook: Add a row (Live TV channels, Sports games, On Demand titles).
+    // Live TV hook: Add a row (Live TV channels, Sports games, On Demand titles), above the
+    // catalog list it adds to.
     item {
         com.nuvio.app.features.livetv.home.HomeRowAddButton(isTablet = isTablet)
     }

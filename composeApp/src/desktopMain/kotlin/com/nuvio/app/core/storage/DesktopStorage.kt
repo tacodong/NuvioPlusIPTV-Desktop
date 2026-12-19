@@ -185,6 +185,9 @@ internal object DesktopStorage {
 
         fun remove(key: String) = putString(key, null)
 
+        /** Removes every physical key of this store in one write. */
+        fun clear() = updateRaw { properties.stringPropertyNames().associateWith { null } }
+
         fun removeAll(keys: Iterable<String>) = editRouted(keys, null)
 
         fun clearInMemory() = synchronized(lock) {

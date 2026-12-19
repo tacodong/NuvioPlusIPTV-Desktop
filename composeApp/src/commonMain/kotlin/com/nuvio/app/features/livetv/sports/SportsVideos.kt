@@ -36,7 +36,6 @@ internal class SportsVideos(
         REPLAY("Replay"), CONDENSED("Condensed game"), RECAP("Recap"), HIGHLIGHTS("Highlights"), PLAY("Play")
     }
 
-
     class Video(
         val id: String,
         val title: String,
@@ -315,7 +314,6 @@ internal class SportsVideos(
             Kind.HIGHLIGHTS -> VideoKind.HIGHLIGHTS
             Kind.PLAY -> VideoKind.PLAY
         }
-
 
         const val SOURCE_ID = "sports:video"
         private const val NHL_LEAGUE = "hockey/nhl"

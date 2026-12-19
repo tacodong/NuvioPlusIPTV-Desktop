@@ -124,6 +124,8 @@ import nuvio.composeapp.generated.resources.livetv_sports_pick_teams
 import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import nuvio.composeapp.generated.resources.livetv_sports_include_hidden_groups
+import nuvio.composeapp.generated.resources.livetv_sports_include_hidden_groups_description
 
 // ------------------------------------------------------------------ Search
 

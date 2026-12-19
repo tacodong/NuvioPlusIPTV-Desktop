@@ -57,6 +57,7 @@ import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.PlatformBackHandler
+import com.nuvio.app.features.livetv.sports.Sport
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.features.livetv.model.ChannelGroup
 import com.nuvio.app.features.livetv.ondemand.OnDemandRepository
@@ -445,7 +446,7 @@ private fun RowPicker(picker: Picker, currentSource: String? = null, onBack: () 
         RowChoice(HomeLiveRow.VOD_RECENT_SERIES, seriesLabel),
         RowChoice(HomeLiveRow.VOD_CONTINUE, continueLabel),
     )
-    val sportLabels = com.nuvio.app.features.livetv.sports.Sport.entries.associateWith { stringResource(it.labelRes) }
+    val sportLabels = Sport.entries.associateWith { stringResource(it.labelRes) }
     val choices = keepUnavailableHomeSource(when (picker) {
         Picker.PLAYLIST_GROUP -> homeChannelSourceChoices(list, names, customOnly = false)
         Picker.MY_GROUP -> homeChannelSourceChoices(list, names, customOnly = true)

@@ -172,6 +172,10 @@ import nuvio.composeapp.generated.resources.livetv_mv_four_top
 import nuvio.composeapp.generated.resources.livetv_ui_sports
 import nuvio.composeapp.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
+import nuvio.composeapp.generated.resources.livetv_mv_dual
+import nuvio.composeapp.generated.resources.livetv_mv_quad
+import nuvio.composeapp.generated.resources.livetv_mv_single
+import nuvio.composeapp.generated.resources.livetv_mv_triple
 
 /**
  * One Multiview for everything: the channel picker (with your groups) and the Sports games are
