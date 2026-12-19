@@ -3,7 +3,10 @@ package com.nuvio.app.features.livetv.data
 import com.nuvio.app.core.storage.DesktopStorage
 import kotlinx.coroutines.ensureActive
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.PosixFilePermissions
 import com.nuvio.app.features.livetv.model.PlaylistSource
 import kotlinx.coroutines.Dispatchers
@@ -17,11 +20,15 @@ import java.io.InputStreamReader
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
 internal actual object LiveTvFiles {
+    internal var directoryForTests: Path? = null
+    private val sweptDirectories = ConcurrentHashMap.newKeySet<Path>()
+
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -37,18 +44,39 @@ internal actual object LiveTvFiles {
 
     private fun dir(dir: String): File {
         require(dir.matches(Regex("[a-z]+")))
-        val base = DesktopStorage.rootDir.resolve("livetv")
-        for (path in listOf(base, base.resolve(dir))) {
-            if (!Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        val base = (directoryForTests ?: DesktopStorage.rootDir).resolve("livetv")
+        val subfolder = base.resolve(dir)
+        for (path in listOf(base, subfolder)) {
+            if (!Files.exists(path, NOFOLLOW_LINKS)) {
                 try {
                     if (Files.getFileStore(path.parent).supportsFileAttributeView("posix")) {
                         Files.createDirectory(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
                     } else Files.createDirectory(path)
                 } catch (_: java.nio.file.FileAlreadyExistsException) { }
             }
-            check(Files.isDirectory(path, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            check(Files.isDirectory(path, NOFOLLOW_LINKS))
         }
-        return base.resolve(dir).toFile()
+        if (sweptDirectories.add(subfolder)) sweepStaleTemps(subfolder)
+        return subfolder.toFile()
+    }
+
+    private fun sweepStaleTemps(dir: Path) {
+        val cutoff = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(1)
+        runCatching {
+            Files.newDirectoryStream(dir) { entry ->
+                val name = entry.fileName.toString()
+                name.startsWith(".livetv-") && name.endsWith(".tmp")
+            }.use { entries ->
+                for (entry in entries) {
+                    runCatching {
+                        val attrs = Files.readAttributes(entry, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+                        if (attrs.isRegularFile && attrs.lastModifiedTime().toMillis() < cutoff) {
+                            Files.deleteIfExists(entry)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun file(dir: String, name: String): File {
@@ -68,6 +96,10 @@ internal actual object LiveTvFiles {
             Files.createTempFile(parent, ".livetv-", ".tmp", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
         } else Files.createTempFile(parent, ".livetv-", ".tmp")
         return path.toFile()
+    }
+
+    private fun deleteTemporary(tmp: File) {
+        runCatching { Files.deleteIfExists(tmp.toPath()) }
     }
 
     actual fun exists(dir: String, name: String): Boolean = file(dir, name).isFile
@@ -104,7 +136,7 @@ internal actual object LiveTvFiles {
             publish(tmp, target)
             true
         } finally {
-            tmp.delete()
+            deleteTemporary(tmp)
         }
     }.getOrDefault(false)
 
@@ -134,7 +166,7 @@ internal actual object LiveTvFiles {
             publish(tmp, target)
             true
         } finally {
-            tmp.delete()
+            deleteTemporary(tmp)
         }
     }.getOrDefault(false)
 
@@ -190,9 +222,10 @@ internal actual object LiveTvFiles {
             target.setLastModified(System.currentTimeMillis())
             changed
         } catch (e: Exception) {
-            tmp.delete()
             if (e is kotlinx.coroutines.CancellationException || e is NotAPlaylistException || e is HttpStatusException) throw e
             throw IllegalStateException(describe(e), e)
+        } finally {
+            deleteTemporary(tmp)
         }
     }
 
@@ -279,7 +312,7 @@ internal actual object LiveTvFiles {
             val changed = !target.isFile || !sameDecoded(target, tmp)
             publish(tmp, target)
             return changed
-        } finally { tmp.delete() }
+        } finally { deleteTemporary(tmp) }
     }
 
     actual suspend fun writeTextStream(dir: String, name: String,
@@ -297,7 +330,7 @@ internal actual object LiveTvFiles {
                 target.setLastModified(System.currentTimeMillis())
             }
             changed
-        } finally { tmp.delete() }
+        } finally { deleteTemporary(tmp) }
     }
 
     actual fun <T> readChunks(dir: String, name: String, block: (Sequence<String>) -> T): T? {
@@ -322,7 +355,7 @@ internal actual object LiveTvFiles {
         try {
             tmp.writeText(text)
             publish(tmp, target)
-        } finally { tmp.delete() }
+        } finally { deleteTemporary(tmp) }
     }
 
     actual val deviceName: String
