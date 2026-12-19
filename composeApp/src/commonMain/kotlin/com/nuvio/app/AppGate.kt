@@ -360,6 +360,7 @@ internal fun AppGate(
 
     suspend fun handleRememberedStartup(profiles: List<NuvioProfile>, sync: Boolean): Boolean {
         val state = ProfileRepository.state.value
+        // Live TV fork: after Android closed the app in the background, go back into the same profile.
         val resuming = resumeIntoActiveProfile
         resumeIntoActiveProfile = false
         when (val startup = rememberedStartup(

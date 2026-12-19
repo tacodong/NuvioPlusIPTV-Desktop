@@ -2626,6 +2626,28 @@
     <string name="subtitle_shadow_size">陰影大小</string>
     <string name="subtitle_outline_width">外框寬度</string>
     <string name="subtitle_reset_appearance">重設外觀</string>
+    <string name="calendar_title">日曆</string>
+    <string name="calendar_today">今天</string>
+    <string name="calendar_tomorrow">明天</string>
+    <string name="calendar_yesterday">昨天</string>
+    <string name="calendar_updating">更新中…</string>
+    <string name="calendar_empty_title">沒有即將播出的劇集</string>
+    <string name="calendar_empty_subtitle">媒體庫內影集與你正在觀看節目的新劇集會顯示在這裡</string>
+    <string name="calendar_view_month">月</string>
+    <string name="calendar_view_agenda">議程</string>
+    <string name="calendar_previous_month">上個月</string>
+    <string name="calendar_next_month">下個月</string>
+    <string name="calendar_day_empty">沒有播出內容</string>
+    <string name="calendar_aired">已播出</string>
+    <string name="calendar_upcoming">即將播出</string>
+    <string name="calendar_premiere">首播</string>
+    <string name="calendar_next_airing">下一集：%1$s</string>
+    <plurals name="calendar_episode_count">
+        <item quantity="one">%1$d 集</item>
+        <item quantity="other">%1$d 集</item>
+    </plurals>
+    <string name="player_android_libmpv_output_gpu_next_desc">現代 libmpv 渲染器，提供更高品質的處理。</string>
+    <string name="player_android_libmpv_output_gpu_desc">適用於對 GPU next 有問題之裝置的相容性渲染器。</string>
     <string name="settings_playback_buffer_adaptive_vod">電影和劇集自動調整緩衝（實驗性）</string>
     <string name="settings_playback_buffer_adaptive_vod_description">播放電影和劇集時讓 ExoPlayer 少用記憶體。倒轉可能需要重新載入影片。</string>
     <string name="livetv_sports_used_backup">已用備用</string>
@@ -2833,26 +2855,4 @@
     <string name="livetv_xtream_lineup_url">M3U 播放清單網址（選填）</string>
     <string name="livetv_xtream_lineup_description">透過此 Xtream 登入播放時，使用 M3U 中的頻道名稱、群組與順序。未符合的項目會被略過。留空則使用 Xtream 頻道列表。請在「節目表」中另外加入 XMLTV 連結。</string>
     <string name="livetv_xtream_lineup_invalid_url">請輸入有效的 HTTP 或 HTTPS 播放清單網址。</string>
-    <string name="calendar_title">日曆</string>
-    <string name="calendar_today">今天</string>
-    <string name="calendar_tomorrow">明天</string>
-    <string name="calendar_yesterday">昨天</string>
-    <string name="calendar_updating">更新中…</string>
-    <string name="calendar_empty_title">沒有即將播出的劇集</string>
-    <string name="calendar_empty_subtitle">媒體庫內影集與你正在觀看節目的新劇集會顯示在這裡</string>
-    <string name="calendar_view_month">月</string>
-    <string name="calendar_view_agenda">議程</string>
-    <string name="calendar_previous_month">上個月</string>
-    <string name="calendar_next_month">下個月</string>
-    <string name="calendar_day_empty">沒有播出內容</string>
-    <string name="calendar_aired">已播出</string>
-    <string name="calendar_upcoming">即將播出</string>
-    <string name="calendar_premiere">首播</string>
-    <string name="calendar_next_airing">下一集：%1$s</string>
-    <plurals name="calendar_episode_count">
-        <item quantity="one">%1$d 集</item>
-        <item quantity="other">%1$d 集</item>
-    </plurals>
-    <string name="player_android_libmpv_output_gpu_next_desc">現代 libmpv 渲染器，提供更高品質的處理。</string>
-    <string name="player_android_libmpv_output_gpu_desc">適用於對 GPU next 有問題之裝置的相容性渲染器。</string>
 </resources>

@@ -508,60 +508,62 @@ fun ProfileEditScreen(
                     isSaving = true
                     createError = null
                     scope.launch {
-                        val avatarColorHex = visibleAvatarItem?.bgColor ?: fallbackColorHex
-                        if (isNew) {
-                            val creation = ProfileRepository.createProfile(
-                                name = name,
-                                avatarColorHex = avatarColorHex,
-                                avatarId = if (customAvatarUrl == null) selectedAvatarId else null,
-                                avatarUrl = customAvatarUrl,
-                                usesPrimaryAddons = usesPrimaryAddons,
-                            )
-                            val newProfileIndex = when (creation) {
-                                is ProfileCreationResult.Created -> creation.index
-                                else -> {
-                                    createError = when (creation) {
-                                        ProfileCreationResult.Failed -> Res.string.profile_create_failed
-                                        ProfileCreationResult.LimitReached -> Res.string.profile_create_limit_reached
-                                        ProfileCreationResult.SignInRequired -> Res.string.profile_create_sign_in_required
-                                        is ProfileCreationResult.Created -> error("Handled above")
+                        val result = try {
+                            val avatarColorHex = visibleAvatarItem?.bgColor ?: fallbackColorHex
+                            if (isNew) {
+                                ProfileRepository.createProfile(
+                                    name = name,
+                                    avatarColorHex = avatarColorHex,
+                                    avatarId = if (customAvatarUrl == null) selectedAvatarId else null,
+                                    avatarUrl = customAvatarUrl,
+                                    usesPrimaryAddons = usesPrimaryAddons,
+                                )
+                            } else {
+                                ProfileRepository.updateProfile(
+                                    profileIndex = currentProfile!!.profileIndex,
+                                    name = name,
+                                    avatarColorHex = avatarColorHex,
+                                    avatarId = if (customAvatarUrl == null) selectedAvatarId else null,
+                                    avatarUrl = customAvatarUrl,
+                                    profileBackgroundId = selectedBackgroundId,
+                                    profileBackgroundUrl = selectedBackgroundUrl,
+                                    usesPrimaryAddons = usesPrimaryAddons,
+                                )
+                                ProfileCreationResult.Created(currentProfile.profileIndex)
+                            }
+                        } finally {
+                            isSaving = false
+                        }
+                        when (result) {
+                            is ProfileCreationResult.Created -> {
+                                // Live TV fork: a new profile can start as a copy of another one's settings.
+                                val sourceId = createSourceProfileId
+                                val newProfileIndex = result.index.takeIf { isNew }
+                                if (newProfileIndex != null && sourceId != null) {
+                                    val sourceName = profileState.profiles
+                                        .firstOrNull { it.profileIndex == sourceId }?.name.orEmpty()
+                                    isSaving = true
+                                    val copied = try {
+                                        copyProfileSettings(
+                                            sourceProfileId = sourceId,
+                                            targetProfileId = newProfileIndex,
+                                            copyProviderCredentials = createCopyCredentials,
+                                            copyLiveTv = true,
+                                            keepMatched = createKeepMatched,
+                                        )
+                                    } finally {
+                                        isSaving = false
                                     }
-                                    isSaving = false
-                                    return@launch
+                                    createFeedbackSourceName = sourceName
+                                    createFeedbackFailed = copied.isFailure
+                                    showCreateFeedback = true
+                                } else {
+                                    onSaved()
                                 }
                             }
-                            val sourceId = createSourceProfileId
-                            if (sourceId != null) {
-                                val sourceName = profileState.profiles
-                                    .firstOrNull { it.profileIndex == sourceId }?.name.orEmpty()
-                                val result = copyProfileSettings(
-                                    sourceProfileId = sourceId,
-                                    targetProfileId = newProfileIndex,
-                                    copyProviderCredentials = createCopyCredentials,
-                                    copyLiveTv = true,
-                                    keepMatched = createKeepMatched,
-                                )
-                                isSaving = false
-                                createFeedbackSourceName = sourceName
-                                createFeedbackFailed = result.isFailure
-                                showCreateFeedback = true
-                            } else {
-                                isSaving = false
-                                onSaved()
-                            }
-                        } else {
-                            ProfileRepository.updateProfile(
-                                profileIndex = currentProfile!!.profileIndex,
-                                name = name,
-                                avatarColorHex = avatarColorHex,
-                                avatarId = if (customAvatarUrl == null) selectedAvatarId else null,
-                                avatarUrl = customAvatarUrl,
-                                profileBackgroundId = selectedBackgroundId,
-                                profileBackgroundUrl = selectedBackgroundUrl,
-                                usesPrimaryAddons = usesPrimaryAddons,
-                            )
-                            isSaving = false
-                            onSaved()
+                            ProfileCreationResult.Failed -> createError = Res.string.profile_create_failed
+                            ProfileCreationResult.LimitReached -> createError = Res.string.profile_create_limit_reached
+                            ProfileCreationResult.SignInRequired -> createError = Res.string.profile_create_sign_in_required
                         }
                     }
                 },

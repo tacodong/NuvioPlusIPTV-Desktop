@@ -174,11 +174,10 @@ internal class AndroidDownloadScheduler(val context: Context) {
             currentCoroutineContext().ensureActive()
             if (!isActive(transfer)) return@withLock false
             var lastProgressAt = 0L
-            val onHeaders = { total: Long?, validator: String? ->
+            val onHeaders: (Long?, String?) -> Unit = { total, validator ->
                 updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
-                Unit
             }
-            val onTransferProgress = { bytes: Long, total: Long? ->
+            val progress: (Long, Long?) -> Unit = { bytes, total ->
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastProgressAt >= 1_000L || bytes == total) {
                     lastProgressAt = now
@@ -189,7 +188,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
             }
             val folder = transfer.item.folder
             if (folder != null) {
-                downloadToFolder(transfer, folder, client, onHeaders, onTransferProgress)
+                downloadToFolder(transfer, folder, client, onHeaders, progress)
                 return@withLock false
             }
             val torrentSource = transfer.item.torrentSource
@@ -201,7 +200,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
                     source = torrentSource,
                     directory = directory,
                     onHeaders = onHeaders,
-                    onProgress = onTransferProgress,
+                    onProgress = progress,
                 )
                 else -> transferAndroidDownload(
                     item = transfer.item,
@@ -209,7 +208,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
                     validator = transfer.validator,
                     client = client,
                     onHeaders = onHeaders,
-                    onProgress = onTransferProgress,
+                    onProgress = progress,
                 )
             }
             currentCoroutineContext().ensureActive()

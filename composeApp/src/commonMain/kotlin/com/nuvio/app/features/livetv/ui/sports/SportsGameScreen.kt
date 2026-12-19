@@ -1204,6 +1204,7 @@ private fun ReplayRow(m: ChannelMatch, sides: List<Side>, onPlay: () -> Unit) {
     val tokens = MaterialTheme.nuvio
     val how = m.how.text()
     val kind = (m.how as? MatchReason.Video)?.kind
+    val how = m.how.text()
     // The kind stays an internal code; only the displayed word comes from resources.
     val tag = when {
         kind == VideoKind.FULL_GAME || kind == VideoKind.REPLAY -> Res.string.iptv_sports_replay_full_game to true

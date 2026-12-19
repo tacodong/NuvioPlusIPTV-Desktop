@@ -273,6 +273,7 @@ object ProfileRepository {
         avatarUrl: String? = null,
         usesPrimaryAddons: Boolean = false,
     ): ProfileCreationResult = profileCreationMutex.withLock {
+        lastCreatedProfileIndex = null
         val authState = AuthRepository.state.value as? AuthState.Authenticated
             ?: return@withLock ProfileCreationResult.SignInRequired
         val existing = if (authState.isAnonymous) {

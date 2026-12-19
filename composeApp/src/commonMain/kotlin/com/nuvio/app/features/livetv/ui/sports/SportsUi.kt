@@ -181,8 +181,8 @@ internal fun startLabel(ev: SportsEvent, use24h: Boolean): String = when {
 /** What the corner of a card says: the game clock, "Started 1:00", "Final", or the start time. */
 @Composable
 internal fun cornerStatus(ev: SportsEvent, use24h: Boolean, hideScores: Boolean): String = when (ev.state) {
-    GameState.LIVE -> if (!hideScores && ev.source != EventSource.GUIDE && ev.hasScore) ev.displayStatus() ?: stringResource(Res.string.livetv_sports_started_at, clockText(ev.startMs, use24h))
-    else stringResource(Res.string.livetv_sports_started_at, clockText(ev.startMs, use24h))
+    GameState.LIVE -> ev.displayStatus()?.takeIf { !hideScores && ev.source != EventSource.GUIDE && ev.hasScore }
+        ?: stringResource(Res.string.livetv_sports_started_at, clockText(ev.startMs, use24h))
     GameState.POST -> if (ev.source == EventSource.GUIDE) stringResource(Res.string.livetv_sports_ended) else (ev.displayStatus() ?: stringResource(Res.string.livetv_sports_final))
     GameState.OFF -> ev.displayStatus() ?: stringResource(Res.string.iptv_sports_postponed)
     GameState.PRE -> startLabel(ev, use24h)
