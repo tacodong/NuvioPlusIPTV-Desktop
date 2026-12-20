@@ -15,6 +15,8 @@ import com.nuvio.app.features.livetv.data.optString
 import com.nuvio.app.features.livetv.data.parseBackupFile
 import com.nuvio.app.features.livetv.data.parseObject
 import com.nuvio.app.features.livetv.model.PlaylistSource
+import com.nuvio.app.features.sharing.SharingBackup
+import com.nuvio.app.features.sharing.SharingPlatform
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -283,11 +285,12 @@ class LiveTvBackupFileTest {
 
         // Legacy global offsets migrate onto sources and reset to zero. Every other key and
         // type tag must round-trip unchanged; source records are checked in full below.
-        val sharing = com.nuvio.app.features.sharing.SharingBackup
-        assertNotNull(sharing.decode(exported))
+        val sharingAvailable = SharingPlatform.available
+        assertEquals(sharingAvailable, SharingBackup.decode(exported) != null, "sharing metadata presence")
         val canonical = buildJsonObject {
-            put(sharing.KEY, sharing.encode(JsonObject(emptyMap())))
-            put(LiveTvKeys.onDemandArtworkSource, str("TMDB"))
+            if (sharingAvailable) {
+                put(SharingBackup.KEY, SharingBackup.encode(SharingPlatform.export(backup = true)))
+            }
             original.forEach { (key, value) -> put(key, value) }
             put(LiveTvKeys.epgOffset, int(0))
             put(LiveTvKeys.catchupShift, int(0))
