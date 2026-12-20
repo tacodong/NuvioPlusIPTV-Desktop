@@ -306,10 +306,11 @@ internal object LiveTvDriveSync {
             // Another device saved since we last synced: combine its changes with ours first.
             val remote = if (isDesktop) readRemoteCopy(token) else if (!replaceRemote) remoteCopy(token) else null
             remote?.let { copy ->
+                if (replaceRemote) return@let // desktop read it only to keep the peer Hide scores
                 val remoteData = copy.optJSONObject("data")?.let { projectXtreamBackupHosts(it) }
                 savedDeviceSettings = remoteData
                 val base = readBase()
-                if (!replaceRemote && remoteData != null && remoteData.toString() != base?.toString()) {
+                if (remoteData != null && remoteData.toString() != base?.toString()) {
                     val merged = merge(base, local = data, remote = remoteData, localWinsWithoutBase = true, removedHere = removedHere)
                     if (merged.toString() != data.toString()) applyLocally(merged)
                     data = merged
