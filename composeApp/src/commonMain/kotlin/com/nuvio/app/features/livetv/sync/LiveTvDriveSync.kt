@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.sync
 
+import com.nuvio.app.isDesktop
 import com.nuvio.app.features.livetv.data.LiveTvBackup
 import com.nuvio.app.features.livetv.data.LiveTvBackupApply
 import com.nuvio.app.features.livetv.data.DeviceLocalSettingsBackup
@@ -10,6 +11,7 @@ import com.nuvio.app.features.livetv.data.LiveTvRepository
 import com.nuvio.app.features.livetv.data.MobileSetupSettings
 import com.nuvio.app.features.livetv.data.UsenetBackupCompatibility
 import com.nuvio.app.features.livetv.data.asString
+import com.nuvio.app.features.livetv.data.SportsHideScoresSync
 import com.nuvio.app.features.livetv.data.exportForSync
 import com.nuvio.app.features.livetv.data.exportForBackup
 import com.nuvio.app.features.livetv.data.projectXtreamBackupHosts
@@ -302,11 +304,12 @@ internal object LiveTvDriveSync {
             val hash0 = store.sha256(data.toString())
             if (!force && hash0 == store.getString(KEY_LAST_HASH)) return@runCatching false
             // Another device saved since we last synced: combine its changes with ours first.
-            if (!replaceRemote) remoteCopy(token)?.let { remote ->
-                val remoteData = remote.optJSONObject("data")?.let { projectXtreamBackupHosts(it) }
+            val remote = if (isDesktop) readRemoteCopy(token) else if (!replaceRemote) remoteCopy(token) else null
+            remote?.let { copy ->
+                val remoteData = copy.optJSONObject("data")?.let { projectXtreamBackupHosts(it) }
                 savedDeviceSettings = remoteData
                 val base = readBase()
-                if (remoteData != null && remoteData.toString() != base?.toString()) {
+                if (!replaceRemote && remoteData != null && remoteData.toString() != base?.toString()) {
                     val merged = merge(base, local = data, remote = remoteData, localWinsWithoutBase = true, removedHere = removedHere)
                     if (merged.toString() != data.toString()) applyLocally(merged)
                     data = merged
@@ -321,6 +324,8 @@ internal object LiveTvDriveSync {
             }
             val hash = store.sha256(DeviceLocalSettingsBackup.forSync(data).toString())
             val now = LiveTvClock.nowMs()
+            // A whole-file write must not delete the toggle already saved by a TV or phone.
+            data = SportsHideScoresSync.wire(data, remote?.optJSONObject("data"))
             val body = LiveTvBackup.envelope(data, now, deviceId, LiveTvFiles.deviceName).toString()
             val fileId = fileId(token)
             if (fileId == null) {
@@ -392,7 +397,9 @@ internal object LiveTvDriveSync {
             store.putString(KEY_LAST_HASH, store.sha256(DeviceLocalSettingsBackup.forSync(remoteData).toString()))
             writeBase(remoteData)
             // Our own changes were kept on top: send the combined setup back up.
-            if (data.toString() != remoteData.toString()) scope.launch { delay(2_000); runCatching { push(force = false) } }
+            val comparableRemote = SportsHideScoresSync.wire(remoteData)
+            val comparableData = SportsHideScoresSync.wire(data)
+            if (comparableData.toString() != comparableRemote.toString()) scope.launch { delay(2_000); runCatching { push(force = false) } }
             true
         }
         val applied = result.getOrNull() == true
@@ -434,10 +441,12 @@ internal object LiveTvDriveSync {
         }
     }
 
-    private suspend fun remoteCopy(token: String): JsonObject? = runCatching {
+    private suspend fun remoteCopy(token: String): JsonObject? = runCatching { readRemoteCopy(token) }.getOrNull()
+
+    private suspend fun readRemoteCopy(token: String): JsonObject? {
         val fileId = fileId(token) ?: return null
-        parseObject(execute("GET", "https://www.googleapis.com/drive/v3/files/$fileId?alt=media", token))
-    }.getOrNull()
+        return parseObject(execute("GET", "https://www.googleapis.com/drive/v3/files/$fileId?alt=media", token))
+    }
 
     /**
      * Combines two setups setting by setting: whatever this device changed since the last sync

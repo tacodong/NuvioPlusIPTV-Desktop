@@ -84,7 +84,8 @@ internal object LiveTvBackup {
      * state: excluded keys stay as they are, and each source this device already had keeps its
      * download status. [Imported.changed] lists playlists whose address or login changed.
      */
-    fun importInto(local: Map<String, PrefValue>, data: JsonObject, restoreDeviceSettings: Boolean = false): Imported {
+    fun importInto(local: Map<String, PrefValue>, incoming: JsonObject, restoreDeviceSettings: Boolean = false): Imported {
+        val data = if (restoreDeviceSettings) incoming else SportsHideScoresSync.wire(incoming)
         UsenetBackupCompatibility.validate(data)
         val changed = HashSet<String>()
         val p = local.toMutableMap()
@@ -143,6 +144,7 @@ internal object LiveTvBackup {
             }
         }
         if (restoreDeviceSettings) p.putAll(DeviceLocalSettingsBackup.values(data))
+        else SportsHideScoresSync.keepLocal(local, p)
         return Imported(p, changed)
     }
 
@@ -228,7 +230,9 @@ internal fun LiveTvPreferencesStore.importFromSync(
     val preferences = if (usesPlatformVpnBackup && (nativeVpnRestored || !applyVpnBackup)) {
         JsonObject(portable.filterKeys { it != "vpn_profiles_v1" })
     } else portable
-    val incoming = if (restoreDeviceSettings) JsonObject(preferences + DeviceLocalSettingsBackup.entries(data)) else preferences
+    val incoming = if (restoreDeviceSettings) {
+        SportsHideScoresSync.wire(JsonObject(preferences + DeviceLocalSettingsBackup.entries(data)), data, keepSavedBridges = false)
+    } else preferences
     val fullSetup = LiveTvBackup.syncHasSources(preferences)
     var changed: Set<String> = emptySet()
     var nativeChoices = emptyMap<String, PrefValue>()

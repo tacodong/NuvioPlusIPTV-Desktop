@@ -160,7 +160,7 @@ internal object SharingTransfer {
     data class Incoming(val field: SharingField,val profile: Int,val scope: SharingScope,val value: JsonElement?,val identity:String?=null,val shared:Boolean=false)
     fun incoming(key: String,entry: JsonElement,force:Boolean=false): Incoming? {
         val (field,profile)=bridge(key) ?: return null
-        if(profile !in 1..20 || (if(force) field.ownerManaged || (field.owner=="live" && !field.profiled) else !field.canBridge) || (!force && !(if(isShared(key)) SharingPolicy.current.canSyncShared(field) else SharingPolicy.current.canSync(field,profile)))) return null
+        if(field.deviceWideSportsHideScores || profile !in 1..20 || (if(force) field.ownerManaged || (field.owner=="live" && !field.profiled) else !field.canBridge) || (!force && !(if(isShared(key)) SharingPolicy.current.canSyncShared(field) else SharingPolicy.current.canSync(field,profile)))) return null
         val outer=entry as? JsonObject ?: return null
         if(outer["t"]?.jsonPrimitive?.content!="str") return null
         val text=outer["v"]?.jsonPrimitive?.content ?: return null

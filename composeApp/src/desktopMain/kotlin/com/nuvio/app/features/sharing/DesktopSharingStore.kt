@@ -55,7 +55,7 @@ internal class DesktopSharingStore(
 
     fun export(backup:Boolean): JsonObject = buildJsonObject {
         for(profile in slots().keys.ifEmpty { setOf(1) }) {
-            val fields=SharingCatalog.fields.filter { DesktopSharingKeys.supports(it) && (it.profiled || profile==1) && (if(backup) !it.ownerManaged && (it.owner!="live" || it.profiled) else it.canBridge) && (backup || SharingPolicy.current.canSync(it,profile)) &&
+            val fields=SharingCatalog.fields.filter { DesktopSharingKeys.supports(it) && !it.deviceWideSportsHideScores && (it.profiled || profile==1) && (if(backup) !it.ownerManaged && (it.owner!="live" || it.profiled) else it.canBridge) && (backup || SharingPolicy.current.canSync(it,profile)) &&
                 (backup || SharingPolicy.current.isManaged(it,profile) || (it.owner.startsWith("native:") && it.coreFeature in setOf("home_catalog_settings","library_display_settings","torrent_settings","discover_selection","sentry","profile_preferences"))) }
             val values=read(profile,fields.filter { it.owner!="live" })+readLive(profile,fields.filter { it.owner=="live" })
             for(field in fields) put(SharingTransfer.wire(field,profile),SharingTransfer.entry(field,profile,values[field.id],if(field.profiled && SharingPolicy.current.scope(field,profile)!=SharingScope.ALL_PROFILES) slots()[profile] else null))
