@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
@@ -52,6 +53,8 @@ import com.nuvio.app.core.ui.FloatingNavigationItem
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.rememberNuvioNavBarScrollState
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
+import com.nuvio.app.features.livetv.ui.MediaPages
+import com.nuvio.app.features.livetv.ui.MediaPagesInline
 import com.nuvio.app.features.livetv.sports.SportsRepository
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
 import com.nuvio.app.features.profiles.NuvioProfile
@@ -71,6 +74,7 @@ import nuvio.composeapp.generated.resources.livetv_sports
 import nuvio.composeapp.generated.resources.compose_nav_settings
 import nuvio.composeapp.generated.resources.sidebar_library
 import nuvio.composeapp.generated.resources.sidebar_search
+import nuvio.composeapp.generated.resources.phone_menu_more
 import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun MainTabsDestination(
@@ -139,68 +143,127 @@ internal fun MainTabsDestination(
             val availableTab = sportsNavigationFallback(selectedTab, showSportsTab, showLiveTvTab)
             if (rootRouteActive && availableTab != selectedTab) onTabSelected(availableTab)
         }
-        val needsFloatingNavigationItems = useDesktopTopBar ||
-            (isTabletLayout && !useNativeBottomTabs && !isDesktop) ||
-            (!isDesktop && !isTabletLayout && !useNativeBottomTabs && navBarStyleSetting != NavBarStyle.CLASSIC)
-        val floatingNavigationItems = if (needsFloatingNavigationItems) {
-            listOfNotNull(
+        // Settings › Menu & Features: the pages the person put in the bar, then More for the rest.
+        // iPhone's own (native) tab bar keeps the fixed tabs below.
+        val useMenu = PhoneMenu.supported && !useNativeNavigation
+        LaunchedEffect(useMenu) { PhoneMenu.setInUse(useMenu) }
+        val menuLayout by remember { PhoneMenu.layout }.collectAsStateWithLifecycle(PhoneMenu.current())
+        val visiblePages = rememberVisibleMenuPages()
+        val barPages = PhoneMenu.barPages(menuLayout, visiblePages)
+        val showMore = PhoneMenu.morePages(menuLayout, visiblePages).isNotEmpty()
+        val pageLabels = MenuPage.entries.associateWith { it.label() }
+        val moreLabel = stringResource(Res.string.phone_menu_more)
+        val profileLabel = stringResource(Res.string.compose_nav_profile)
+        val selectedMenuPage = MenuPage.ofTab(selectedTab)
+        val moreSelected = selectedTab == AppScreenTab.More ||
+            (useMenu && selectedMenuPage != null && selectedMenuPage !in barPages)
+        // NuTube and Music show as pages above the menu bar: their item is the lit one while they're open.
+        val mediaShowing by MediaPages.showing.collectAsStateWithLifecycle()
+        fun pageSelected(page: MenuPage) = when {
+            page == MenuPage.NuTube -> mediaShowing == MediaPages.VIDEOS
+            page == MenuPage.Music -> mediaShowing == MediaPages.MUSIC
+            mediaShowing != null -> false
+            else -> page.tab != null && page.tab == selectedTab
+        }
+        fun openPage(page: MenuPage) {
+            val tab = page.tab
+            // Any other page leaves NuTube or Music.
+            if (page != MenuPage.NuTube && page != MenuPage.Music) MediaPages.close()
+            if (tab != null) onTabSelected(tab) else tabActions.onOpenMenuPage(page)
+        }
+        LaunchedEffect(rootRouteActive, selectedTab, showMore, useMenu) {
+            if (rootRouteActive && selectedTab == AppScreenTab.More && (!useMenu || !showMore)) onTabSelected(AppScreenTab.Home)
+        }
+        val menuItems = barPages.map { page ->
+            if (page == MenuPage.Settings) {
                 FloatingNavigationItem(
-                    selected = selectedTab == AppScreenTab.Home,
-                    focusKey = AppScreenTab.Home.navigationFocusKey,
-                    onClick = { onTabSelected(AppScreenTab.Home) },
-                    icon = Icons.Filled.Home,
-                    label = stringResource(Res.string.compose_nav_home),
-                ),
-                FloatingNavigationItem(
-                    selected = selectedTab == AppScreenTab.Search,
-                    focusKey = AppScreenTab.Search.navigationFocusKey,
-                    onClick = { onTabSelected(AppScreenTab.Search) },
-                    drawable = Res.drawable.sidebar_search,
-                    label = stringResource(Res.string.compose_nav_search),
-                ),
-                FloatingNavigationItem(
-                    selected = selectedTab == AppScreenTab.Library,
-                    focusKey = AppScreenTab.Library.navigationFocusKey,
-                    onClick = { onTabSelected(AppScreenTab.Library) },
-                    drawable = Res.drawable.sidebar_library,
-                    label = stringResource(Res.string.compose_nav_library),
-                ),
-                if (showLiveTvTab) FloatingNavigationItem(
-                    selected = selectedTab == AppScreenTab.LiveTv,
-                    focusKey = AppScreenTab.LiveTv.navigationFocusKey,
-                    onClick = { onTabSelected(AppScreenTab.LiveTv) },
-                    icon = Icons.Filled.LiveTv,
-                    label = liveTvLabel,
-                ) else null,
-                if (showSportsTab) FloatingNavigationItem(
-                    selected = selectedTab == AppScreenTab.Sports,
-                    focusKey = AppScreenTab.Sports.navigationFocusKey,
-                    onClick = { onTabSelected(AppScreenTab.Sports) },
-                    icon = Icons.Filled.SportsSoccer,
-                    label = sportsLabel,
-                ) else null,
-                FloatingNavigationItem(
-                    selected = selectedTab == AppScreenTab.Settings,
-                    focusKey = AppScreenTab.Settings.navigationFocusKey,
-                    onClick = { onTabSelected(AppScreenTab.Settings) },
-                    label = stringResource(if (isDesktop) Res.string.compose_nav_settings else Res.string.compose_nav_profile),
+                    selected = mediaShowing == null && selectedTab == AppScreenTab.Settings,
+                    onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Settings) },
+                    label = profileLabel,
                     content = { onClick ->
                         ProfileSwitcherTab(
-                            selected = selectedTab == AppScreenTab.Settings,
+                            selected = mediaShowing == null && selectedTab == AppScreenTab.Settings,
                             onClick = onClick,
                             onProfileSelected = onProfileSelected,
                             onAddProfileRequested = onAddProfileRequested,
                             hazeState = navBarHazeState,
-                            onPopupStateChanged = { isTopProfileSwitcherOpen = it },
-                            avatarSize = if (isDesktop && screenWidth < 800.dp) 26 else if (isDesktop && screenWidth > 1600.dp) 30 else 28,
-                            popupBelowAnchor = isDesktop || isTabletLayout,
+                            popupBelowAnchor = isTabletLayout,
                         )
                     },
-                ),
-            )
-        } else {
-            emptyList()
-        }
+                )
+            } else {
+                FloatingNavigationItem(
+                    selected = pageSelected(page),
+                    onClick = { openPage(page) },
+                    icon = if (page.drawable == null) page.vector else null,
+                    drawable = page.drawable,
+                    label = pageLabels.getValue(page),
+                )
+            }
+        } + listOfNotNull(
+            if (showMore) FloatingNavigationItem(
+                selected = mediaShowing == null && moreSelected,
+                onClick = { MediaPages.close(); onTabSelected(AppScreenTab.More) },
+                icon = MoreTabIcon,
+                label = moreLabel,
+            ) else null,
+        )
+        val legacyNavigationItems = listOfNotNull(
+            FloatingNavigationItem(
+                selected = mediaShowing == null && selectedTab == AppScreenTab.Home,
+                focusKey = AppScreenTab.Home.navigationFocusKey,
+                onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Home) },
+                icon = Icons.Filled.Home,
+                label = stringResource(Res.string.compose_nav_home),
+            ),
+            FloatingNavigationItem(
+                selected = mediaShowing == null && selectedTab == AppScreenTab.Search,
+                focusKey = AppScreenTab.Search.navigationFocusKey,
+                onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Search) },
+                drawable = Res.drawable.sidebar_search,
+                label = stringResource(Res.string.compose_nav_search),
+            ),
+            FloatingNavigationItem(
+                selected = mediaShowing == null && selectedTab == AppScreenTab.Library,
+                focusKey = AppScreenTab.Library.navigationFocusKey,
+                onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Library) },
+                drawable = Res.drawable.sidebar_library,
+                label = stringResource(Res.string.compose_nav_library),
+            ),
+            if (showLiveTvTab) FloatingNavigationItem(
+                selected = mediaShowing == null && selectedTab == AppScreenTab.LiveTv,
+                focusKey = AppScreenTab.LiveTv.navigationFocusKey,
+                onClick = { MediaPages.close(); onTabSelected(AppScreenTab.LiveTv) },
+                icon = Icons.Filled.LiveTv,
+                label = liveTvLabel,
+            ) else null,
+            if (showSportsTab) FloatingNavigationItem(
+                selected = mediaShowing == null && selectedTab == AppScreenTab.Sports,
+                focusKey = AppScreenTab.Sports.navigationFocusKey,
+                onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Sports) },
+                icon = Icons.Filled.SportsSoccer,
+                label = sportsLabel,
+            ) else null,
+            FloatingNavigationItem(
+                selected = mediaShowing == null && selectedTab == AppScreenTab.Settings,
+                focusKey = AppScreenTab.Settings.navigationFocusKey,
+                onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Settings) },
+                label = stringResource(if (isDesktop) Res.string.compose_nav_settings else Res.string.compose_nav_profile),
+                content = { onClick ->
+                    ProfileSwitcherTab(
+                        selected = mediaShowing == null && selectedTab == AppScreenTab.Settings,
+                        onClick = onClick,
+                        onProfileSelected = onProfileSelected,
+                        onAddProfileRequested = onAddProfileRequested,
+                        hazeState = navBarHazeState,
+                        onPopupStateChanged = { isTopProfileSwitcherOpen = it },
+                        avatarSize = if (isDesktop && screenWidth < 800.dp) 26 else if (isDesktop && screenWidth > 1600.dp) 30 else 28,
+                        popupBelowAnchor = isDesktop || isTabletLayout,
+                    )
+                },
+            ),
+        )
+        val floatingNavigationItems = if (useMenu) menuItems else legacyNavigationItems
 
         Scaffold(
             modifier = Modifier
@@ -209,49 +272,88 @@ internal fun MainTabsDestination(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0),
             bottomBar = {
-                if (!isDesktop && !isTabletLayout && !useNativeBottomTabs && navBarStyleSetting == NavBarStyle.CLASSIC) {
-                    NuvioClassicNavigationBar(itemCount = 4 + (if (showLiveTvTab) 1 else 0) + (if (showSportsTab) 1 else 0)) {
+                if (!isTabletLayout && !useNativeBottomTabs && navBarStyleSetting == NavBarStyle.CLASSIC && useMenu) {
+                    NuvioClassicNavigationBar(itemCount = floatingNavigationItems.size) {
+                        barPages.forEach { page ->
+                            val drawable = page.drawable
+                            when {
+                                page == MenuPage.Settings -> NavItem(
+                                    selected = mediaShowing == null && selectedTab == AppScreenTab.Settings,
+                                    onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Settings) },
+                                ) {
+                                    ProfileSwitcherTab(
+                                        selected = mediaShowing == null && selectedTab == AppScreenTab.Settings,
+                                        onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Settings) },
+                                        onProfileSelected = onProfileSelected,
+                                        onAddProfileRequested = onAddProfileRequested,
+                                    )
+                                }
+                                drawable != null -> NavItem(
+                                    selected = pageSelected(page),
+                                    onClick = { openPage(page) },
+                                    icon = drawable,
+                                    contentDescription = pageLabels.getValue(page),
+                                )
+                                else -> NavItem(
+                                    selected = pageSelected(page),
+                                    onClick = { openPage(page) },
+                                    icon = page.vector,
+                                    contentDescription = pageLabels.getValue(page),
+                                )
+                            }
+                        }
+                        if (showMore) {
+                            NavItem(
+                                selected = mediaShowing == null && moreSelected,
+                                onClick = { MediaPages.close(); onTabSelected(AppScreenTab.More) },
+                                icon = MoreTabIcon,
+                                contentDescription = moreLabel,
+                            )
+                        }
+                    }
+                } else if (!isDesktop && !isTabletLayout && !useNativeBottomTabs && navBarStyleSetting == NavBarStyle.CLASSIC) {
+                    NuvioClassicNavigationBar(itemCount = floatingNavigationItems.size) {
                         NavItem(
-                            selected = selectedTab == AppScreenTab.Home,
-                            onClick = { onTabSelected(AppScreenTab.Home) },
+                            selected = mediaShowing == null && selectedTab == AppScreenTab.Home,
+                            onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Home) },
                             icon = Icons.Filled.Home,
                             contentDescription = stringResource(Res.string.compose_nav_home),
                         )
                         NavItem(
-                            selected = selectedTab == AppScreenTab.Search,
-                            onClick = { onTabSelected(AppScreenTab.Search) },
+                            selected = mediaShowing == null && selectedTab == AppScreenTab.Search,
+                            onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Search) },
                             icon = Res.drawable.sidebar_search,
                             contentDescription = stringResource(Res.string.compose_nav_search),
                         )
                         NavItem(
-                            selected = selectedTab == AppScreenTab.Library,
-                            onClick = { onTabSelected(AppScreenTab.Library) },
+                            selected = mediaShowing == null && selectedTab == AppScreenTab.Library,
+                            onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Library) },
                             icon = Res.drawable.sidebar_library,
                             contentDescription = stringResource(Res.string.compose_nav_library),
                         )
                         if (showLiveTvTab) {
                             NavItem(
-                                selected = selectedTab == AppScreenTab.LiveTv,
-                                onClick = { onTabSelected(AppScreenTab.LiveTv) },
+                                selected = mediaShowing == null && selectedTab == AppScreenTab.LiveTv,
+                                onClick = { MediaPages.close(); onTabSelected(AppScreenTab.LiveTv) },
                                 icon = Icons.Filled.LiveTv,
                                 contentDescription = liveTvLabel,
                             )
                         }
                         if (showSportsTab) {
                             NavItem(
-                                selected = selectedTab == AppScreenTab.Sports,
-                                onClick = { onTabSelected(AppScreenTab.Sports) },
+                                selected = mediaShowing == null && selectedTab == AppScreenTab.Sports,
+                                onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Sports) },
                                 icon = Icons.Filled.SportsSoccer,
                                 contentDescription = sportsLabel,
                             )
                         }
                         NavItem(
-                            selected = selectedTab == AppScreenTab.Settings,
-                            onClick = { onTabSelected(AppScreenTab.Settings) },
+                            selected = mediaShowing == null && selectedTab == AppScreenTab.Settings,
+                            onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Settings) },
                         ) {
                             ProfileSwitcherTab(
-                                selected = selectedTab == AppScreenTab.Settings,
-                                onClick = { onTabSelected(AppScreenTab.Settings) },
+                                selected = mediaShowing == null && selectedTab == AppScreenTab.Settings,
+                                onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Settings) },
                                 onProfileSelected = onProfileSelected,
                                 onAddProfileRequested = onAddProfileRequested,
                             )
@@ -328,21 +430,15 @@ internal fun MainTabsDestination(
                     movableTabContent(0.dp)
                 }
 
-                if (useFloatingTopBar) {
-                    TabletFloatingTopBar(
-                        selectedTab = selectedTab,
-                        onTabSelected = onTabSelected,
-                        onProfileSelected = onProfileSelected,
-                        onAddProfileRequested = onAddProfileRequested,
-                        navBarStyleSetting = navBarStyleSetting,
-                        isHeroEnabled = homeCatalogSettingsUiState.heroEnabled,
-                        hazeState = navBarHazeState,
-                        scrollState = navBarScrollState,
-                        windowWidth = screenWidth,
-                    )
+                // NuTube or Music opened from the menu bar (or a menu-bar page): a page here, under the bar.
+                if (useMenu && !isTabletLayout && !useNativeBottomTabs && rootRouteActive) {
+                    val barRoom = if (navBarStyleSetting != NavBarStyle.CLASSIC) {
+                        72.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    } else 0.dp
+                    MediaPagesInline(Modifier.fillMaxSize().padding(innerPadding).padding(bottom = barRoom))
                 }
 
-                if (isTabletLayout && !useNativeBottomTabs && !isDesktop) {
+                if (useFloatingTopBar) {
                     val tabletNavBarScrollState = remember { NuvioNavBarScrollState().apply { collapse() } }
                     FloatingNavigationBar(
                         modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 416.dp),

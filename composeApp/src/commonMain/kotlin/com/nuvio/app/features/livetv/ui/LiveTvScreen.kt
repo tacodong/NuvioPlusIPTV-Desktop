@@ -55,7 +55,7 @@ import androidx.compose.material.icons.filled.CalendarViewDay
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Movie
@@ -131,6 +131,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.mobile_videos_enabled
+import nuvio.composeapp.generated.resources.mobile_music_enabled
 import nuvio.composeapp.generated.resources.livetv_add_playlist
 import nuvio.composeapp.generated.resources.livetv_empty_body
 import nuvio.composeapp.generated.resources.livetv_empty_title
@@ -197,6 +199,10 @@ fun LiveTvScreen(
     }
     val playlists by LiveTvPreferences.playlists.collectAsStateWithLifecycle()
     val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
+    val profile by LiveTvPreferences.activeProfile.collectAsStateWithLifecycle()
+    val showVideos = MediaPages.videosAvailable && settings.videosEnabled
+    val menuInUse by com.nuvio.app.PhoneMenu.inUse.collectAsStateWithLifecycle()
+    val showMusic = MediaPages.available && settings.musicEnabled
     val savedPlaylist by PlaylistFilter.selected.collectAsStateWithLifecycle()
     val hasOnDemand by OnDemandRepository.hasContent.collectAsStateWithLifecycle()
     val showOnDemand = hasOnDemand || playlists.any { it.enabled && it.importVod }
@@ -218,7 +224,7 @@ fun LiveTvScreen(
         LiveTvViewState.list
     }.collectAsStateWithLifecycle()
     val status by LiveTvRepository.status.collectAsStateWithLifecycle()
-    val programs by LiveTvRepository.programs.collectAsStateWithLifecycle()
+    val generation by LiveTvRepository.guideGeneration.collectAsStateWithLifecycle()
     val now by produceState(LiveTvClock.nowMs()) {
         while (true) {
             value = LiveTvClock.nowMs()
@@ -274,9 +280,6 @@ fun LiveTvScreen(
     val searchResults by remember(state.visible, query, playlistId) {
         derivedStateOf { LiveTvViewState.search(state.visible.filter { playlistId == null || it.sourceId == playlistId }, query) }
     }
-    val nowNext: Map<String, NowNext> = remember(programs, now) {
-        LiveTvRepository.nowNext(programs.keys, now)
-    }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     // Where the sticky header ends, so the open group's name can sit pinned just under it.
@@ -314,14 +317,21 @@ fun LiveTvScreen(
 
             NuvioScreenHeader(
                 title = stringResource(Res.string.livetv_title),
+                includeStatusBarPadding = !wide,
                 actions = {
-                    if (state.hasSources) {
+                    val videosInOverflow = showVideos && !menuInUse
+                    val musicInOverflow = showMusic && !menuInUse
+                    if (state.hasSources || videosInOverflow || musicInOverflow) {
                         IconButton(onClick = { overflow = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = null, tint = tokens.colors.textPrimary)
+                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(Res.string.livetv_manage_menu), tint = tokens.colors.textPrimary)
                         }
                         Menu(expanded = overflow, onDismissRequest = { overflow = false }) {
-                            MenuItem(text = stringResource(Res.string.livetv_manage_menu), onClick = { overflow = false; onOpenManage() })
-                            MenuItem(text = stringResource(Res.string.livetv_update_now), onClick = { overflow = false; LiveTvRepository.refreshAll(force = true) })
+                            if (videosInOverflow) MenuItem(text = stringResource(Res.string.mobile_videos_enabled), onClick = { overflow = false; MediaPages.open(MediaPages.VIDEOS) })
+                            if (musicInOverflow) MenuItem(text = stringResource(Res.string.mobile_music_enabled), onClick = { overflow = false; MediaPages.open(MediaPages.MUSIC) })
+                            if (state.hasSources) {
+                                MenuItem(text = stringResource(Res.string.livetv_manage_menu), onClick = { overflow = false; onOpenManage() })
+                                MenuItem(text = stringResource(Res.string.livetv_update_now), onClick = { overflow = false; LiveTvRepository.refreshAll(force = true) })
+                            }
                         }
                     }
                 },
@@ -329,6 +339,7 @@ fun LiveTvScreen(
             LiveTvHeaderActions(
                 wide = wide, searching = searching, showOnDemand = showOnDemand, sportsOn = sportsOn,
                 showRecordings = showRecordings, isRecording = recordings.any { it.isRecording },
+                menuInUse = menuInUse,
                 onSearch = { searching = !searching; if (!searching) query = "" }, onOpenGuide = onOpenGuide,
                 onOpenMultiview = onOpenMultiview, onOpenCalendar = onOpenCalendar, onOpenOnDemand = onOpenOnDemand,
                 onOpenSports = onOpenSports, onOpenRecordings = onOpenRecordings, onOpenSettings = onOpenSettings,
@@ -393,6 +404,14 @@ fun LiveTvScreen(
                     ?: sections.firstOrNull { !it.group.locked && it.channels.isNotEmpty() }
                     ?: sections.firstOrNull { !it.group.locked }
                 val isSearching = searching && query.isNotBlank()
+                val displayedChannels = if (isSearching) searchResults else selected?.channels.orEmpty()
+                val channelKeys = remember(displayedChannels) { displayedChannels.map { it.key } }
+                val nowNext = androidx.compose.runtime.key(profile, channelKeys, generation) {
+                    val listings by produceState<Map<String, NowNext>>(emptyMap(), now) {
+                        value = LiveTvRepository.displayedNowNext(channelKeys, now)
+                    }
+                    listings
+                }
                 WideLiveTvBrowser(
                     sections = sections,
                     selected = selected,
@@ -421,7 +440,7 @@ fun LiveTvScreen(
             }
         }
     } else Box(modifier = modifier.fillMaxSize().liveTvSideInsets().onGloballyPositioned { boxTopPx = it.positionInRoot().y }) {
-        NuvioScreen(modifier = Modifier.fillMaxSize(), listState = listState) {
+        NuvioScreen(modifier = Modifier.fillMaxSize(), listState = listState, titleAddsStatusBar = true) {
             stickyHeader { header() }
 
             val guideSearchSources = liveTvSearchSources(settings, LiveTvSearchOrigin.GUIDE)
@@ -437,7 +456,8 @@ fun LiveTvScreen(
                             }
                             items(searchResults.size, key = { "s:" + searchResults[it].key }) { i ->
                                 val c = searchResults[i]
-                                ChannelRow(c, nowNext[c.key], now, c.key in state.favoriteKeys, onClick = { onPlayChannel(c, nowNext[c.key]?.now?.title) }, onLongClick = {
+                                val listing = visibleListing(c.key, now, generation)
+                                ChannelRow(c, listing, now, c.key in state.favoriteKeys, onClick = { onPlayChannel(c, listing?.now?.title) }, onLongClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress); sheetChannelGroupId = c.groupId; sheetChannel = c
                                 })
                             }
@@ -476,10 +496,11 @@ fun LiveTvScreen(
                     if (!isCollapsed) {
                         items(section.channels.size, key = { "$id/" + section.channels[it].key }) { i ->
                             val c = section.channels[i]
-                            ChannelRow(c, nowNext[c.key], now, c.key in state.favoriteKeys, onClick = {
+                            val listing = visibleListing(c.key, now, generation)
+                            ChannelRow(c, listing, now, c.key in state.favoriteKeys, onClick = {
                                 LiveTvListMemory.expanded = expanded.value + id
                                 LiveTvListMemory.saveScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
-                                onPlayChannel(c, nowNext[c.key]?.now?.title)
+                                onPlayChannel(c, listing?.now?.title)
                             }, onLongClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress); sheetChannelGroupId = id; sheetChannel = c
                             }, modifier = Modifier.padding(start = NuvioTokens.Space.s12))
@@ -523,15 +544,16 @@ fun LiveTvScreen(
     }
 
     sheetChannel?.let { channel ->
+        val listing = visibleListing(channel.key, now, generation)
         ChannelActionsSheet(
             channel = channel,
             isFavorite = channel.key in state.favoriteKeys,
             customGroups = state.customGroups,
             currentGroupId = sheetChannelGroupId,
             onDismiss = { sheetChannel = null },
-            onPlay = { onPlayChannel(channel, nowNext[channel.key]?.now?.title) },
+            onPlay = { onPlayChannel(channel, listing?.now?.title) },
             onOpenGuide = onOpenGuide.takeIf { wide },
-            onWatchFromStart = nowNext[channel.key]?.now
+            onWatchFromStart = listing?.now
                 ?.takeIf { LiveTvCatchup.canWatchFromStart(channel, it, now) }
                 ?.let { program -> { onPlayCatchup(channel, program) } },
             extraRows = { close ->
@@ -600,7 +622,7 @@ private fun GroupCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
     ) {
-        GroupIconBox(group, size = 40.dp)
+        if (settings.groupIcons || group.locked) GroupIconBox(group, size = 40.dp)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s4)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
                 Text(
@@ -639,7 +661,7 @@ private fun GroupCard(
                             ChannelLogo(it, width = 30.dp, height = 20.dp, inset = NuvioTokens.Space.s2, radius = NuvioTokens.Radius.xs)
                         }
                     }
-                    Text(
+                    if (settings.showGroupCounts) Text(
                         text = if (group.count == 1) stringResource(Res.string.livetv_group_one_channel) else stringResource(Res.string.livetv_group_channels, group.count),
                         style = MaterialTheme.typography.labelMedium,
                         color = tokens.colors.textMuted,
@@ -682,7 +704,8 @@ private fun PinnedGroupBar(group: ChannelGroup, onClose: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s10),
     ) {
-        GroupIconBox(group, size = 28.dp)
+        val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
+        if (settings.groupIcons || group.locked) GroupIconBox(group, size = 28.dp)
         Text(
             text = group.title,
             style = MaterialTheme.typography.titleSmall,
@@ -817,7 +840,7 @@ internal fun ChannelRow(
                             style = MaterialTheme.typography.bodyLarge,
                             color = tokens.colors.textPrimary,
                             fontWeight = FontWeight.Medium,
-                            maxLines = 1,
+                            maxLines = if (settings.twoLineChannelNames) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -841,7 +864,8 @@ internal fun ChannelRow(
             }
             if (current != null) {
                 Text(
-                    text = localizedGuideTitle(current.title) + (current.episode?.let { "  ·  $it" } ?: ""),
+                    text = (if (settings.showProgramTimes) formatClock(current.startMs) + " – " + formatClock(current.stopMs) + "  " else "") +
+                        localizedGuideTitle(current.title) + (current.episode?.takeIf { settings.showEpisodeNumbers }?.let { "  ·  $it" } ?: ""),
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (showName) tokens.colors.textSecondary else tokens.colors.textPrimary,
                     fontWeight = if (showName) FontWeight.Normal else FontWeight.Medium,
@@ -975,16 +999,22 @@ internal fun LiveTvHeaderActions(
     onOpenSports: () -> Unit,
     onOpenRecordings: () -> Unit,
     onOpenSettings: () -> Unit,
+    menuInUse: Boolean = false,
 ) {
     val tokens = MaterialTheme.nuvio
     val headerActions = buildList {
         add(HeaderAction(Icons.Filled.Search, stringResource(Res.string.livetv_search_hint), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_header_search), showClose = searching, onClick = onSearch))
         add(HeaderAction(Icons.Filled.CalendarViewDay, stringResource(Res.string.livetv_guide), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_header_guide)) { onOpenGuide() })
-        if (isMultiviewSupported) add(HeaderAction(Icons.Filled.GridView, "Multiview", tokens.colors.textPrimary, short = "Multiview") { onOpenMultiview() })
-        add(HeaderAction(Icons.Filled.CalendarMonth, stringResource(Res.string.livetv_calendar), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_calendar)) { onOpenCalendar() })
-        if (showOnDemand) add(HeaderAction(Icons.Filled.Movie, stringResource(Res.string.livetv_on_demand), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_on_demand)) { onOpenOnDemand() })
-        if (sportsOn) add(HeaderAction(Icons.Filled.SportsSoccer, stringResource(Res.string.livetv_sports), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_sports)) { onOpenSports() })
-        if (showRecordings) add(HeaderAction(Icons.Filled.FiberManualRecord, stringResource(Res.string.livetv_recordings), if (isRecording) tokens.colors.danger else tokens.colors.textPrimary, short = stringResource(Res.string.livetv_recordings)) { onOpenRecordings() })
+        if (isMultiviewSupported) {
+            val multiview = stringResource(Res.string.livetv_ui_multiview)
+            add(HeaderAction(Icons.Filled.Dashboard, multiview, tokens.colors.textPrimary, short = multiview, onClick = onOpenMultiview))
+        }
+        if (!menuInUse) {
+            add(HeaderAction(Icons.Filled.CalendarMonth, stringResource(Res.string.livetv_calendar), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_calendar)) { onOpenCalendar() })
+            if (showOnDemand) add(HeaderAction(Icons.Filled.Movie, stringResource(Res.string.livetv_on_demand), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_on_demand)) { onOpenOnDemand() })
+            if (sportsOn) add(HeaderAction(Icons.Filled.SportsSoccer, stringResource(Res.string.livetv_sports), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_sports)) { onOpenSports() })
+            if (showRecordings) add(HeaderAction(Icons.Filled.FiberManualRecord, stringResource(Res.string.livetv_recordings), if (isRecording) tokens.colors.danger else tokens.colors.textPrimary, short = stringResource(Res.string.livetv_recordings)) { onOpenRecordings() })
+        }
         add(HeaderAction(Icons.Filled.Settings, stringResource(Res.string.livetv_settings), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_header_settings)) { onOpenSettings() })
     }
     if (wide) {
@@ -1021,5 +1051,18 @@ private fun HeaderButton(a: HeaderAction, modifier: Modifier = Modifier) {
     ) {
         Icon(if (a.showClose) Icons.Rounded.Close else a.icon, contentDescription = a.label, tint = a.tint, modifier = Modifier.size(24.dp))
         Text(a.short, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = if (a.tint == tokens.colors.textPrimary) tokens.colors.textSecondary else a.tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+    }
+}
+
+
+/** A lazy-list item is the owner. Scrolling away cancels a pending read and releases its two rows. */
+@Composable
+internal fun visibleListing(channel: String, now: Long, generation: Int): NowNext? {
+    val owner by LiveTvPreferences.activeProfile.collectAsStateWithLifecycle()
+    return androidx.compose.runtime.key(owner, channel, generation) {
+        val entry by produceState<NowNext?>(null, now) {
+            value = LiveTvRepository.displayedNowNext(listOf(channel), now)[channel]
+        }
+        entry
     }
 }

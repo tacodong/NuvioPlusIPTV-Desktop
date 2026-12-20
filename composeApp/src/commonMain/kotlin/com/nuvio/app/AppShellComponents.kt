@@ -228,6 +228,10 @@ internal data class AppTabActions(
         onPlay = { _, _ -> }, onPlayCatchup = { _, _ -> }, onOpenGame = {}, onOpenLeague = {},
     ),
     val onLiveTvMultiviewClick: () -> Unit = {},
+    /** Opens a page from the menu bar or the More tab (Settings › Menu & Features). */
+    val onOpenMenuPage: (MenuPage) -> Unit = {},
+    /** Opens Settings › Menu & Features. */
+    val onEditMenuClick: () -> Unit = {},
 )
 
 @Composable
@@ -358,6 +362,15 @@ internal fun AppTabHost(
                 SportsScreen(
                     onBack = actions.onSportsBack,
                     actions = actions.sportsActions,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            AppScreenTab.More -> {
+                MoreScreen(
+                    onOpenPage = actions.onOpenMenuPage,
+                    onEditMenu = actions.onEditMenuClick,
+                    onSwitchProfile = actions.onSwitchProfile,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -834,7 +847,7 @@ internal fun DesktopHoverSidebar(
             } else {
                 0.dp
             }
-            val visibleTabs = AppScreenTab.entries.size -
+            val visibleTabs = desktopNavigationTabs.size -
                 (if (showLiveTvTab) 0 else 1) - (if (showSportsTab) 0 else 1)
             val navColumnHeight = DesktopSidebarItemHeight * visibleTabs
             val profileStackMaxHeight = (maxHeight - profileStackTop - navColumnHeight - DesktopSidebarProfileStackNavGap)

@@ -265,6 +265,7 @@ fun SearchScreen(
         }
 
         NuvioScreen(
+            titleAddsStatusBar = true,
             horizontalPadding = 0.dp,
             topPadding = if (topChromePadding != null) 0.dp else null,
             listState = listState,
