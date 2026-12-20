@@ -4,7 +4,6 @@ import com.nuvio.app.features.sharing.SharingTransfer
 import com.nuvio.app.isDesktop
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -59,11 +58,11 @@ internal object SportsHideScoresSync {
         if (next == null) imported.remove(key) else imported[key] = next.toString()
     }
 
-    /** A deliberate file backup can restore the local toggle, including the untouched default. */
+    /** A deliberate file backup restores the local toggle; an untouched one stays out, so the file is unchanged. */
     fun forFileBackup(data: JsonObject, local: Map<String, PrefValue>): JsonObject {
         if (!isDesktop) return data
         val key = LiveTvKeys.sports
-        val leaf = objectOrNull(local.str(key))?.get(LEAF) ?: JsonPrimitive(false)
+        val leaf = objectOrNull(local.str(key))?.get(LEAF) ?: return data
         val sports = withLeaf(objectOrNull(LiveTvBackup.valueOf(data, key)), leaf)!!
         return JsonObject(data + (key to buildJsonObject { put("t", "str"); put("v", sports.toString()) }))
     }
