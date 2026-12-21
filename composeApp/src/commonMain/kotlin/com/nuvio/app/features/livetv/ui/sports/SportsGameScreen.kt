@@ -331,7 +331,7 @@ fun SportsGameScreen(
     Column(modifier = modifier.fillMaxSize().background(tokens.colors.background).statusBarsPadding().liveTvSideInsets()) {
         if (!sportsDesktopSkin || ev == null) NuvioScreenHeader(
             title = ev?.let { SportsCatalog.league(it.leagueId)?.name } ?: stringResource(Res.string.livetv_sports),
-            includeStatusBarPadding = false,
+            topPadding = MaterialTheme.nuvio.spacing.screenTop,
             onBack = onBack,
             modifier = Modifier.padding(horizontal = NuvioTokens.Space.s8),
         )
@@ -728,6 +728,13 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
                 }) to { playVideo(firstReplay) }
                 watch != null -> stringResource(Res.string.iptv_rec_watch) to watch
                 else -> null
+            }
+            if (ev.state == GameState.LIVE && showScore && sides.size == 2 && settings.pinnedScores != false) {
+                val pinned by SportsLive.pins.collectAsStateWithLifecycle()
+                val selected = ev.id in pinned.visible(profileId, settings)
+                androidx.compose.material3.TextButton(onClick = { SportsLive.toggleScore(profileId, ev.id) }) {
+                    Text(if (selected) "Unpin score" else "Pin score during playback")
+                }
             }
             if (!sportsDesktopSkin && (main != null || (isMultiviewSupported && ev.state == GameState.LIVE))) {
                 Row(horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8), verticalAlignment = Alignment.CenterVertically) {
