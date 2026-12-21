@@ -1,5 +1,11 @@
 package com.nuvio.app.features.livetv.ui.sports
 
+import com.nuvio.app.features.livetv.mui.GameRow
+import com.nuvio.app.features.livetv.mui.LeagueBadgeWindow
+import com.nuvio.app.features.livetv.mui.MuiTheme
+import com.nuvio.app.features.livetv.mui.SportsCardDates
+import java.util.Locale
+import java.util.TimeZone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -102,20 +108,25 @@ class SportsDesktopRenderTest {
         }
 
         // A result-only rail may already be composed when the upcoming fixture arrives.
-        val past = data.games.filter { it.state == GameState.POST }.take(5)
+        fun neutral(event: SportsEvent): SportsEvent = event.copy(
+            leagueId = "fixture/cup", title = "Competition ${event.id}", away = null, home = null,
+        )
+        val past = data.games.filter { it.state == GameState.POST }.take(5).map(::neutral)
+        val upcoming = neutral(data.upcoming)
         var loaded by mutableStateOf(false)
-        capture(width = 720, height = 120, content = {
-            val games = if (loaded) past + data.upcoming else past
-            DesktopTimeline(SportsRow("late", "NFL", SportsRow.Kind.LEAGUE, events = games, startIndex = games.lastIndex), data.now) {
-                Card(data, it, Modifier.width(222.dp))
+        capture(width = 720, height = 210, content = {
+            val games = if (loaded) past + upcoming else past
+            MuiTheme {
+                GameRow("Fixture Cup", games, games.lastIndex, emptyMap(), SportsCardDates(data.now, TimeZone.getDefault(), Locale.US),
+                    true, true, remember { LeagueBadgeWindow<coil3.Image>() }, {}, {})
             }
         }) {
             loaded = true
             advance()
             val first = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
-                .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Chiefs" } == true }
+                .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == upcoming.title } == true }
             val left = assertNotNull(first, "Late upcoming game is missing").boundsInRoot.left
-            assertFalse(left !in 16f..100f, "Expected the upcoming game at the left edge, got $left")
+            assertFalse(left !in 4f..100f, "Expected the upcoming game at the left edge, got $left")
         }
 
         var scroll by mutableStateOf(false)

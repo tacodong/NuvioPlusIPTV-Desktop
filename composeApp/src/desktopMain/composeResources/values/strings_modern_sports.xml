@@ -1,0 +1,20 @@
+<resources>
+    <string name="modern_sports_previous">Earlier games</string>
+    <string name="modern_sports_next">Later games</string>
+    <string name="modern_sports_watch_highlights">Watch highlights</string>
+    <string name="modern_sports_all_leagues">All %1$s leagues</string>
+    <string name="modern_sports_top_leagues">Top leagues</string>
+    <string name="modern_sports_international_cups">International and continental cups</string>
+    <string name="modern_sports_club_cups">Club cups</string>
+    <string name="modern_sports_national_tournaments">National team tournaments</string>
+    <string name="modern_sports_domestic_cups">Top domestic leagues and cups</string>
+    <string name="modern_sports_womens_football">Women\'s football</string>
+    <string name="modern_sports_hide_competitions">Hide all competitions</string>
+    <string name="modern_sports_show_competitions">Show all competitions</string>
+    <string name="modern_sports_all_mens_competitions">All men\'s competitions</string>
+    <string name="modern_sports_all_womens_competitions">All women\'s competitions</string>
+    <string name="modern_sports_mens_competitions">Men\'s competitions</string>
+    <string name="modern_sports_womens_competitions">Women\'s competitions</string>
+    <string name="modern_sports_arrange">Arrange My Sports</string>
+    <string name="modern_sports_preview_network">Select a network to preview it</string>
+</resources>
