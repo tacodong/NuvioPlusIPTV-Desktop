@@ -16,9 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -241,7 +241,7 @@ internal fun MainTabsDestination(
                 selected = mediaShowing == null && selectedTab == AppScreenTab.Sports,
                 focusKey = AppScreenTab.Sports.navigationFocusKey,
                 onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Sports) },
-                icon = Icons.Filled.SportsSoccer,
+                icon = Icons.Filled.EmojiEvents,
                 label = sportsLabel,
             ) else null,
             FloatingNavigationItem(
@@ -343,7 +343,7 @@ internal fun MainTabsDestination(
                             NavItem(
                                 selected = mediaShowing == null && selectedTab == AppScreenTab.Sports,
                                 onClick = { MediaPages.close(); onTabSelected(AppScreenTab.Sports) },
-                                icon = Icons.Filled.SportsSoccer,
+                                icon = Icons.Filled.EmojiEvents,
                                 contentDescription = sportsLabel,
                             )
                         }

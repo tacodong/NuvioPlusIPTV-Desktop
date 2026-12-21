@@ -1,5 +1,8 @@
 package com.nuvio.app.features.sharing
 
+import com.nuvio.app.features.livetv.data.SportsHideScoresSync
+import com.nuvio.app.isDesktop
+
 /** Explicitly registered preference owners. Runtime state and credentials stay with their owners. */
 internal object SharingCatalog {
     val fields: List<SharingField> = listOf(
@@ -423,7 +426,7 @@ internal object SharingCatalog {
         SharingField("live","sports_mine","Followed teams and leagues",SharingCategory.SPORTS,"Sports preferences",true,false,null,emptyList(),false,null,null,false),
         SharingField("live","sports","Goal pop-ups",SharingCategory.SPORTS,"Sports preferences",true,false,null,listOf("goalPopups"),true,null,null,false),
         SharingField("live","sports","Hidden leagues",SharingCategory.SPORTS,"Sports preferences",true,false,null,listOf("hiddenLeagues"),true,null,null,false),
-        SharingField("live","sports","Hide Scores",SharingCategory.SPORTS,"Sports preferences",true,false,null,listOf("hideScores"),true,null,null,false),
+        SharingField("live","sports","Hide Scores",SharingCategory.SPORTS,"Sports preferences",true,false,if (isDesktop) SportsHideScoresSync.DEVICE_ONLY else null,listOf("hideScores"),true,null,null,false),
         SharingField("live","sports","Include hidden groups",SharingCategory.SPORTS,"Sports preferences",true,false,null,listOf("includeHiddenGroups"),true,null,null,false),
         SharingField("live","sports","League network channels",SharingCategory.SPORTS,"Sports preferences",true,false,null,listOf("leagueNetworkChannels"),true,null,null,false),
         SharingField("live","sports","Network channel choices",SharingCategory.SPORTS,"Sports preferences",true,false,null,listOf("networkChannels"),true,null,null,false),

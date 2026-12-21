@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.sync
 
+import com.nuvio.app.isDesktop
 import com.nuvio.app.features.sharing.AccountSwitches
 import com.nuvio.app.features.sharing.SharingPolicy
 import com.nuvio.app.features.livetv.ForkService
@@ -13,6 +14,7 @@ import com.nuvio.app.features.livetv.data.LiveTvAutoBackups
 import com.nuvio.app.features.livetv.data.LiveTvDirs
 import com.nuvio.app.features.livetv.data.LiveTvFiles
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
+import com.nuvio.app.features.livetv.data.SportsHideScoresSync
 import com.nuvio.app.features.livetv.data.exportForSync
 import com.nuvio.app.features.livetv.data.optInt
 import com.nuvio.app.features.livetv.data.optJSONObject
@@ -261,12 +263,14 @@ internal object LiveTvCloudSync {
                         reply.code != 200 || data == null -> failText(reply.code)
                         else -> {
                             val revision = reply.json?.optInt("currentRevision") ?: 0
-                            val restored = if (prefs.syncHasSources(data)) data else when (val latest = fetch(uid)) {
-                                is Remote.Found -> CloudPreferencePatch.overlay(latest.data, data)
-                                is Remote.Failed -> return@runCatching failText(latest.code)
-                                Remote.None -> CloudPreferencePatch.onlyChoices(data)
-                            }
-                            when (val outcome = putSetup(uid, revision, restored)) {
+                            val fullSetup = prefs.syncHasSources(data)
+                            val latest = if (isDesktop || !fullSetup) fetch(uid) else Remote.None
+                            if (latest is Remote.Failed) return@runCatching failText(latest.code)
+                            val current = (latest as? Remote.Found)?.data
+                            val restored = if (fullSetup) data else if (current != null) {
+                                CloudPreferencePatch.overlay(current, data)
+                            } else CloudPreferencePatch.onlyChoices(data)
+                            when (val outcome = putSetup(uid, revision, restored, current)) {
                                 is Put.Saved -> {
                                     safetyBackup("restoring the earlier copy")
                                     applyShared(uid, data)
@@ -337,7 +341,7 @@ internal object LiveTvCloudSync {
                             saved(uid, remote.data, emptySet())
                             setEnabled(uid, true)
                             getString(Res.string.livetv_status_sync_combined)
-                        } else when (val result = putSetup(uid, remote.revision, SyncParts.keep(merged, remote.data))) {
+                        } else when (val result = putSetup(uid, remote.revision, SyncParts.keep(merged, remote.data), remote.data)) {
                             is Put.Saved -> {
                                 saved(uid, merged, removedHere)
                                 setEnabled(uid, true)
@@ -406,7 +410,7 @@ internal object LiveTvCloudSync {
                     val savedRevision = (remote as? Remote.Found)?.revision ?: 0
                     when {
                         !hasLocal -> if (explicit) setEnabled(uid, true)
-                        explicit -> backUpFirst(uid, savedRevision, withSwitches(initialUpload(SyncParts.strip(local))))
+                        explicit -> backUpFirst(uid, savedRevision, withSwitches(initialUpload(SyncParts.strip(local))), (remote as? Remote.Found)?.data)
                         else -> _state.value = _state.value.copy(prompt = CloudPrompt.BackUp)
                     }
                 }
@@ -417,9 +421,9 @@ internal object LiveTvCloudSync {
         }
     }
 
-    private suspend fun backUpFirst(uid: String, baseRevision: Int, local: JsonObject) {
+    private suspend fun backUpFirst(uid: String, baseRevision: Int, local: JsonObject, remote: JsonObject?) {
         val removedHere = prefs.removedSourceIds()
-        when (val result = putSetup(uid, baseRevision, local)) {
+        when (val result = putSetup(uid, baseRevision, local, remote)) {
             is Put.Saved -> {
                 saved(uid, local, removedHere)
                 setEnabled(uid, true)
@@ -503,7 +507,7 @@ internal object LiveTvCloudSync {
                         saved(uid, remote.data, emptySet())
                         return news
                     }
-                    when (val result = putSetup(uid, remote.revision, mergedFull)) {
+                    when (val result = putSetup(uid, remote.revision, mergedFull, remote.data)) {
                         is Put.Saved -> { saved(uid, merged, removedHere); com.nuvio.app.features.livetv.model.LiveTvLoadReport.add("Sync: this phone's changes saved to your account"); return news }
                         Put.Conflict -> Unit // another device saved first: look again
                         else -> return putText(result)
@@ -515,7 +519,7 @@ internal object LiveTvCloudSync {
                     val savedRevision = (remote as? Remote.Found)?.revision ?: 0
                     if (switches != SharingPolicy.current.switches) return@repeat
                     val upload = initialUpload(local)
-                    when (val result = putSetup(uid, savedRevision, upload)) {
+                    when (val result = putSetup(uid, savedRevision, upload, (remote as? Remote.Found)?.data)) {
                         is Put.Saved -> { saved(uid, upload, removedHere); return null }
                         Put.Conflict -> Unit
                         else -> return putText(result)
@@ -706,13 +710,13 @@ internal object LiveTvCloudSync {
         }
     }
 
-    private suspend fun putSetup(uid: String, baseRevision: Int, data: JsonObject): Put {
+    private suspend fun putSetup(uid: String, baseRevision: Int, data: JsonObject, remote: JsonObject?): Put {
         val body = buildJsonObject {
             put("baseRevision", baseRevision)
             put("device", LiveTvFiles.deviceName)
             put("deviceId", drive.deviceId)
             // Plain channel tags in your own groups and copies, so released apps still find them.
-            put("data", CloudSpotTags.toCloud(data))
+            put("data", CloudSpotTags.toCloud(SportsHideScoresSync.wire(data, remote)))
         }
         val reply = call(uid, "PUT", "/v1/setup", body)
         return when (reply.code) {

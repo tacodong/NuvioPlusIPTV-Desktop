@@ -43,8 +43,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -928,7 +928,7 @@ private fun MultiviewPickerControls(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s4),
             ) {
-                Icon(Icons.Filled.SportsSoccer, contentDescription = null, tint = tokens.colors.textPrimary, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = tokens.colors.textPrimary, modifier = Modifier.size(16.dp))
                 Text(stringResource(Res.string.livetv_ui_sports), style = MaterialTheme.typography.labelMedium, color = tokens.colors.textPrimary)
             }
         }

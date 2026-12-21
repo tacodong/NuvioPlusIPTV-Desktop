@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.sync
 
+import com.nuvio.app.isDesktop
 import com.nuvio.app.features.livetv.data.LiveTvBackup
 import com.nuvio.app.features.livetv.data.LiveTvBackupApply
 import com.nuvio.app.features.livetv.data.DeviceLocalSettingsBackup
@@ -11,6 +12,7 @@ import com.nuvio.app.features.livetv.data.LiveTvRepository
 import com.nuvio.app.features.livetv.data.MobileSetupSettings
 import com.nuvio.app.features.livetv.data.UsenetBackupCompatibility
 import com.nuvio.app.features.livetv.data.asString
+import com.nuvio.app.features.livetv.data.SportsHideScoresSync
 import com.nuvio.app.features.livetv.data.exportForSync
 import com.nuvio.app.features.livetv.data.exportForBackup
 import com.nuvio.app.features.livetv.data.projectXtreamBackupHosts
@@ -332,8 +334,11 @@ internal object LiveTvDriveSync {
             // Resolve once. A failed read must abort the upload, never authorize a blind replacement.
             if (current !== connection) return@runCatching false
             val fileId = fileId(token)
-            if (!replaceRemote) remoteCopy(token, fileId)?.let { remote ->
-                val remoteData = projectXtreamBackupHosts(checkNotNull(remote.optJSONObject("data")))
+            // Desktop also reads the copy it is about to replace, only to keep the Hide scores a TV
+            // or phone saved there (SportsHideScoresSync below). // Live TV (fork)
+            val remote = if (!replaceRemote || isDesktop) remoteCopy(token, fileId) else null
+            if (!replaceRemote) remote?.let { copy ->
+                val remoteData = projectXtreamBackupHosts(checkNotNull(copy.optJSONObject("data")))
                 savedDeviceSettings = remoteData
                 if (remoteData.toString() != base?.toString()) {
                     val merged = merge(base, local = data, remote = remoteData, localWinsWithoutBase = true, removedHere = removedHere)
@@ -351,6 +356,8 @@ internal object LiveTvDriveSync {
             }
             val hash = store.sha256(DeviceLocalSettingsBackup.forSync(data).toString())
             val now = LiveTvClock.nowMs()
+            // A whole-file write must not delete the toggle already saved by a TV or phone.
+            data = SportsHideScoresSync.wire(data, remote?.optJSONObject("data"))
             val body = LiveTvBackup.envelope(data, now, deviceId, LiveTvFiles.deviceName).toString()
             if (current !== connection) return@runCatching false
             if (fileId == null) {
@@ -429,7 +436,9 @@ internal object LiveTvDriveSync {
             store.putString(KEY_LAST_HASH, store.sha256(DeviceLocalSettingsBackup.forSync(remoteData).toString()))
             writeBase(remoteData)
             // Our own changes were kept on top: send the combined setup back up.
-            if (data.toString() != remoteData.toString()) scope.launch { delay(2_000); if (current === connection) runCatching { push(force = false) } }
+            val comparableRemote = SportsHideScoresSync.wire(remoteData)
+            val comparableData = SportsHideScoresSync.wire(data)
+            if (comparableData.toString() != comparableRemote.toString()) scope.launch { delay(2_000); if (current === connection) runCatching { push(force = false) } }
             true
         }
         if (current !== connection) return@withConnection false

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.sharing
 
+import com.nuvio.app.features.livetv.data.SportsHideScoresSync
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.*
@@ -35,7 +36,8 @@ internal data class SharingField(
 ) {
     val id: String = owner + "/" + key + if (path.isEmpty()) "" else "#" + path.joinToString(".")
     val defaultSync: Boolean get() = !performance && deviceOnly == null && !ownerManaged
-    val canCopy: Boolean get() = profiled && !ownerManaged
+    val deviceWideSportsHideScores: Boolean get() = deviceOnly == SportsHideScoresSync.DEVICE_ONLY
+    val canCopy: Boolean get() = profiled && !ownerManaged && !deviceWideSportsHideScores
     val canBridge: Boolean get() = !ownerManaged && deviceOnly == null && !(owner == "live" && !profiled && key!="remote_buttons_v1")
 }
 

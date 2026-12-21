@@ -56,7 +56,7 @@ internal object DeviceLocalSettingsBackup {
             }
             if (cleaned != payload) out[DeviceSettingsBackupCompatibility.KEY] = entry(JsonObject(cleaned))
         }
-        return JsonObject(out)
+        return SportsHideScoresSync.wire(JsonObject(out))
     }
 
     fun entries(data: JsonObject): JsonObject {
@@ -135,7 +135,7 @@ internal fun LiveTvPreferencesStore.exportForBackup():JsonObject {
         val metadata = com.nuvio.app.features.sharing.SharingBackup.encode(com.nuvio.app.features.sharing.SharingPlatform.export(true))
         JsonObject(portable + (com.nuvio.app.features.sharing.SharingBackup.KEY to metadata))
     } else portable
-    val result = withDeviceSettingsBackup(backup)
+    val result = SportsHideScoresSync.forFileBackup(withDeviceSettingsBackup(backup), rawData.value)
     com.nuvio.app.features.sharing.SharingTransactions.verify(stamp)
     return result
 }

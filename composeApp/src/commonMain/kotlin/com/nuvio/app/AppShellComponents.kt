@@ -38,9 +38,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -977,7 +977,7 @@ internal fun DesktopHoverSidebar(
                         expanded = sidebarExpanded,
                         onClick = { selectTab(AppScreenTab.Sports) },
                     ) { color ->
-                        Icon(Icons.Filled.SportsSoccer, label, Modifier.size(DesktopSidebarIconSize), tint = color)
+                        Icon(Icons.Filled.EmojiEvents, label, Modifier.size(DesktopSidebarIconSize), tint = color)
                     }
                 }
                 DesktopSidebarItem(
