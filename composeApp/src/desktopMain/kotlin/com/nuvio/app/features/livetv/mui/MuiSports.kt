@@ -60,6 +60,8 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
     var sportName by rememberSaveable { mutableStateOf<String?>(null) }
     var follow by remember { mutableStateOf<MuiFollowTab?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var leagueMenu by remember { mutableStateOf<League?>(null) }
     var networkMenu by remember { mutableStateOf<NetworkTile?>(null) }
     var networkPick by remember { mutableStateOf<LeagueNetwork?>(null) }
@@ -74,6 +76,7 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
             gameMenu != null -> gameMenu = null
             leagueMenu != null -> leagueMenu = null
             follow != null -> follow = null
+            searchOpen -> { searchOpen = false; searchQuery = "" }
             else -> onBack()
         }
     }
@@ -115,8 +118,12 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
                 }
                 Spacer(Modifier.height(12.dp))
                 problem?.let { MuiText(it, size = 14, color = Mui.Dim, maxLines = 2) }
+                if (searchOpen) {
+                    SportsSearchBar(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth().padding(bottom = 10.dp))
+                }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (page) {
+                    if (searchOpen && searchQuery.isNotBlank()) SportsSearchTab(known, follows, actions, searchQuery)
+                    else when (page) {
                         "mine" -> {
                             SideEffect { SportsWatchSelection.select(mine = true) }
                             MyRows(known, follows, settings, matches, now, use24h, openGame, openLeague, { gameMenu = it }, { follow = MuiFollowTab.TEAMS })
@@ -142,6 +149,7 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
         GameAlertsOffer()
         if (editMenu) MuiMenu(stringResource(Res.string.livetv_sports_settings), onClose = { editMenu = false }, items = buildList {
             add(MuiItem(stringResource(Res.string.mfo_edit_league_list)) { editMenu = false; follow = MuiFollowTab.LEAGUES })
+            add(MuiItem(stringResource(Res.string.livetv_sports_search), icon = Icons.Filled.Search) { editMenu = false; searchOpen = true })
             add(MuiItem(stringResource(Res.string.livetv_sports_refresh)) { editMenu = false; repo.refreshNow() })
             add(MuiItem(stringResource(if (settings.hideScores) Res.string.livetv_sports_show_scores else Res.string.livetv_sports_hide_scores)) {
                 repo.updateSettings { it.copy(hideScores = !it.hideScores) }; editMenu = false
