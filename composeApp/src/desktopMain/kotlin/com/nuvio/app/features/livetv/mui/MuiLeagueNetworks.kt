@@ -19,6 +19,7 @@ import nuvio.composeapp.generated.resources.msp_now
 import nuvio.composeapp.generated.resources.msp_ok_full_screen
 import nuvio.composeapp.generated.resources.msp_other_copies
 import androidx.compose.foundation.background
+import com.nuvio.app.core.ui.LocalScreenActive
 import com.nuvio.app.core.ui.NuvioDesktopVerticalScrollbar
 import com.nuvio.app.core.ui.PlatformBackHandler
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -105,6 +106,7 @@ internal fun MuiLeagueNetworks(
     var guide by remember { mutableStateOf<Map<String, com.nuvio.app.features.livetv.data.NowNext>>(emptyMap()) }
     LaunchedEffect(leadKeys, now / 300_000L) { guide = runCatching { SportsRepository.nowAndNext(leadKeys) }.getOrDefault(guide) }
 
+    val screenActive = LocalScreenActive.current
     val videoOn = settings.videoWindow && isMultiviewSupported
     val user by LiveTvPreferences.userState.collectAsStateWithLifecycle()
     val live by LiveTvPreferences.settings.collectAsStateWithLifecycle()
@@ -113,7 +115,7 @@ internal fun MuiLeagueNetworks(
     var preview by remember { mutableStateOf<LiveChannel?>(null) }
     val playable = preview?.takeIf { videoOn && rules.permits(it) }
     LaunchedEffect(preview, playable) { if (playable == null) preview = null }
-    PlatformBackHandler(enabled = playable != null) { preview = null }
+    PlatformBackHandler(enabled = screenActive && playable != null) { preview = null }
     var focusedId by remember { mutableStateOf<String?>(null) }
 
 
@@ -150,7 +152,7 @@ internal fun MuiLeagueNetworks(
         val shown = ordered.firstOrNull { playable != null && it.lead?.key == playable.key } ?: ordered.firstOrNull { it.network.id == focusedId }
         Column(Modifier.weight(1f).fillMaxHeight().padding(top = 4.dp)) {
             if (playable != null) {
-                SportsChannelPreview("network:${playable.key}", playable, active = true, mayPlayChannel = rules::permits,
+                SportsChannelPreview("network:${playable.key}", playable, active = screenActive, mayPlayChannel = rules::permits,
                     onFullscreen = { preview = null; onWatchFull(playable) }, onClose = { preview = null },
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                 Spacer(Modifier.height(16.dp))

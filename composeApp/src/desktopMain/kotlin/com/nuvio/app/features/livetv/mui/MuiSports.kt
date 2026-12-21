@@ -77,7 +77,7 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
             else -> onBack()
         }
     }
-    PlatformBackHandler(enabled = true, onBack = close)
+    PlatformBackHandler(enabled = screenActive, onBack = close)
     val openGame: (SportsEvent) -> Unit = { SportsAutoplay.selectGame(it, actions) }
     val openLeague = actions.onOpenLeague
     val opener = remember { FocusRequester() }
@@ -134,11 +134,12 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
                 }
             }
         }
+        if (!screenActive) return@MuiTheme
         follow?.let { MuiFollowPage(it) { follow = null } }
         if (settingsOpen) {
             SportsSettingsSheet(settings) { settingsOpen = false }
         }
-        if (screenActive) GameAlertsOffer()
+        GameAlertsOffer()
         if (editMenu) MuiMenu(stringResource(Res.string.livetv_sports_settings), onClose = { editMenu = false }, items = buildList {
             add(MuiItem(stringResource(Res.string.mfo_edit_league_list)) { editMenu = false; follow = MuiFollowTab.LEAGUES })
             add(MuiItem(stringResource(Res.string.livetv_sports_refresh)) { editMenu = false; repo.refreshNow() })

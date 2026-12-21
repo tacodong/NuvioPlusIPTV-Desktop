@@ -86,6 +86,7 @@ internal fun MuiSportsLeague(leagueId: String, onBack: () -> Unit, actions: Spor
     val scheduled by repo.scheduledGuideLeagues.collectAsStateWithLifecycle()
     val matches by repo.matches.collectAsStateWithLifecycle()
     val tables by repo.standings.collectAsStateWithLifecycle()
+    val screenActive = LocalScreenActive.current
     val use24h = use24h()
     val now by produceState(com.nuvio.app.features.livetv.model.LiveTvClock.nowMs()) {
         while (true) { value = com.nuvio.app.features.livetv.model.LiveTvClock.nowMs(); kotlinx.coroutines.delay(30_000) }
@@ -118,7 +119,7 @@ internal fun MuiSportsLeague(leagueId: String, onBack: () -> Unit, actions: Spor
         }
     }
     val close = { when { team != null -> team = null; menu != null -> menu = null; else -> onBack() } }
-    PlatformBackHandler(enabled = true, onBack = close)
+    PlatformBackHandler(enabled = screenActive, onBack = close)
     MuiTheme {
         MuiScale {
             Column(modifier.fillMaxSize().muiScreenBackground().muiInput().muiPageFrame(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -172,10 +173,11 @@ internal fun MuiSportsLeague(leagueId: String, onBack: () -> Unit, actions: Spor
                 }
             }
         }
+        if (!screenActive) return@MuiTheme
         if (showTable) team?.let { TeamSheet(it, actions) { team = null } }
         menu?.let { game -> MuiMenu(game.title, onClose = { menu = null }, items = listOf(
             MuiItem(stringResource(Res.string.livetv_sports_games)) { menu = null; actions.onOpenGame(game) },
         )) }
     }
-    GameAlertsOffer()
+    if (screenActive) GameAlertsOffer()
 }
