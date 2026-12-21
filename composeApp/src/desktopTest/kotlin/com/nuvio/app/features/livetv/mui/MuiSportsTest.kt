@@ -1,6 +1,11 @@
 package com.nuvio.app.features.livetv.mui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -31,6 +36,10 @@ class MuiSportsTest {
     @Test
     fun openingCardHoverClickContextAndKeyboard() {
         val log = mutableListOf<String>()
+        val table = Standings("fixture/indoor", null, StandingsKind.TABLE, listOf(StandingsColumn("pts", "PTS")),
+            listOf(StandingsGroup("City Cup", null, (1..8).map { n ->
+                StandingsRow("club-$n", "City Club $n", "Club $n", "C$n", null, n, mapOf("pts" to (25 - n).toString()))
+            }, short = "City Cup")), "Fixture", now)
         val fixtures = (0..30).map { fixture(it, if (it < 5) GameState.POST else if (it == 5) GameState.LIVE else GameState.PRE) }
         for ((width, height) in listOf(1440 to 900, 1000 to 650)) {
             MuiInput.keyboard = true
@@ -63,7 +72,10 @@ class MuiSportsTest {
                                 if (it.key != Key.Escape || it.type != KeyEventType.KeyDown || selected == null) false
                                 else { selected = null; log += "escape"; true }
                             }) {
-                                MuiMySpotlight(fixtures[5], SportsFollows(), emptyMap(), true, true)
+                                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                    MuiMySpotlight(fixtures[5], SportsFollows(), emptyMap(), true, true, Modifier.weight(1f))
+                                    SpotlightTable(fixtures[5], table, SportsFollows(), Modifier.width(360.dp).height(SPOTLIGHT_H))
+                                }
                                 GameRow("City Cup", fixtures, 5, emptyMap(), SportsCardDates(now, TimeZone.getDefault(), Locale.US),
                                     true, true, remember { LeagueBadgeWindow<coil3.Image>() },
                                     onGame = { log += "open:${it.id}" }, onMenu = { selected = it; log += "menu:${it.id}" }, initialFocus = initial)
