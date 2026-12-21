@@ -56,6 +56,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -116,10 +117,11 @@ internal fun MuiLeagueNetworks(
     val playable = preview?.takeIf { videoOn && rules.permits(it) }
     LaunchedEffect(preview, playable) { if (playable == null) preview = null }
     PlatformBackHandler(enabled = screenActive && playable != null) { preview = null }
-    var focusedId by remember { mutableStateOf<String?>(null) }
+    var focusedId by rememberSaveable { mutableStateOf<String?>(null) }
 
 
     fun play(t: NetworkTile) {
+        focusedId = t.network.id
         val lead = t.lead
         when {
             lead == null -> onPick(t.network)

@@ -181,3 +181,36 @@ internal fun MuiSportsLeague(leagueId: String, onBack: () -> Unit, actions: Spor
     }
     if (screenActive) GameAlertsOffer()
 }
+
+@Composable
+internal fun SportsDrawer(title: String?, onClose: () -> Unit, wide: Boolean, content: @Composable () -> Unit) {
+    val opener = remember { FocusRequester() }
+    if (title != null) LaunchedEffect(Unit) { muiTakeFocus(opener) }
+    MuiReturnFocusOnClose()
+    BoxWithConstraints(Modifier.fillMaxSize().background(Mui.Scrim).muiClickOutside(onClose), contentAlignment = Alignment.CenterEnd) {
+        val drawerWidth = if (wide) (maxWidth - 44.dp).coerceAtMost(1050.dp) else 370.dp
+        Column(Modifier.width(drawerWidth).fillMaxHeight().background(Mui.Panel).muiSolid().muiInput().muiOwnsRemote(onClose)) {
+            if (title != null) Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                MuiText(title, size = 27, strong = true, modifier = Modifier.weight(1f))
+                MuiTopRound(Icons.Filled.Close, stringResource(Res.string.action_close), requester = opener, onClick = onClose)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)) { content() }
+        }
+    }
+}
+
+@Composable
+internal fun MuiSportsSidePanel(
+    event: SportsEvent, now: Long, use24h: Boolean, hideScores: Boolean, follows: SportsFollows,
+    modifier: Modifier = Modifier, onOpen: () -> Unit,
+) {
+    val league = remember(event.leagueId) { SportsCatalog.league(event.leagueId) }
+    val table = rememberSpotlightTable(league, hideScores)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        MuiFocusBox(shape = RoundedCornerShape(16.dp), scale = 1f, onClick = onOpen) {
+            PanelScoreBand(event, now, use24h, hideScores)
+        }
+        table?.let { SpotlightTable(event, it, follows, Modifier.fillMaxWidth().height(SPOTLIGHT_H)) }
+        MuiPill(stringResource(Res.string.home_view_details), false, onClick = onOpen)
+    }
+}
