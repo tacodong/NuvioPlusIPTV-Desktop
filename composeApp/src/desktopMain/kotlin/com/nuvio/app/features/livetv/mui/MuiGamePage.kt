@@ -43,10 +43,12 @@ internal fun MuiGamePage(page: SportsGamePageData) {
             val sport = league?.sport ?: Sport.OTHER
             val sides = ev.ordered(sport)
             val back = remember { FocusRequester() }
+            val selectedTab = remember { FocusRequester() }
             var delayMenu by remember { mutableStateOf(false) }
             val close: () -> Unit = if (delayMenu) ({ delayMenu = false }) else page.previewClose ?: page.onBack
             PlatformBackHandler(page.active && !page.modalOpen, close)
             var tabKey by rememberSaveable(ev.id) { mutableStateOf("watch") }
+            var restoreTabFocus by rememberSaveable(ev.id) { mutableStateOf(false) }
             val watchTitle = stringResource(if (ev.state == GameState.POST) Res.string.msp_tab_replays else Res.string.mpb_channels)
             val extraTabs = modernGameTabs(ev, page.extras, sides, page.table, page.hideScores, page.use24h)
             val tabs = buildList {
@@ -63,7 +65,11 @@ internal fun MuiGamePage(page: SportsGamePageData) {
             }
             val watchRows = SportsGameWatchRows(channel = { GameChannelRow(it) }, replay = { match, label, play -> HighlightsRow(match, label, play) })
             LaunchedEffect(page.active, page.modalOpen) {
-                if (page.active && !page.modalOpen) runCatching { back.requestFocus() }
+                if (page.active && !page.modalOpen) {
+                    if (!restoreTabFocus || !runCatching { selectedTab.requestFocus() }.getOrDefault(false)) {
+                        runCatching { back.requestFocus() }
+                    }
+                }
             }
             Box(Modifier.fillMaxSize().background(Mui.Veil).onPreviewKeyEvent {
                 if (page.active && !page.modalOpen && it.key == Key.Escape && it.type == KeyEventType.KeyDown) { close(); true } else false
@@ -113,8 +119,9 @@ internal fun MuiGamePage(page: SportsGamePageData) {
                                         tabs.forEachIndexed { index, tab ->
                                             val pick = { tabKey = if (index == 0) "watch" else tab.title }
                                             MuiPill(tab.title, tabIndex == index, height = 42.dp, off = Color.Transparent,
+                                                requester = selectedTab.takeIf { index == tabIndex },
                                                 vector = if (index == 0) { if (ev.state == GameState.POST) Icons.Filled.History else Icons.Filled.LiveTv } else Icons.Filled.Info,
-                                                onFocusChange = { if (it && MuiInput.keyboard) pick() }, onClick = pick)
+                                                onFocusChange = { if (it && MuiInput.keyboard) { restoreTabFocus = true; pick() } }, onClick = pick)
                                         }
                                     }
                                     Box(Modifier.fillMaxWidth().height(1.dp).background(Mui.Line))
