@@ -1,6 +1,5 @@
 package com.nuvio.app.features.tmdb
 
-import nuvio.forkfeatures.language.TmdbLanguage
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingEnrichmentCache
@@ -247,4 +246,7 @@ object TmdbSettingsRepository {
     }
 }
 
-internal fun normalizeLanguage(value: String?): String = TmdbLanguage.normalizeSetting(value) // Live TV (fork)
+internal fun normalizeLanguage(value: String?): String {
+    val trimmed = value?.trim()?.replace('_', '-') ?: return ""
+    return trimmed.takeIf { it.isNotBlank() } ?: ""
+}

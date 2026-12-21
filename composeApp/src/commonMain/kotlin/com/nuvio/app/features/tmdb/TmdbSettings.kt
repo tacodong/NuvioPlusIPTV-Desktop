@@ -1,7 +1,5 @@
 package com.nuvio.app.features.tmdb
 
-import nuvio.forkfeatures.language.TmdbLanguage
-
 data class TmdbSettings(
     val enabled: Boolean = false,
     val apiKey: String = "",
@@ -44,5 +42,8 @@ class OriginalLanguagePreference(languages: List<String> = emptyList()) {
     override fun hashCode(): Int = languages.hashCode()
 }
 
-fun normalizeOriginalLanguageOnly(languages: Iterable<String>): List<String> =
-    TmdbLanguage.normalizeOriginalLanguages(languages) // Live TV (fork)
+fun normalizeOriginalLanguageOnly(languages: Iterable<String>): List<String> = languages
+    .map { it.trim().lowercase() }
+    .filter { it.length == 2 && it.all { char -> char in 'a'..'z' } }
+    .distinct()
+    .sorted()

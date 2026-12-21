@@ -1,6 +1,5 @@
 package com.nuvio.app.features.tmdb
 
-import nuvio.forkfeatures.language.TmdbLanguage
 import com.nuvio.app.isDesktop
 
 import co.touchlab.kermit.Logger
@@ -1584,7 +1583,23 @@ internal fun normalizeMetaType(type: String): String =
         else -> "movie"
     }
 
-internal fun normalizeTmdbLanguage(language: String?): String = TmdbLanguage.requestCode(language) // Live TV (fork)
+internal fun normalizeTmdbLanguage(language: String?): String {
+    val raw = language
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+        ?.replace('_', '-')
+        ?: return "en"
+    val parts = raw.split("-")
+    val normalized = if (parts.size == 2) {
+        "${parts[0].lowercase()}-${parts[1].uppercase()}"
+    } else {
+        raw.lowercase()
+    }
+    return when (normalized) {
+        "es-419" -> "es-MX"
+        else -> normalized
+    }
+}
 
 internal fun discoverResultsContainCjkTitles(results: List<TmdbDiscoverResult>): Boolean {
     return results.any { result ->
