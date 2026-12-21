@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from TV strings_voice_search_languages.xml; the desktop picker uses a dropdown. -->
+<resources>
+    <string name="voice_search_language_auto">Otomatik</string>
+    <string name="voice_search_language_device">Cihaz dili</string>
+    <string name="voice_search_languages_title">Sesli arama dilleri</string>
+    <string name="voice_search_languages_subtitle">Arama yaptığınız dilleri seçin.</string>
+    <string name="cd_voice_search_language">Sesli arama dili: %1$s</string>
+    <string name="voice_search_language_unsupported">Bu cihaz %1$s dilini tanıyamıyor. Başka bir dil seçin veya cihazın ses ayarlarından ekleyin.</string>
+</resources>
