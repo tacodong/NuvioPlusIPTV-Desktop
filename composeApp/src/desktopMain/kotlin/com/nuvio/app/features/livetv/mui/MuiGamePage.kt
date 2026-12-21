@@ -252,7 +252,7 @@ private fun GameHeader(
         }
     }
     Box(Modifier.fillMaxWidth().height(if (compact) 186.dp else 130.dp).clip(RoundedCornerShape(22.dp)).sportsGradient(c1, c2)) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().padding(horizontal = if (compact) 20.dp else 32.dp), verticalAlignment = Alignment.CenterVertically) {
             GameCrest(sides[0].team, if (compact) 64.dp else 80.dp, onTeam)
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 when (ev.state) {
@@ -261,7 +261,7 @@ private fun GameHeader(
                     GameState.POST -> MuiText((if (hideScores) stringResource(Res.string.livetv_sports_final) else cornerStatus(ev, use24h, false)).uppercase(Locale.getDefault()), size = 15, strong = true, color = Color(0xFFE6E8EC))
                     GameState.OFF -> MuiText(cornerStatus(ev, use24h, hideScores), size = 15, strong = true, color = Color(0xFFE6E8EC))
                 }
-                if (ev.hasScore && !hideScores) MuiText("${sides[0].score} – ${sides[1].score}", size = 46, weight = FontWeight.Black)
+                if (ev.hasScore && !hideScores) MuiText("${sides[0].score} – ${sides[1].score}", size = if (compact) 38 else 46, weight = FontWeight.Black)
                 else if (ev.state != GameState.PRE) MuiText(stringResource(Res.string.modern_game_versus), size = 30, weight = FontWeight.Black)
                 Row(
                     Modifier.clip(RoundedCornerShape(50)).background(Color(0xCC000000)).padding(horizontal = 14.dp, vertical = 5.dp),
