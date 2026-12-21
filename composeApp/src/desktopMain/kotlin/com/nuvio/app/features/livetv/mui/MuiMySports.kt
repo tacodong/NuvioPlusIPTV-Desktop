@@ -73,8 +73,11 @@ private fun SpotlightCard(
     val c1 = if (two) rememberTeamPaint(sides[0].team) else officialLeagueColor(league)
     val c2 = if (two) rememberTeamPaint(sides[1].team) else companion(officialLeagueColor(league))
     // Scorers: the scoring plays of the game the highlight settled on.
-    val plays by produceState(emptyList<ScoringPlay>(), ev.id, ev.state, ev.status, hideScores) {
-        if (!hideScores && ev.state != GameState.PRE) value = SportsRepository.scoringPlays(ev)
+    val plays = if (hideScores || ev.state == GameState.PRE) emptyList() else key(ev.id) {
+        produceState(emptyList<ScoringPlay>(), ev.state, ev.status) {
+            kotlinx.coroutines.delay(250)
+            value = SportsRepository.scoringPlays(ev)
+        }.value
     }
     // One line across: both crests and the score on the left, the game's details beside them.
     Row(
@@ -92,7 +95,7 @@ private fun SpotlightCard(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val status = when (ev.state) {
-                    GameState.LIVE -> listOf(stringResource(Res.string.mpb_live).uppercase(Locale.getDefault()), ev.status).filter { !it.isNullOrBlank() }.joinToString(" · ")
+                    GameState.LIVE -> listOf(stringResource(Res.string.mpb_live).uppercase(Locale.getDefault()), ev.status.takeUnless { hideScores }).filter { !it.isNullOrBlank() }.joinToString(" · ")
                     GameState.PRE -> startLabel(ev, use24h)
                     else -> cornerStatus(ev, use24h, hideScores).uppercase(Locale.getDefault())
                 }
@@ -105,10 +108,10 @@ private fun SpotlightCard(
                 val line = plays.asReversed().take(4).joinToString(" · ") { p -> listOfNotNull(p.text.takeIf { it.isNotBlank() }, p.clock.takeIf { it.isNotBlank() }).joinToString(" ") }
                 if (line.isNotBlank()) MuiText(line, size = 14, color = Color(0xFFCFD5DF), maxLines = 1)
             } else if (sides.size != 2 && !ev.subtitle.isNullOrBlank()) MuiText(ev.subtitle, size = 14, color = Color(0xFFCFD5DF), maxLines = 1)
-            val mine = channels.sortedByDescending { it.score }
-            if (mine.isNotEmpty() && ev.state != GameState.POST) {
-                val first = stringResource(Res.string.msp_on_channel, shortChannelName(mine[0].channel.name))
-                MuiText(if (mine.size > 1) "$first · " + stringResource(Res.string.iptv_sports_network_plus_more, mine.size - 1) else first, size = 14, color = Color(0xFFCFD5DF), maxLines = 1)
+            val lead = remember(channels) { channels.maxByOrNull { it.score } }
+            if (lead != null && ev.state != GameState.POST) {
+                val first = stringResource(Res.string.msp_on_channel, shortChannelName(lead.channel.name))
+                MuiText(if (channels.size > 1) "$first · " + stringResource(Res.string.iptv_sports_network_plus_more, channels.size - 1) else first, size = 14, color = Color(0xFFCFD5DF), maxLines = 1)
             } else if (ev.broadcasts.isNotEmpty()) MuiText(ev.broadcasts.joinToString(" · "), size = 14, color = Color(0xFFCFD5DF), maxLines = 1)
         }
     }
