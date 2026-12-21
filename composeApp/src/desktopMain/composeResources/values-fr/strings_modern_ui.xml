@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="mui7_already_first">Déjà en premier</string>
+    <string name="mui7_already_last">Déjà en dernier</string>
+    <string name="mui_cancel">Annuler</string>
+    <string name="mui_done">Terminé</string>
+</resources>
