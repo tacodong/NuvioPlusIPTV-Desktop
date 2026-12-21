@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,6 +48,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,6 +63,7 @@ import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Refresh
@@ -163,6 +166,35 @@ import nuvio.composeapp.generated.resources.livetv_ui_multiview
 import nuvio.composeapp.generated.resources.livetv_ui_pick_favorites
 import org.jetbrains.compose.resources.pluralStringResource
 
+internal class LiveTvModernAction(val icon: ImageVector, val label: String, val action: () -> Unit)
+
+internal fun interface LiveTvModernChrome {
+    @Composable
+    fun Render(modifier: Modifier, guide: Boolean, switchTab: () -> Unit, actions: List<LiveTvModernAction>,
+        overflow: List<LiveTvModernAction>, onEscape: (() -> Unit)?, modalOpen: Boolean, content: @Composable ColumnScope.() -> Unit)
+}
+
+internal expect val platformLiveTvModernChrome: LiveTvModernChrome?
+
+internal fun interface LiveTvModernSearch {
+    @Composable
+    fun Render(query: String, onQuery: (String) -> Unit, searchShows: Boolean?, onSearchShows: (Boolean) -> Unit)
+}
+
+internal expect val platformLiveTvModernSearch: LiveTvModernSearch?
+
+internal fun interface LiveTvModernChannels {
+    @Composable
+    fun Render(sections: List<LiveGroupSection>, selected: LiveGroupSection?, searchResults: List<LiveChannel>?,
+        favoriteKeys: Set<String>, now: Long, generation: Int, listState: LazyListState, playlistNames: Map<String, String>,
+        onGroup: (LiveGroupSection) -> Unit, onGroupActions: (LiveGroupSection) -> Unit,
+        onPickFavorites: (LiveGroupSection) -> Unit, onPlay: (LiveChannel, String?) -> Unit,
+        onChannelActions: (LiveChannel) -> Unit, onOpenGuide: () -> Unit, onWatchFromStart: (LiveChannel, EpgProgram) -> Unit,
+        onRefresh: (() -> Unit)?)
+}
+
+internal expect val platformLiveTvModernChannels: LiveTvModernChannels?
+
 /**
  * The Live TV tab: channels grouped (favorites first), each with what's on now and how far
  * through it is. Tap plays; long-press opens the channel's options.
@@ -189,7 +221,8 @@ fun LiveTvScreen(
     onOpenMultiview: () -> Unit = {},
 ) {
     val tokens = MaterialTheme.nuvio
-    val wide = isWideLiveTvWindow()
+    val modern = platformLiveTvModernChrome
+    val wide = modern != null || isWideLiveTvWindow()
     // Restore the open groups and the scroll position when coming back from the player.
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = LiveTvListMemory.scrollIndex,
@@ -244,7 +277,9 @@ fun LiveTvScreen(
     var sheetGroup by remember { mutableStateOf<ChannelGroup?>(null) }
     var unlockGroup by remember { mutableStateOf<ChannelGroup?>(null) }
     var overflow by remember { mutableStateOf(false) }
-    var selectedGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedGroupId by rememberSaveable(profile.takeIf { modern != null }) {
+        mutableStateOf(LiveTvPreferences.currentUserState().lastGroupId.takeIf { modern != null && settings.rememberLastGroup })
+    }
     val wideChannelScroll = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
 
@@ -316,7 +351,7 @@ fun LiveTvScreen(
             // The title has the top row to itself (with the menu for managing playlists); every page
             // button sits in one labelled row under it, so none are hidden.
 
-            NuvioScreenHeader(
+            if (modern == null) NuvioScreenHeader(
                 title = stringResource(Res.string.livetv_title),
                 includeStatusBarPadding = !wide,
                 actions = {
@@ -337,7 +372,7 @@ fun LiveTvScreen(
                     }
                 },
             )
-            LiveTvHeaderActions(
+            if (modern == null) LiveTvHeaderActions(
                 wide = wide, searching = searching, showOnDemand = showOnDemand, sportsOn = sportsOn,
                 showRecordings = showRecordings, isRecording = recordings.any { it.isRecording },
                 menuInUse = menuInUse,
@@ -355,7 +390,9 @@ fun LiveTvScreen(
                 onOpenHidden = { h -> if (h.profileHidden) onOpenSettings() else onOpenManage() },
             )
             AnimatedVisibility(visible = searching) {
-                NuvioInputField(
+                val modernSearch = platformLiveTvModernSearch
+                if (modernSearch != null) modernSearch.Render(query, { query = it }, null, {})
+                else NuvioInputField(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = stringResource(Res.string.livetv_search_hint),
@@ -388,15 +425,7 @@ fun LiveTvScreen(
 
     if (wide) {
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        Column(
-            modifier = modifier.fillMaxSize().background(tokens.colors.background).liveTvSideInsets().padding(
-                start = tokens.spacing.screenHorizontal,
-                end = tokens.spacing.screenHorizontal,
-                top = tokens.spacing.screenTop + statusBarTop + nuvioPlatformExtraTopPadding,
-                bottom = nuvioSafeBottomPadding(tokens.spacing.screenBottom),
-            ),
-            verticalArrangement = Arrangement.spacedBy(tokens.spacing.listGap),
-        ) {
+        val content: @Composable ColumnScope.() -> Unit = {
             header()
             if (!state.hasSources) {
                 EmptyLiveTv(onOpenSettings, wide = true)
@@ -405,41 +434,94 @@ fun LiveTvScreen(
                     ?: sections.firstOrNull { !it.group.locked && it.channels.isNotEmpty() }
                     ?: sections.firstOrNull { !it.group.locked }
                 val isSearching = searching && query.isNotBlank()
-                val displayedChannels = if (isSearching) searchResults else selected?.channels.orEmpty()
-                val channelKeys = remember(displayedChannels) { displayedChannels.map { it.key } }
-                val nowNext = androidx.compose.runtime.key(profile, channelKeys, generation) {
-                    val listings by produceState<Map<String, NowNext>>(emptyMap(), now) {
-                        value = LiveTvRepository.displayedNowNext(channelKeys, now)
-                    }
-                    listings
-                }
-                WideLiveTvBrowser(
-                    sections = sections,
-                    selected = selected,
-                    searchResults = searchResults.takeIf { isSearching },
-                    favoriteKeys = state.favoriteKeys,
-                    nowNext = nowNext,
-                    now = now,
-                    listState = wideChannelScroll,
-                    onGroup = { section ->
-                        if (section.group.locked) unlockGroup = section.group
-                        else {
+                val renderer = platformLiveTvModernChannels
+                if (renderer != null) renderer.Render(
+                    sections, selected, searchResults.takeIf { isSearching }, state.favoriteKeys, now, generation,
+                    wideChannelScroll, playlistNames, onGroup = { section ->
+                        if (section.group.locked) unlockGroup = section.group else {
                             selectedGroupId = section.group.id
                             searching = false
                             query = ""
+                            if (settings.rememberLastGroup) LiveTvPreferences.setLastGroup(section.group.id)
                         }
-                    },
-                    onGroupActions = { sheetGroup = it.group },
-                    onPickFavorites = { pickFavoritesFor = it },
-                    onPlay = { onPlayChannel(it, nowNext[it.key]?.now?.title) },
-                    onChannelActions = { sheetChannel = it },
-                    onOpenGuide = onOpenGuide,
+                    }, onGroupActions = { sheetGroup = it.group }, onPickFavorites = { pickFavoritesFor = it },
+                    onPlay = onPlayChannel, onChannelActions = { sheetChannel = it; sheetChannelGroupId = selected?.group?.id },
+                    onOpenGuide = onOpenGuide, onWatchFromStart = onPlayCatchup,
                     onRefresh = if (sections.isEmpty() && !status.loading && !isSearching) {
                         { LiveTvRepository.refreshAll(force = true) }
                     } else null,
-                )
+                ) else {
+                    val displayedChannels = if (isSearching) searchResults else selected?.channels.orEmpty()
+                    val channelKeys = remember(displayedChannels) { displayedChannels.map { it.key } }
+                    val nowNext = androidx.compose.runtime.key(profile, channelKeys, generation) {
+                        val listings by produceState<Map<String, NowNext>>(emptyMap(), now) {
+                            value = LiveTvRepository.displayedNowNext(channelKeys, now)
+                        }
+                        listings
+                    }
+                    WideLiveTvBrowser(
+                        sections = sections,
+                        selected = selected,
+                        searchResults = searchResults.takeIf { isSearching },
+                        favoriteKeys = state.favoriteKeys,
+                        nowNext = nowNext,
+                        now = now,
+                        listState = wideChannelScroll,
+                        onGroup = { section ->
+                            if (section.group.locked) unlockGroup = section.group
+                            else {
+                                selectedGroupId = section.group.id
+                                searching = false
+                                query = ""
+                            }
+                        },
+                        onGroupActions = { sheetGroup = it.group },
+                        onPickFavorites = { pickFavoritesFor = it },
+                        onPlay = { onPlayChannel(it, nowNext[it.key]?.now?.title) },
+                        onChannelActions = { sheetChannel = it },
+                        onOpenGuide = onOpenGuide,
+                        onRefresh = if (sections.isEmpty() && !status.loading && !isSearching) {
+                            { LiveTvRepository.refreshAll(force = true) }
+                        } else null,
+                    )
+                }
             }
         }
+        if (modern != null) {
+            val actions = buildList {
+                add(LiveTvModernAction(if (searching) Icons.Filled.Close else Icons.Filled.Search,
+                    stringResource(Res.string.livetv_search_hint)) { searching = !searching; if (!searching) query = "" })
+                if (isMultiviewSupported) add(LiveTvModernAction(Icons.Filled.Dashboard, stringResource(Res.string.livetv_ui_multiview), onOpenMultiview))
+                if (!menuInUse) {
+                    if (sportsOn) add(LiveTvModernAction(Icons.Filled.EmojiEvents, stringResource(Res.string.livetv_sports), onOpenSports))
+                    if (showRecordings) add(LiveTvModernAction(Icons.Filled.FiberManualRecord, stringResource(Res.string.livetv_recordings), onOpenRecordings))
+                }
+            }
+            val more = buildList {
+                add(LiveTvModernAction(Icons.Filled.Settings, stringResource(Res.string.livetv_settings), onOpenSettings))
+                if (state.hasSources) {
+                    add(LiveTvModernAction(Icons.Filled.MoreVert, stringResource(Res.string.livetv_manage_menu), onOpenManage))
+                    add(LiveTvModernAction(Icons.Filled.Schedule, stringResource(Res.string.livetv_update_now)) { LiveTvRepository.refreshAll(force = true) })
+                }
+                if (!menuInUse) {
+                    add(LiveTvModernAction(Icons.Filled.CalendarMonth, stringResource(Res.string.livetv_calendar), onOpenCalendar))
+                    if (showOnDemand) add(LiveTvModernAction(Icons.Filled.Movie, stringResource(Res.string.livetv_on_demand), onOpenOnDemand))
+                    if (showVideos) add(LiveTvModernAction(Icons.Filled.Movie, stringResource(Res.string.mobile_videos_enabled)) { MediaPages.open(MediaPages.VIDEOS) })
+                    if (showMusic) add(LiveTvModernAction(Icons.Filled.Movie, stringResource(Res.string.mobile_music_enabled)) { MediaPages.open(MediaPages.MUSIC) })
+                }
+            }
+            modern.Render(modifier.fillMaxSize().liveTvSideInsets().padding(top = statusBarTop + nuvioPlatformExtraTopPadding),
+                false, onOpenGuide, actions, more, if (searching) ({ searching = false; query = "" }) else null,
+                sheetChannel != null || sheetGroup != null || unlockGroup != null || pickFavoritesFor != null || manualRecording != null, content)
+        } else Column(
+            modifier = modifier.fillMaxSize().background(tokens.colors.background).liveTvSideInsets().padding(
+                start = tokens.spacing.screenHorizontal,
+                end = tokens.spacing.screenHorizontal,
+                top = tokens.spacing.screenTop + statusBarTop + nuvioPlatformExtraTopPadding,
+                bottom = nuvioSafeBottomPadding(tokens.spacing.screenBottom),
+            ),
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.listGap),
+        ) { content() }
     } else Box(modifier = modifier.fillMaxSize().liveTvSideInsets().onGloballyPositioned { boxTopPx = it.positionInRoot().y }) {
         NuvioScreen(modifier = Modifier.fillMaxSize(), listState = listState, titleAddsStatusBar = true) {
             stickyHeader { header() }

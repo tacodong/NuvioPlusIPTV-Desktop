@@ -45,6 +45,7 @@ import com.nuvio.app.core.ui.NuvioScreen
 import com.nuvio.app.core.ui.NuvioScreenHeader
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.livetv.mui.*
 import com.nuvio.app.features.livetv.data.M3uParser
 import com.nuvio.app.features.livetv.data.NowNext
 import com.nuvio.app.features.livetv.data.XmltvParser
@@ -81,7 +82,7 @@ import java.time.format.DateTimeFormatter
 /** Offscreen, no video, downloads, credentials or provider network needed. Set NUVIO_LAYOUT_RENDER_DIR to also write PNGs. */
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class LiveTvDesktopRenderTest {
-    private val output = System.getenv("NUVIO_LAYOUT_RENDER_DIR")?.let(Path::of)
+    private val output = (System.getenv("SPORTS_RENDER_DIR") ?: System.getenv("NUVIO_LAYOUT_RENDER_DIR"))?.let(Path::of)
     private val now = Instant.parse("2026-02-14T16:20:00Z").toEpochMilli()
     private val hour = 3_600_000L
     private val start = (now / hour) * hour - hour
@@ -128,22 +129,21 @@ class LiveTvDesktopRenderTest {
             var menu by mutableStateOf<LiveChannel?>(null)
             var plays = 0
             scene(width, height) {
-                Column(Modifier.fillMaxSize().padding(16.dp)) {
-                    NuvioScreenHeader("Live TV", includeStatusBarPadding = false)
-                    LiveTvHeaderActions(wide = true, searching = false, showOnDemand = false, sportsOn = true,
-                        showRecordings = false, isRecording = false, onSearch = {}, onOpenGuide = {},
-                        onOpenMultiview = {}, onOpenCalendar = {}, onOpenOnDemand = {}, onOpenSports = {}, onOpenRecordings = {}, onOpenSettings = {})
-                    WideLiveTvBrowser(sections, news, null, setOf(channels.first().key), schedule, now, rememberLazyListState(),
-                        onGroup = {}, onGroupActions = {}, onPickFavorites = {}, onPlay = { plays++ }, onChannelActions = { menu = it }, onOpenGuide = {})
+                MuiLiveTvScreen(guide = false, switchTab = {}) {
+                    MuiBrowse(sections, news, null, setOf(channels.first().key), now, 0, rememberLazyListState(),
+                        mapOf("fixture" to "Sample IPTV"), onGroup = {}, onGroupActions = {}, onPickFavorites = {},
+                        onPlay = { _, _ -> plays++ }, onChannelActions = { menu = it }, onOpenGuide = {},
+                        onReplay = { _, _ -> }, onRefresh = null, listingFor = { key, _, _ -> schedule[key] })
                 }
                 menu?.let { ChannelActionsSheet(it, true, emptyList(), onDismiss = { menu = null }, onPlay = {}, onOpenGuide = {}) }
             }.withScene {
-                val channel = text("Metro News")
-                listOf("Search", "Guide", "Calendar", "Sports", "Settings").forEach { text(it) }
+                val channel = tagged("modern-browser-channel:${channels.first().key}")
+                text("Channels")
                 assertTrue(channel.boundsInRoot.left > text("News & Local").boundsInRoot.left)
                 png("livetv", width, height)
                 click(channel.boundsInRoot.center, PointerButton.Secondary)
                 png("channel-context", width, height)
+                click(text("More actions").boundsInRoot.center)
                 assertEquals(channels.first().key, menu?.key)
                 assertEquals(0, plays)
                 assertTrue(text("Hide channel").boundsInWindow.width < 540)
@@ -153,94 +153,67 @@ class LiveTvDesktopRenderTest {
 
     @Test
     fun guideFocusPlaybackAndScroll() {
-        val slotWidth = (LiveTvWideGuideHourWidth.value / 2).toInt() // fixture density is 1
         val snappedStart = now - now % LiveTvGuideHalfHourMs
-        val snappedOffset = ((snappedStart - start) / LiveTvGuideHalfHourMs).toInt() * slotWidth
+        val snappedOffset = ((snappedStart - start) / LiveTvGuideHalfHourMs).toInt() * 108
         val firstChannel = channels.first()
         val onNow = guide.getValue(firstChannel.key).first { it.isLive(now) }
         val next = guide.getValue(firstChannel.key).first { it.startMs >= onNow.stopMs }
-        // A missing schedule and empty space between listings shouldn't move any other cell.
-        val listings = guide - channels[5].key
         for ((width, height) in wideSizes) {
             val played = mutableListOf<String>()
             val opened = mutableListOf<Pair<String, EpgProgram>>()
-            val contextMenus = mutableListOf<String>()
+            val menus = mutableListOf<String>()
             val scroll = ScrollState(snappedOffset)
-            lateinit var focusManager: FocusManager
             scene(width, height) {
-                focusManager = LocalFocusManager.current
-                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                    NuvioScreenHeader("TV Guide", includeStatusBarPadding = false)
-                    TvGuideFixture(listings, firstChannel, scroll,
-                        onPlay = { played += it.key },
-                        onProgram = { channel, program -> opened += channel.key to program },
-                        onChannelActions = { contextMenus += it.key }, modifier = Modifier.weight(1f),
-                        corner = { Text("Sample playlists", color = MaterialTheme.nuvio.colors.textSecondary) })
+                MuiLiveTvScreen(guide = true, switchTab = {}) {
+                    MuiGuide(channels, guide + (channels[5].key to emptyList()), setOf(firstChannel.key), start, end, now,
+                        scroll, rememberLazyListState(), emptyList(), null, emptyMap(), {},
+                        onPlay = { played += it.key }, onProgram = { channel, p -> opened += channel.key to p },
+                        onOptions = { menus += it.key }, onReplay = { _, _ -> }, modifier = Modifier.weight(1f),
+                        corner = { Text("Sample playlists") }, loadDetails = { _, _ -> null })
                 }
             }.withScene {
-                val title = tagged("desktop-tv-guide-title")
-                val first = text(firstChannel.name)
-                val cell = text(onNow.title, below = title.boundsInRoot.bottom)
+                val title = tagged("modern-show-title")
+                val first = tagged("modern-guide-channel:${firstChannel.key}")
+                val cell = tagged("modern-guide-cell:${firstChannel.key}:${onNow.startMs}")
+                val nextCell = tagged("modern-guide-cell:${firstChannel.key}:${next.startMs}")
                 assertEquals(onNow.title, title.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text)
                 text("Headlines and local stories, with interviews from the studio.")
                 text("LIVE")
                 text("No information")
                 assertTrue(text("Sample playlists").boundsInRoot.bottom <= first.boundsInRoot.top)
                 assertTrue(title.boundsInRoot.bottom < first.boundsInRoot.top)
-                assertTrue(first.boundsInRoot.right < cell.boundsInRoot.left)
+                assertTrue(first.boundsInRoot.right <= cell.boundsInRoot.left)
                 assertTrue(cell.boundsInRoot.width > 40)
                 png("guide-tv", width, height)
 
-                val nextCell = text(next.title, below = title.boundsInRoot.bottom)
                 sendPointerEvent(PointerEventType.Move, nextCell.boundsInRoot.center, type = PointerType.Mouse)
                 renderFrame()
-                assertEquals(next.title, tagged("desktop-tv-guide-title").config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text)
+                assertEquals(next.title, tagged("modern-show-title").config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text)
                 assertTrue(opened.isEmpty(), "Hover previews details without opening a dialog")
+                sendPointerEvent(PointerEventType.Move, cell.boundsInRoot.center, type = PointerType.Mouse)
+                renderFrame()
+                key(Key.DirectionRight); key(Key.DirectionRight)
+                key(Key.Enter)
+                assertEquals(listOf(firstChannel.key), played)
                 click(cell.boundsInRoot.center)
                 assertEquals(listOf(firstChannel.key to onNow), opened)
-                // The app's AWT dispatcher calls into Compose spatial focus; ImageComposeScene
-                // bypasses that dispatcher. Exercise the same move against the actual tiles here.
-                assertTrue(focusManager.moveFocus(FocusDirection.Right))
-                renderFrame()
-                assertEquals(next.title, tagged("desktop-tv-guide-title").config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text)
-                key(Key.Enter)
-                key(Key.Enter)
-                assertEquals(listOf(firstChannel.key, firstChannel.key), played)
                 click(first.boundsInRoot.center, PointerButton.Secondary)
-                assertEquals(listOf(firstChannel.key), contextMenus)
+                assertTrue(text("More actions").boundsInRoot.width > 0)
+                click(text("More actions").boundsInRoot.center)
+                assertEquals(listOf(firstChannel.key), menus)
 
-                val timeline = Offset(400f, first.boundsInRoot.center.y)
-                sendPointerEvent(PointerEventType.Move, timeline, type = PointerType.Mouse)
-                sendPointerEvent(PointerEventType.Scroll, timeline, type = PointerType.Mouse, scrollDelta = Offset(3f, 0f))
+                sendPointerEvent(PointerEventType.Scroll, nextCell.boundsInRoot.center, type = PointerType.Mouse, scrollDelta = Offset(3f, 0f))
                 renderFrame()
-                assertTrue(scroll.value > snappedOffset, "Trackpad/wheel input should move the shared time axis")
-                assertEquals(first.boundsInRoot.left, text(firstChannel.name).boundsInRoot.left)
-            }
-        }
-    }
+                assertTrue(scroll.value > snappedOffset, "Trackpad/wheel input moves the shared time axis")
+                assertEquals(first.boundsInRoot.left, tagged("modern-guide-channel:${firstChannel.key}").boundsInRoot.left)
 
-    @Composable
-    private fun TvGuideFixture(
-        listings: Map<String, List<EpgProgram>>,
-        firstChannel: LiveChannel,
-        scroll: ScrollState,
-        onPlay: (LiveChannel) -> Unit,
-        onProgram: (LiveChannel, EpgProgram) -> Unit,
-        onChannelActions: (LiveChannel) -> Unit,
-        modifier: Modifier,
-        corner: @Composable () -> Unit,
-    ) {
-        val listState = rememberLazyListState()
-        val favorites = setOf(firstChannel.key)
-        // Exercise the production platform dispatch on macOS, but still test the portable
-        // renderer when running desktopTest on another host.
-        if (platformLiveTvGuideRenderer != null) {
-            LiveTvGuideGrid(channels, listings, favorites, start, end, now, scroll, listState,
-                wide = isWideLiveTvWindow(), onPlay = onPlay, onProgram = onProgram, modifier = modifier,
-                onChannelActions = onChannelActions, corner = corner)
-        } else {
-            DesktopTvGuide(channels, listings, favorites, start, end, now, scroll, listState,
-                onPlay, onProgram, onChannelActions, modifier, corner)
+                click(tagged("modern-display-button").boundsInRoot.center)
+                text("Interface size"); text("Country flags on categories")
+                png("guide-display", width, height)
+                key(Key.Escape)
+                assertTrue(semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+                    .none { it.config.getOrNull(SemanticsProperties.TestTag) == "modern-display-size" })
+            }
         }
     }
 
@@ -250,47 +223,44 @@ class LiveTvDesktopRenderTest {
         val groups = listOf(all) + sections.map { it.group }
         val sports = sections.first { it.group.title == "Sports" }
         var selected by mutableStateOf(all.id)
-        scene(768, 720) {
+        scene(900, 600) {
             val rows = sections.firstOrNull { it.group.id == selected }?.channels ?: channels
-            Column(Modifier.fillMaxSize()) {
-                LiveTvGuideGrid(rows, guide, emptySet(), start, end, now, remember { ScrollState(0) },
-                    rememberLazyListState(), wide = isWideLiveTvWindow(), onPlay = {}, onProgram = { _, _ -> },
-                    modifier = Modifier.weight(1f), groupRail = { modifier ->
-                        WideGuideGroupRail(groups, selected, { selected = it }, modifier)
-                    })
+            MuiLiveTvScreen(guide = true, switchTab = {}) {
+                MuiGuide(rows, guide, emptySet(), start, end, now, remember { ScrollState(0) }, rememberLazyListState(),
+                    groups, selected, mapOf("fixture" to "Sample IPTV"), onGroup = { selected = it }, onPlay = {},
+                    onProgram = { _, _ -> }, onOptions = {}, onReplay = { _, _ -> }, modifier = Modifier.weight(1f),
+                    loadDetails = { _, _ -> null })
             }
         }.withScene {
-            val rail = tagged("desktop-guide-group-rail")
-            val allRow = tagged("desktop-guide-group:${all.id}")
-            val sportsRow = tagged("desktop-guide-group:${sports.group.id}")
+            val rail = tagged("modern-guide-group-rail")
+            val allRow = tagged("modern-category:${all.id}")
+            val sportsRow = tagged("modern-category:${sports.group.id}")
             assertEquals(true, allRow.config.getOrNull(SemanticsProperties.Selected))
             assertTrue(allRow.boundsInRoot.top < sportsRow.boundsInRoot.top)
-            assertTrue(rail.boundsInRoot.right < text(channels.first().name, below = rail.boundsInRoot.top).boundsInRoot.left)
+            assertTrue(rail.boundsInRoot.right < tagged("modern-guide-channel:${channels.first().key}").boundsInRoot.left)
             click(sportsRow.boundsInRoot.center)
-            assertEquals(true, tagged("desktop-guide-group:${sports.group.id}").config.getOrNull(SemanticsProperties.Selected))
-            text(sports.channels.first().name, below = rail.boundsInRoot.top)
-            png("guide-tv-rail", 768, 720)
+            assertEquals(true, tagged("modern-category:${sports.group.id}").config.getOrNull(SemanticsProperties.Selected))
+            tagged("modern-guide-channel:${sports.channels.first().key}")
+            png("guide-tv-rail", 900, 600)
         }
     }
 
     @Test
     fun retinaGuideUsesLogicalWindowWidthRatherThanPixelsOrThemeScale() {
-        // A 2x backing surface is also reported separately from logical width on macOS.
-        // 767 logical points must stay compact even though the backing width is 1534 px.
-        for ((width, expectWide) in listOf(767 to false, 768 to true, 2056 to true)) {
-            scene(width, 480, pixelScale = 2, desktopUiScale = if (width == 2056) 1.18f else 1f) {
-                Column(Modifier.fillMaxSize()) {
-                    LiveTvGuideGrid(channels, guide, emptySet(), start, end, now, remember { ScrollState(0) },
-                        rememberLazyListState(), wide = isWideLiveTvWindow(), onPlay = {}, onProgram = { _, _ -> },
-                        modifier = Modifier.weight(1f), groupRail = { modifier ->
-                            WideGuideGroupRail(sections.map { it.group }, news.group.id, {}, modifier)
-                        })
+        for (width in listOf(900, 1000, 1250)) {
+            scene(width, 600, pixelScale = 2, desktopUiScale = 1.18f) {
+                MuiLiveTvScreen(guide = true, switchTab = {}) {
+                    MuiGuide(channels, guide, emptySet(), start, end, now, remember { ScrollState(0) }, rememberLazyListState(),
+                        sections.map { it.group }, news.group.id, mapOf("fixture" to "Sample IPTV"), onGroup = {}, onPlay = {},
+                        onProgram = { _, _ -> }, onOptions = {}, onReplay = { _, _ -> }, modifier = Modifier.weight(1f),
+                        loadDetails = { _, _ -> null })
                 }
             }.withScene {
-                val tags = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
-                    .mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }.toSet()
-                assertEquals(expectWide, "desktop-guide-group-rail" in tags, "$width logical points")
-                assertEquals(expectWide, "desktop-tv-guide-details" in tags, "$width logical points")
+                val rail = tagged("modern-guide-group-rail")
+                val details = tagged("modern-tv-guide-details")
+                assertTrue(rail.boundsInRoot.width in 100f..(width * 0.55f))
+                assertTrue(details.boundsInRoot.width > width)
+                assertTrue(details.boundsInRoot.width <= width * 2f)
             }
         }
     }
@@ -489,6 +459,7 @@ class LiveTvDesktopRenderTest {
         repeat(8) {
             frameTime += 32_000_000L
             render(frameTime).close()
+            Thread.sleep(5)
         }
     }
 
@@ -532,5 +503,5 @@ class LiveTvDesktopRenderTest {
         renderFrame()
     }
 
-    private val wideSizes = listOf(1280 to 800, 1920 to 1080)
+    private val wideSizes = listOf(1440 to 900, 1000 to 650)
 }
