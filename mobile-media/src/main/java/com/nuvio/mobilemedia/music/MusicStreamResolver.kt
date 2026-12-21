@@ -8,6 +8,7 @@ package com.nuvio.mobilemedia.music
 
 import android.content.Context
 import android.os.SystemClock
+import com.nuvio.mobilemedia.youtube.PlaybackFormats
 import com.music.bitchord.data.DebugLog as Log
 import androidx.media3.common.MimeTypes
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
@@ -25,7 +26,8 @@ data class ResolvedMusicStream(
     val mimeType: String? = null,
     /** The addon that served this stream, when it came from one; null for YouTube. */
     val sourceName: String? = null,
-    val lookedUpAt: Long = SystemClock.elapsedRealtime()
+    val lookedUpAt: Long = SystemClock.elapsedRealtime(),
+    val refreshable: Boolean = false
 ) {
     /** YouTube's stream links stop working after a few hours. */
     val isFresh: Boolean get() = SystemClock.elapsedRealtime() - lookedUpAt < 20 * 60 * 1000L
@@ -93,11 +95,22 @@ class MusicStreamResolverStore internal constructor(private val library: MusicRu
     fun resolve(videoId: String): ResolvedMusicStream {
         cached(videoId)?.let { return it }
         if (MusicAddonRegistry.isAddonTrack(videoId)) return resolveAddon(videoId)
+        return resolveYouTube(videoId, refresh = false)
+    }
+
+    internal fun refreshPlayback(stream: ResolvedMusicStream): ResolvedMusicStream? {
+        if (!stream.refreshable || !library.job.isActive) return null
+        cache.remove(stream.videoId, stream)
+        return resolveYouTube(stream.videoId, refresh = true).takeIf { it.refreshable }
+    }
+
+    private fun resolveYouTube(videoId: String, refresh: Boolean): ResolvedMusicStream {
         val context = appContext ?: error("MusicStreamResolver.init() has not been called")
         // Music has its own YouTube sign-in. Make the engine hold Music's profiles before asking
         // for the stream; otherwise it resolves with whichever profile NuTube used last.
         val manager = YouTubeAccountScopes.engine(context, library.account)
 
+        if (refresh) PlaybackFormats.forgetLastFormat()
         runCatching { manager.resetPlaybackClient() }
         var info = manager.mediaItemService.getFormatInfoObserve(videoId).blockingFirst()
         var attempts = 0
@@ -135,10 +148,62 @@ class MusicStreamResolverStore internal constructor(private val library: MusicRu
             "resolved $videoId client=${info.clientInfo?.clientName} " +
                 "dash=${info.containsDashFormats()} hls=${info.containsHlsUrl()}"
         )
-        val resolved = ResolvedMusicStream(videoId, url, headers, mimeType)
+        // The temporary media cache keys generated MPDs by URI, even when their signed
+        // segment URLs have changed. The in-memory server reads only the path.
+        val address = if (refresh && localDashUrl != null) "$url?refresh=${SystemClock.elapsedRealtime()}" else url
+        val resolved = ResolvedMusicStream(videoId, address, headers, mimeType, refreshable = !info.isLive)
         if (cache.size >= 64) cache.clear()
         cache[videoId] = resolved
         return resolved
+    }
+
+    /**
+     * The one sound file to save for [videoId] when it's downloaded: YouTube's best AAC (M4A) track at or under
+     * [maxKbps] (Opus/WebM when there's no AAC), or an add-on's own file. Blocking; call from an IO dispatcher.
+     */
+    internal fun downloadSource(videoId: String, maxKbps: Int): SongFileSource {
+        if (MusicAddonRegistry.isAddonTrack(videoId)) {
+            val stream = MusicAddonRegistry.resolveStream(videoId).getOrThrow()
+            val ext = when (stream.resolvedMimeType().orEmpty().lowercase()) {
+                "audio/flac" -> "flac"
+                "audio/mpeg" -> "mp3"
+                "audio/mp4" -> "m4a"
+                "audio/ogg" -> "ogg"
+                "audio/wav" -> "wav"
+                else -> null
+            } ?: error("This song can't be downloaded.")
+            return SongFileSource(stream.url, 0L, ext, "")
+        }
+        val context = appContext ?: error("MusicStreamResolver.init() has not been called")
+        val manager = YouTubeAccountScopes.engine(context, library.account)
+        runCatching { manager.resetPlaybackClient() }
+        var info = manager.mediaItemService.getFormatInfoObserve(videoId).blockingFirst()
+        var attempts = 0
+        while (!playable(info) && attempts++ < MAX_CLIENT_SWITCHES) {
+            runCatching { manager.switchNextClientNow() }
+            info = manager.mediaItemService.getFormatInfoObserve(videoId).blockingFirst()
+        }
+        if (info.isUnplayable) error(friendlyReason(info.playabilityReason))
+        if (info.isLive) error("Live streams can't be downloaded.")
+        fun com.liskovsoft.mediaserviceinterfaces.data.MediaFormat.link(): String? =
+            url?.takeIf { it.startsWith("https://") && formatType == com.liskovsoft.mediaserviceinterfaces.data.MediaFormat.FORMAT_TYPE_DASH }
+        fun com.liskovsoft.mediaserviceinterfaces.data.MediaFormat.kbps(): Int = (bitrate?.toLongOrNull() ?: 0L).div(1000L).toInt()
+        val sounds = info.adaptiveFormats.orEmpty().filter { it.link() != null && it.mimeType.orEmpty().lowercase().startsWith("audio/") && !it.isDrc }
+        // The song's own language track (YouTube marks it ".4"), else the one with none.
+        val own = sounds.filter { it.audioTrackId?.endsWith(".4") == true }
+            .ifEmpty { sounds.filter { it.audioTrackId.isNullOrBlank() } }
+            .ifEmpty { sounds }
+        fun best(list: List<com.liskovsoft.mediaserviceinterfaces.data.MediaFormat>) =
+            list.filter { maxKbps <= 0 || it.kbps() <= maxKbps }.maxByOrNull { it.kbps() } ?: list.minByOrNull { it.kbps() }
+        val aac = own.filter { "mp4a" in it.mimeType.orEmpty().lowercase() }
+        val pick = best(aac) ?: best(own) ?: error("This song can't be downloaded.")
+        val ext = if (pick.mimeType.orEmpty().lowercase().startsWith("audio/mp4")) "m4a" else "webm"
+        return SongFileSource(
+            url = checkNotNull(pick.link()),
+            bytes = pick.clen?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
+            extension = ext,
+            userAgent = info.clientInfo?.userAgent.orEmpty(),
+        )
     }
 
     /** Drops every cached stream; used when playback keeps failing. */

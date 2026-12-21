@@ -18,8 +18,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.*
@@ -29,8 +31,6 @@ import com.nuvio.mobilemedia.music.*
 import com.nuvio.mobilemedia.youtube.*
 import kotlinx.coroutines.*
 
-import android.content.Intent
-import android.net.Uri
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -41,7 +41,14 @@ internal class PanelOwner : ViewModelStoreOwner {
 internal data class MusicOwner(val id: Int, val key: Any = Any())
 
 object MobileMedia {
+    /** Fixed playback stage, HTTP code and timing only. Never include URLs or account data. */
+    @Volatile var report: (String) -> Unit = {}
     var beforeMusic: () -> Unit = {}
+    /** The app's download folder (a picked folder's address), for Music's "Save songs to › With your other downloads". */
+    @Volatile var downloadsFolder: () -> String? = { null }
+    /** Where the phone's own music page opens when Music › Local sends you there (navidrome, webdav, queues); read once. */
+    @Volatile var localStart: String? = null
+    fun takeLocalStart(): String? = localStart.also { localStart = null }
     private var music: MusicOwner? = null
     private val switching = Mutex()
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -68,6 +75,75 @@ object MobileMedia {
         }
     }
 
+    /** Draws the app's own Music switches (play while browsing, background play) at the top of the page's ⚙. */
+    var musicSwitches: (@Composable () -> Unit)? = null
+
+    /** Starts Music for [profile] if it isn't running yet (Settings › Downloads reads its song settings). */
+    suspend fun ensureMusic(app: Context, profile: Int): Boolean = switching.withLock {
+        if (MusicRuntime.current?.profile == profile) true else startMusic(app, profile)
+    }
+
+    /** Starts Music for [profile] (once), like opening the Music page. False if another start replaced it. Call under [switching]. */
+    private suspend fun startMusic(app: Context, profile: Int): Boolean {
+        checkProfile(app, profile, true)
+        val holder = music ?: MusicOwner(profile).also { music = it }
+        val scope = withContext(Dispatchers.IO) {
+            YouTubeAccountScopes.openMusic(app, profile, holder.key)
+        }
+        if (music !== holder) return false
+        if (MusicRuntime.current == null) {
+            val session = MusicRuntime.attach(profile, scope)
+            try {
+                withContext(Dispatchers.IO) { session.prepare(app) }
+                if (music !== holder) return false
+                session.musicPlayer.init(app)
+            } catch (e: Exception) {
+                if (music === holder) closeMusic(app)
+                throw e
+            }
+        }
+        return true
+    }
+
+    /**
+     * Settings › NuTube and Settings › Music: the same settings list the page's ⚙ shows, inside the app's settings
+     * list (no scrolling of its own). Opens the section's sign-in and storage like the page does, without pausing music.
+     */
+    @Composable
+    fun Options(profile: Int, video: Boolean) = key(profile, video) {
+        val app = LocalContext.current.applicationContext
+        val owner = remember { PanelOwner() }
+        var started by remember { mutableStateOf<Boolean?>(null) }
+        DisposableEffect(owner) {
+            onDispose {
+                owner.viewModelStore.clear()
+                if (video) io.launch { switching.withLock { YouTubeAccountScopes.leaveVideos(app, profile, owner) } }
+            }
+        }
+        LaunchedEffect(owner) {
+            try {
+                switching.withLock {
+                    if (video) withContext(Dispatchers.IO) { YouTubeAccountScopes.open(app, profile, owner) }
+                    else if (!startMusic(app, profile)) return@LaunchedEffect
+                    started = true
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                started = false
+            }
+        }
+        when (started) {
+            null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            false -> Text(stringResource(R.string.mopt_start_failed))
+            true -> if (video) {
+                // No Home feed: this view model is only for "Clear search history".
+                val feed = viewModel<YouTubeViewModel>(viewModelStoreOwner = owner) { YouTubeViewModel(app, loadHome = false) }
+                VideoOptions(feed, scroll = false, refreshOnClose = false)
+            } else MusicOptions(appSwitches = false, scroll = false)
+        }
+    }
+
     @Composable
     fun Panel(
         profile: Int,
@@ -85,6 +161,7 @@ object MobileMedia {
         val app = LocalContext.current.applicationContext
         var online by rememberSaveable(profile, video) { mutableStateOf(true) }
         val ui = remember(profile, video) { MediaUi() }
+        ui.inline = onBack == null
         // The heading: the page's name and its icons, or the page opened from them with a back arrow.
         val panelTitle = when (ui.panel) {
             "Account" -> stringResource(R.string.media_account)
@@ -93,6 +170,7 @@ object MobileMedia {
             "Queue" -> stringResource(R.string.media_queue)
             "Lyrics" -> stringResource(R.string.media_lyrics)
             "Downloads" -> stringResource(R.string.media_downloads)
+            "Drive" -> "Google Drive"
             else -> null
         }
         if (ui.watching && online) {
@@ -102,17 +180,17 @@ object MobileMedia {
         } else {
             MediaHeader(title, onBack) {
                 MediaIconButton(MediaIcons.Search, stringResource(R.string.media_search)) {
-                    online = true
+                    online = true; ui.personal = null
                     if (video) ui.searchOpen = !ui.searchOpen else ui.musicTab = MusicTab.SEARCH
                 }
                 if (!video) MediaIconButton(MediaIcons.Party, stringResource(R.string.media_party)) {
-                    online = true; ui.panel = "Party"
+                    online = true; ui.personal = null; ui.panel = "Party"
                 }
                 MediaIconButton(MediaIcons.Account, stringResource(R.string.media_account)) {
-                    online = true; ui.panel = "Account"
+                    online = true; ui.personal = null; ui.panel = "Account"
                 }
                 MediaIconButton(MediaIcons.Settings, stringResource(R.string.media_settings)) {
-                    online = true; ui.panel = "Settings"
+                    online = true; ui.personal = null; ui.panel = "Settings"
                 }
             }
             // Places to browse only; the page's own saved things (NuTube) or this phone's music come last.
@@ -127,16 +205,20 @@ object MobileMedia {
                         }
                     }
                 } else {
-                    listOf(MusicTab.HOME, MusicTab.DISCOVER, MusicTab.EXPLORE, MusicTab.LIBRARY).forEach { tab ->
-                        MediaChip(stringResource(tab.titleRes), online && ui.musicTab == tab) {
-                            online = true; ui.musicTab = tab
+                    // Local (downloaded songs, this phone's music and your servers) sits with the other tabs, like the TV.
+                    listOf(MusicTab.HOME, MusicTab.EXPLORE, MusicTab.LIBRARY, MusicTab.LOCAL).forEach { tab ->
+                        val picked = if (tab == MusicTab.LOCAL) ui.musicTab == tab || ui.personal != null else ui.personal == null && ui.musicTab == tab
+                        MediaChip(stringResource(tab.titleRes), picked) {
+                            online = true; ui.personal = null; ui.panel = ""; ui.musicTab = tab
                         }
                     }
                 }
-                MediaChip(local, !online) { online = false; ui.panel = "" }
+                if (video) MediaChip(local, !online) { online = false; ui.panel = "" }
             }
         }
-        if (!online) {
+        if (if (video) !online else ui.personal != null) {
+            // Music › Local's Navidrome, WebDAV and saved queues: the phone's own music page. Back returns to Local.
+            if (!video) androidx.activity.compose.BackHandler { ui.personal = null }
             personal()
             return
         }
@@ -157,25 +239,7 @@ object MobileMedia {
                     if (video) {
                         pause()
                         withContext(Dispatchers.IO) { YouTubeAccountScopes.open(app, profile, owner) }
-                    } else {
-                        checkProfile(app, profile, true)
-                        val holder = music ?: MusicOwner(profile).also { music = it }
-                        val scope = withContext(Dispatchers.IO) {
-                            YouTubeAccountScopes.openMusic(app, profile, holder.key)
-                        }
-                        if (music !== holder) return@LaunchedEffect
-                        if (MusicRuntime.current == null) {
-                            val session = MusicRuntime.attach(profile, scope)
-                            try {
-                                withContext(Dispatchers.IO) { session.prepare(app) }
-                                if (music !== holder) return@LaunchedEffect
-                                session.musicPlayer.init(app)
-                            } catch (e: Exception) {
-                                if (music === holder) closeMusic(app)
-                                throw e
-                            }
-                        }
-                    }
+                    } else if (!startMusic(app, profile)) return@LaunchedEffect
                     started = true
                 }
             } catch (e: CancellationException) {
@@ -186,12 +250,14 @@ object MobileMedia {
         }
         when (started) {
             null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            false -> Text("Online services could not start. Reopen this tab to retry.")
+            false -> Text(stringResource(R.string.mopt_start_failed))
             true -> {
                 val accounts = viewModel<YouTubeAccountViewModel>(viewModelStoreOwner = owner) { YouTubeAccountViewModel(app) }
                 LaunchedEffect(accounts) { accounts.refresh() }
                 if (video) Videos(owner, accounts, download, save, resume, ui)
-                else Music(owner, accounts, ui)
+                else CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides owner) {
+                    Music(owner, accounts, ui)
+                }
             }
         }
     }
@@ -242,14 +308,22 @@ internal fun Accounts(accounts: YouTubeAccountViewModel, name: String) {
         }
         item {
             val code = state.code
+            // Open the sign-in page once for each new code, in a browser (never the YouTube app).
+            var openedFor by rememberSaveable { mutableStateOf<String?>(null) }
+            LaunchedEffect(code) {
+                if (code != null && code != openedFor) {
+                    openedFor = code
+                    state.activateLink?.let { YouTubeSignInReturn.openActivatePage(context, it) }
+                }
+            }
             if (code != null) {
+                val clipboard = LocalClipboardManager.current
                 Text("Enter $code at ${state.url}", style = MaterialTheme.typography.titleMedium)
                 Strip {
                     Choice("Open activation") {
-                        val link = state.activateLink?.let(Uri::parse)
-                        if (link?.scheme == "https" && link.host == "www.youtube.com")
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, link)) }
+                        state.activateLink?.let { YouTubeSignInReturn.openActivatePage(context, it) }
                     }
+                    Choice(stringResource(R.string.nutube_copy_code)) { clipboard.setText(AnnotatedString(code)) }
                     Choice("Cancel") { accounts.cancelSignIn() }
                 }
             } else if (state.checked) Strip {

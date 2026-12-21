@@ -50,7 +50,7 @@ internal fun installMediaPages(app: Context) {
     SportsArtwork.league = { league, url -> SportsLogoResolver.resolveLeague(app, league.id, league.name, url) }
     MediaPages.forget = { id ->
         if (id > 1) {
-            if (NuTubeDownloads.status.value?.profile == id) NuTubeDownloads.cancel(app)
+            NuTubeDownloads.forget(app, id)
             app.getSharedPreferences("nutube_$id", 0).edit().clear().apply()
             app.getSharedPreferences("music_library_$id", 0).edit().clear().apply()
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
@@ -60,8 +60,17 @@ internal fun installMediaPages(app: Context) {
             }
         }
     }
+    com.nuvio.app.features.downloads.DownloadRules.watchApp(app)
+    installDownloadRows(app)
     installContinueVideos()
     MediaPages.videosAvailable = includesVideos
+    installMediaOptions()
+    // NuTube videos and songs on the Downloads page, their rows in Settings › Downloads.
+    installMediaDownloads(app)
+    MediaPages.musicBar = { modifier ->
+        val settings by com.nuvio.app.features.livetv.data.LiveTvPreferences.settings.collectAsState()
+        settings.musicEnabled && com.nuvio.mobilemedia.MusicBar(modifier) { MediaPages.open(MediaPages.MUSIC) }
+    }
     MediaPages.content = { videos, profile, close, inline ->
         key(profile, videos) {
             val tokens = MaterialTheme.nuvio
@@ -78,8 +87,9 @@ internal fun installMediaPages(app: Context) {
             if (inline != null) {
                 // In the menu bar: a page under the bar, which stays on screen. Back leaves the page.
                 androidx.activity.compose.BackHandler(onBack = close)
-                Surface(color = tokens.colors.background, contentColor = tokens.colors.textPrimary, modifier = inline) {
-                    Box(Modifier.statusBarsPadding()) { Page(onBack = null) }
+                Surface(color = tokens.colors.background, contentColor = tokens.colors.textPrimary, modifier = Modifier.fillMaxSize()) {
+                    // Keep the bar's clearance inside the surface so the tab below cannot show or receive taps.
+                    Box(inline.statusBarsPadding()) { Page(onBack = null) }
                 }
             } else {
                 // Opened from another page (More, Live TV, Settings): over everything, with a back arrow.

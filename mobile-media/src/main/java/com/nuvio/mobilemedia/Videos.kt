@@ -8,17 +8,16 @@
 
 package com.nuvio.mobilemedia
 
-import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,10 +55,9 @@ internal fun Videos(owner: PanelOwner, accounts: YouTubeAccountViewModel, downlo
     // Account and Settings open from the page heading.
     var panel by ui::panel
     var playing by remember { mutableStateOf<YtPlayable?>(null) }
+    var docked by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    val list = rememberLazyGridState()
-    val scope = rememberCoroutineScope()
     var previousAccount by remember { mutableStateOf<List<YtAccount>?>(null) }
     LaunchedEffect(account.checked, account.accounts) {
         if (account.checked) {
@@ -75,17 +73,16 @@ internal fun Videos(owner: PanelOwner, accounts: YouTubeAccountViewModel, downlo
         MobileMedia.pause()
         save("history", video.videoId, video.title, "")
         playing = video
+        docked = false
     }
     fun choose(it: YtItem, items: List<YtItem>) {
         feed.activate(it, items, ::play)
-        if (it.kind != YtKind.VIDEO) scope.launch { list.scrollToItem(0) }
     }
     fun search(text: String) {
         query = text.trim()
         searching = false
         focus.clearFocus()
         if (query.isNotEmpty()) feed.search(query)
-        scope.launch { list.scrollToItem(0) }
     }
     LaunchedEffect(feed, resume) {
         if (resume != null) {
@@ -93,130 +90,131 @@ internal fun Videos(owner: PanelOwner, accounts: YouTubeAccountViewModel, downlo
             choose(card, listOf(card))
         }
     }
-    val video = playing
-    // The page heading and tabs step aside while a video plays.
-    SideEffect { ui.watching = video != null }
-    if (video != null) {
-        Watch(video, feed, details, ::play, download, save) { playing = null }
-        return
-    }
-    BackHandler(panel.isNotEmpty() || feed.canGoBack || searching || ui.searchOpen) {
-        when {
-            panel.isNotEmpty() -> panel = ""
-            searching -> searching = false
-            ui.searchOpen && !feed.canGoBack -> { ui.searchOpen = false; query = "" }
-            else -> feed.back()
-        }
-    }
-    if (YouTubeSettings.showClock(app) && LocalConfiguration.current.screenWidthDp >= 600) {
-        AndroidClock()
-    }
+    val feedScroll = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     // The tab picked in the page's tab row.
     LaunchedEffect(ui.videoTab) {
         val tab = ui.videoTab ?: return@LaunchedEffect
         searching = false
         query = ""
         if (tab != state.tab || feed.canGoBack) feed.selectTab(tab)
-        list.scrollToItem(0)
     }
-    when (panel) {
-        "Account" -> Accounts(accounts, "NuTube")
-        "Settings" -> VideoOptions(feed)
-        else -> {
-            // The search box shows once the heading's Search is pressed (or while a search is shown).
-            if (ui.searchOpen || query.isNotEmpty()) {
-                SearchBox(query, "Search NuTube", { query = it; searching = true; feed.suggest(it) }) { search(query) }
-            }
-            if (searching) Strip { suggestions.forEach { Choice(it) { search(it) } } }
-            if (resolving != null || state.loading || state.loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth())
-            val count = videoColumns(LocalConfiguration.current.screenWidthDp, YouTubeSettings.posterColumns(app))
-            val across: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan =
-                { GridItemSpan(maxLineSpan) }
-            LazyVerticalGrid(columns = GridCells.Fixed(count), state = list,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item(span = across) { Column {
-                    if (feed.canGoBack) Choice("Back") { feed.back() }
-                    state.subTitle?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
-                    (error ?: state.error)?.let { Text(it) }
-                    if (!account.signedIn && state.tab.needsSignIn) Choice("Sign in") { panel = "Account" }
-                    if (state.tab == YtTab.HOME) {
-                        Strip {
-                            YouTubeSettings.pinnedPlaylists(app).forEach { (id, title) ->
-                                Choice(title) { feed.openPlaylistById(id, title) }
-                            }
-                        }
-                    }
-                } }
-                fun LazyGridScope.cards(group: List<YtItem>) {
-                    items(group) { item ->
-                        val progress = remember(item.videoId, item.percentWatched) {
-                            maxOf(item.percentWatched, YouTubeProgress.localPercent(app, item.videoId))
-                        }
-                        val detail = listOfNotNull(item.author, item.meta, item.badge,
-                            progress.takeIf { it > 0 }?.let { "$it% watched" }).joinToString(" · ")
-                        // A big picture, then the title and channel, with ⋮ for the video's menu.
-                        Column(Modifier.fillMaxWidth().padding(bottom = 14.dp).clickable { choose(item, group) }) {
-                            AsyncImage(item.thumbnail, null, Modifier.fillMaxWidth().aspectRatio(16f / 9)
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)),
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
-                                IconButton(onClick = { feed.openMenu(item) }, modifier = Modifier.size(32.dp)) {
-                                    Icon(MediaIcons.More, androidx.compose.ui.res.stringResource(R.string.media_more_options),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-                cards(state.grid)
-                state.rows.forEachIndexed { index, row ->
-                    item(span = across) { Text(row.title, style = MaterialTheme.typography.titleMedium) }
-                    cards(row.items)
-                    if (row.canLoadMore) item(span = across) { Choice("More from ${row.title}") { feed.loadMoreRow(index) } }
-                }
-                if (state.canLoadMore) item(span = across) { Choice("Load more") { feed.loadMore() } }
+    val video = playing
+    val context = LocalContext.current
+    fun closeVideo() {
+        playing = null
+        docked = false
+        WatchScreen.reset(context)
+    }
+    // Leaving NuTube puts the app's own screen turn back.
+    DisposableEffect(Unit) { onDispose { WatchScreen.reset(context) } }
+    // The page heading and tabs step aside while a video plays (not while it's shrunk to the bar).
+    SideEffect { ui.watching = video != null && !docked }
+
+    // The browsing part: feeds, search, panels. Stays on screen while a video is shrunk to the bar.
+    @Composable fun FeedPage() {
+        BackHandler(panel.isNotEmpty() || feed.canGoBack || searching || ui.searchOpen) {
+            when {
+                panel.isNotEmpty() -> panel = ""
+                searching -> searching = false
+                ui.searchOpen && !feed.canGoBack -> { ui.searchOpen = false; query = "" }
+                else -> feed.back()
             }
         }
-    }
-    menu?.let { m ->
-        val item = m.item
-        var name by remember(item) { mutableStateOf("") }
-        var deleting by remember(item) { mutableStateOf(false) }
-        AlertDialog(onDismissRequest = feed::closeMenu, title = { Text(item.title, maxLines = 2) },
-            confirmButton = { TextButton(onClick = feed::closeMenu) { Text("Done") } },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (m.busy || m.loadingPlaylists || m.loadingChannel) LinearProgressIndicator()
-                    m.message?.let { Text(it) }
-                    item.videoId?.takeIf { item.kind == YtKind.VIDEO }?.let { id ->
-                        if (!item.isLive && YouTubeSettings.videoPreviews(app)) MutedPreview(item, feed)
-                        ClipActions(id, item.title, item.author.orEmpty(), item.isLive, save, download)
-                    }
-                    item.channelId?.let { id ->
-                        Choice("View channel") { feed.closeMenu(); feed.openChannel(id, item.author ?: item.title) }
-                        if (m.subscribed != null) Choice(if (m.subscribed) "Unsubscribe" else "Subscribe") { feed.menuToggleSubscribe() }
-                        Choice("Hide channel") { feed.menuBlockChannel() }
-                    }
-                    if (item.kind == YtKind.PLAYLIST) {
-                        Choice(if (m.pinned) "Unpin" else "Pin playlist") { feed.menuTogglePinned() }
-                        if (m.signedIn) Choice(if (deleting) "Confirm delete" else "Delete playlist") {
-                            if (deleting) feed.menuDeletePlaylist() else deleting = true
-                        }
-                    }
-                    if (m.signedIn) {
-                        Choice("Not interested") { feed.menuNotInterested() }
-                        m.playlists?.forEach { row -> Choice(row.title, row.contains) { feed.menuTogglePlaylist(row) } }
-                        if (m.playlists != null) SearchBox(name, "New playlist", { name = it }, "Create") {
-                            if (name.isNotBlank()) { feed.menuCreatePlaylist(name.trim()); name = "" }
+        if (YouTubeSettings.showClock(app) && LocalConfiguration.current.screenWidthDp >= 600) {
+            AndroidClock()
+        }
+        when (panel) {
+            "Account" -> Accounts(accounts, "NuTube")
+            "Settings" -> VideoOptions(feed)
+            else -> {
+                // The search box shows once the heading's Search is pressed (or while a search is shown).
+                if (ui.searchOpen || query.isNotEmpty()) {
+                    SearchBox(query, "Search NuTube", { query = it; searching = true; feed.suggest(it) }) { search(query) }
+                }
+                if (searching) Strip { suggestions.forEach { Choice(it) { search(it) } } }
+                if (resolving != null || state.loading || state.loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth())
+                val compact = LocalConfiguration.current.screenWidthDp < 600
+                val previews = YouTubeSettings.videoPreviews(app) && menu == null && !searching && resolving == null
+                if (feed.canGoBack) Choice("Back") { feed.back() }
+                state.subTitle?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+                // YouTube's filter chips over search results; picking one swaps the results in place.
+                state.search?.let { search ->
+                    Strip {
+                        com.nuvio.mobilemedia.youtube.YtSearchFilter.entries.forEach { filter ->
+                            Choice(androidx.compose.ui.res.stringResource(filter.labelRes), search.filter == filter) {
+                                feed.setSearchFilter(filter)
+                            }
                         }
                     }
                 }
-            })
+                (error ?: state.error)?.let { Text(it) }
+                if (!account.signedIn && state.tab.needsSignIn) Choice("Sign in") { panel = "Account" }
+                if (state.tab == YtTab.HOME && state.subTitle == null) Strip {
+                    YouTubeSettings.pinnedPlaylists(app).forEach { (id, title) ->
+                        Choice(title) { feed.openPlaylistById(id, title) }
+                    }
+                }
+                CompositionLocalProvider(LocalVideoMenu provides feed::openMenu) {
+                    feedScroll.SaveableStateProvider("feed") { key(state.tab, state.subTitle, state.search?.filter) {
+                        when {
+                            state.isEmpty && !state.loading && state.error == null ->
+                                Text(androidx.compose.ui.res.stringResource(R.string.touch_youtube_empty_nothing))
+                            // Subscriptions like the YouTube app: your channels along the top, then their videos.
+                            state.tab == YtTab.SUBSCRIPTIONS && state.subTitle == null && state.search == null && state.subs != null ->
+                                SubscriptionsFeed(state, feed, previews, feed::feedPreview, ::choose)
+                            state.grid.isNotEmpty() && compact -> FeedGrid(
+                                state, previews, feed::feedPreview, { choose(it, state.grid) }, feed::loadMore)
+                            state.grid.isNotEmpty() -> FeedGridClassic(
+                                state, { choose(it, state.grid) }, feed::loadMore)
+                            compact -> FeedRows(state, previews, feed::feedPreview, ::choose, feed::loadMoreRow)
+                            else -> FeedRowsClassic(state, ::choose, feed::loadMoreRow)
+                        }
+                    } }
+                }
+            }
+        }
+        menu?.let { m ->
+            val item = m.item
+            var name by remember(item) { mutableStateOf("") }
+            var deleting by remember(item) { mutableStateOf(false) }
+            AlertDialog(onDismissRequest = feed::closeMenu, title = { Text(item.title, maxLines = 2) },
+                confirmButton = { TextButton(onClick = feed::closeMenu) { Text("Done") } },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        if (m.busy || m.loadingPlaylists || m.loadingChannel) LinearProgressIndicator()
+                        m.message?.let { Text(it) }
+                        item.videoId?.takeIf { item.kind == YtKind.VIDEO }?.let { id ->
+                            if (!item.isLive && YouTubeSettings.videoPreviews(app)) MutedPreview(item, feed)
+                            ClipActions(id, item.title, item.author.orEmpty(), item.isLive, save, download)
+                        }
+                        item.channelId?.let { id ->
+                            Choice("View channel") { feed.closeMenu(); feed.openChannel(id, item.author ?: item.title) }
+                            if (m.subscribed != null) Choice(if (m.subscribed) "Unsubscribe" else "Subscribe") { feed.menuToggleSubscribe() }
+                            Choice("Hide channel") { feed.menuBlockChannel() }
+                        }
+                        if (item.kind == YtKind.PLAYLIST) {
+                            Choice(if (m.pinned) "Unpin" else "Pin playlist") { feed.menuTogglePinned() }
+                            if (m.signedIn) Choice(if (deleting) "Confirm delete" else "Delete playlist") {
+                                if (deleting) feed.menuDeletePlaylist() else deleting = true
+                            }
+                        }
+                        if (m.signedIn) {
+                            Choice("Not interested") { feed.menuNotInterested() }
+                            m.playlists?.forEach { row -> Choice(row.title, row.contains) { feed.menuTogglePlaylist(row) } }
+                            if (m.playlists != null) SearchBox(name, "New playlist", { name = it }, "Create") {
+                                if (name.isNotBlank()) { feed.menuCreatePlaylist(name.trim()); name = "" }
+                            }
+                        }
+                    }
+                })
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        if (video == null || docked) Column(Modifier.weight(1f)) { FeedPage() }
+        if (video != null) Watch(video, feed, details, ::play, download, save, docked = docked,
+            dock = { if (video.isShorts && !video.isLive) closeVideo() else docked = true },
+            expand = { docked = false }, close = ::closeVideo)
     }
 }
 
@@ -252,14 +250,46 @@ fun ContinueVideos(profile: Int, select: @Composable (String, () -> Unit) -> Uni
             else emptyList()
         }
     }
-    if (rows.isNotEmpty()) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text("Continue watching · NuTube", style = MaterialTheme.typography.titleMedium)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Home's NuTube row: thumbnails with time left and a progress line, like the main Continue Watching row.
+    if (rows.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.nutube_cw_title), style = MaterialTheme.typography.titleLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text("NuTube", Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
+                .background(MaterialTheme.colorScheme.primary).padding(horizontal = 8.dp, vertical = 2.dp),
+                color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(rows, key = { it.videoId }) { item ->
-                Column(Modifier.width(168.dp).clickable { selected = item.videoId }) {
-                    AsyncImage(item.posterOrStill, null, Modifier.size(168.dp, 94.dp))
-                    LinearProgressIndicator(progress = { item.percent.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
-                    Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+                Column(Modifier.width(200.dp).clip(shape).clickable { selected = item.videoId },
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(Modifier.size(200.dp, 112.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                        AsyncImage(item.posterOrStill, null, Modifier.fillMaxSize(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                        val left = ((item.durationMs - item.positionMs) / 60_000L).toInt()
+                        if (item.durationMs > 0 && left > 0) Text(
+                            stringResource(R.string.nutube_cw_left, left),
+                            Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 9.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .8f))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                            color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall,
+                        )
+                        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp)
+                            .background(androidx.compose.ui.graphics.Color.White.copy(alpha = .25f))) {
+                            Box(Modifier.fillMaxWidth(item.percent.coerceIn(0, 100) / 100f).fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.primary))
+                        }
+                    }
+                    Text(item.title, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    item.channel?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

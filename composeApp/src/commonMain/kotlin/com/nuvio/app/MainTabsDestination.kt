@@ -30,6 +30,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -38,6 +40,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.max
@@ -76,6 +79,13 @@ import nuvio.composeapp.generated.resources.sidebar_library
 import nuvio.composeapp.generated.resources.sidebar_search
 import nuvio.composeapp.generated.resources.phone_menu_more
 import org.jetbrains.compose.resources.stringResource
+
+// On a phone, rotating for full screen can cross the tablet breakpoint. Switching between
+// the inline page and the dialog disposes the player, so keep its host until NuTube closes.
+@Composable
+internal fun rememberTabLayout(wide: Boolean, keepNuTubeHost: Boolean): Boolean =
+    if (keepNuTubeHost) remember { wide } else wide
+
 @Composable
 internal fun MainTabsDestination(
     selectedTab: AppScreenTab,
@@ -99,7 +109,12 @@ internal fun MainTabsDestination(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val screenWidth = maxWidth
-        val isTabletLayout = useTabletFloatingTabBar || screenWidth >= 768.dp
+        val useMenu = PhoneMenu.supported && !useNativeNavigation
+        val mediaShowing by MediaPages.showing.collectAsStateWithLifecycle()
+        val isTabletLayout = rememberTabLayout(
+            wide = useTabletFloatingTabBar || screenWidth >= 768.dp,
+            keepNuTubeHost = useMenu && mediaShowing == MediaPages.VIDEOS,
+        )
         val tabActions = remember(actions, isTabletLayout) { actions(isTabletLayout) }
         val useNativeBottomTabs = if (useNativeNavigation) {
             useNativeTabBar
@@ -139,13 +154,8 @@ internal fun MainTabsDestination(
         val sportsSettings by remember { SportsRepository.settings }.collectAsStateWithLifecycle()
         val showSportsTab = sportsSettings.showInSidebar && !useNativeNavigation
         val sportsLabel = stringResource(Res.string.livetv_sports)
-        LaunchedEffect(rootRouteActive, selectedTab, showSportsTab, showLiveTvTab) {
-            val availableTab = sportsNavigationFallback(selectedTab, showSportsTab, showLiveTvTab)
-            if (rootRouteActive && availableTab != selectedTab) onTabSelected(availableTab)
-        }
         // Settings › Menu & Features: the pages the person put in the bar, then More for the rest.
         // iPhone's own (native) tab bar keeps the fixed tabs below.
-        val useMenu = PhoneMenu.supported && !useNativeNavigation
         LaunchedEffect(useMenu) { PhoneMenu.setInUse(useMenu) }
         val menuLayout by remember { PhoneMenu.layout }.collectAsStateWithLifecycle(PhoneMenu.current())
         val visiblePages = rememberVisibleMenuPages()
@@ -158,7 +168,6 @@ internal fun MainTabsDestination(
         val moreSelected = selectedTab == AppScreenTab.More ||
             (useMenu && selectedMenuPage != null && selectedMenuPage !in barPages)
         // NuTube and Music show as pages above the menu bar: their item is the lit one while they're open.
-        val mediaShowing by MediaPages.showing.collectAsStateWithLifecycle()
         fun pageSelected(page: MenuPage) = when {
             page == MenuPage.NuTube -> mediaShowing == MediaPages.VIDEOS
             page == MenuPage.Music -> mediaShowing == MediaPages.MUSIC
@@ -171,8 +180,14 @@ internal fun MainTabsDestination(
             if (page != MenuPage.NuTube && page != MenuPage.Music) MediaPages.close()
             if (tab != null) onTabSelected(tab) else tabActions.onOpenMenuPage(page)
         }
-        LaunchedEffect(rootRouteActive, selectedTab, showMore, useMenu) {
-            if (rootRouteActive && selectedTab == AppScreenTab.More && (!useMenu || !showMore)) onTabSelected(AppScreenTab.Home)
+        val availableTab = when {
+            selectedTab == AppScreenTab.More && (!useMenu || !showMore) -> AppScreenTab.Home
+            useMenu && selectedMenuPage in menuLayout.hidden -> AppScreenTab.Home
+            useMenu && selectedTab == AppScreenTab.LiveTv && !showLiveTvTab -> AppScreenTab.Home
+            else -> sportsNavigationFallback(selectedTab, showSportsTab, showLiveTvTab)
+        }
+        LaunchedEffect(rootRouteActive, selectedTab, availableTab) {
+            if (rootRouteActive && availableTab != selectedTab) onTabSelected(availableTab)
         }
         val menuItems = barPages.map { page ->
             if (page == MenuPage.Settings) {
@@ -264,6 +279,9 @@ internal fun MainTabsDestination(
             ),
         )
         val floatingNavigationItems = if (useMenu) menuItems else legacyNavigationItems
+        // The music bar above the menu bar (while a song is loaded): pages leave room for it.
+        var musicBarShown by remember { mutableStateOf(false) }
+        val musicBarRoom = if (musicBarShown) MusicBarRoom else 0.dp
 
         Scaffold(
             modifier = Modifier
@@ -383,7 +401,7 @@ internal fun MainTabsDestination(
                 val tabContent: @Composable (contentStartPadding: Dp) -> Unit = { contentStartPadding ->
                     CompositionLocalProvider(
                         LocalVerticalBarWidth provides if (useDesktopSidebar) contentStartPadding else LocalVerticalBarWidth.current,
-                        LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (!isDesktop && !isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
+                        LocalNuvioBottomNavigationOverlayPadding provides (if (useNativeBottomTabs) 49.dp else if (!isDesktop && !isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp) + musicBarRoom,
                         LocalNuvioNavBarScrollState provides if (navBarUsesScrollState) navBarScrollState else null,
                     ) {
                         AppTabHost(
@@ -396,7 +414,11 @@ internal fun MainTabsDestination(
                             actions = tabActions,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(if (requiresNavBarHaze) Modifier.hazeSource(state = navBarHazeState) else Modifier)
+                                .then(when {
+                                    MediaPages.hostedInline -> Modifier.clearAndSetSemantics {}
+                                    requiresNavBarHaze -> Modifier.hazeSource(state = navBarHazeState)
+                                    else -> Modifier
+                                })
                                 .then(if (shouldAttachNestedScroll) Modifier.nestedScroll(navBarScrollState.nestedScrollConnection) else Modifier)
                                 .padding(innerPadding)
                                 .padding(start = contentStartPadding),
@@ -435,7 +457,24 @@ internal fun MainTabsDestination(
                     val barRoom = if (navBarStyleSetting != NavBarStyle.CLASSIC) {
                         72.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     } else 0.dp
-                    MediaPagesInline(Modifier.fillMaxSize().padding(innerPadding).padding(bottom = barRoom))
+                    MediaPagesInline(Modifier.fillMaxSize().padding(innerPadding).padding(bottom = barRoom + musicBarRoom))
+                }
+
+                // Music playing: its bar sits just above the menu bar on every page.
+                val musicBar = MediaPages.musicBar
+                if (musicBar != null && rootRouteActive && !useNativeBottomTabs) {
+                    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    val above = when {
+                        isTabletLayout -> navBottom + 8.dp
+                        navBarStyleSetting != NavBarStyle.CLASSIC -> navBottom + 72.dp
+                        else -> innerPadding.calculateBottomPadding() + 6.dp
+                    }
+                    val shown = musicBar(
+                        Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().padding(bottom = above),
+                    )
+                    SideEffect { musicBarShown = shown }
+                } else {
+                    SideEffect { musicBarShown = false }
                 }
 
                 if (useFloatingTopBar) {
@@ -481,7 +520,7 @@ internal fun MainTabsDestination(
                     FloatingNavigationBar(
                         modifier = Modifier.align(Alignment.BottomCenter),
                         scrollState = navBarScrollState,
-                        hazeState = navBarHazeState,
+                        hazeState = if (MediaPages.hostedInline) null else navBarHazeState,
                         items = floatingNavigationItems,
                         glowEnabled = navBarGlowEnabled,
                     )
@@ -540,3 +579,6 @@ private fun DesktopHoverSidebarHost(
         modifier = modifier,
     )
 }
+
+/** Height the music bar takes above the menu bar, left free at the bottom of pages. */
+private val MusicBarRoom = 66.dp
