@@ -195,6 +195,8 @@ jobs:
           ref: ${{ needs.prepare.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
+          # shared/nuvio-fork-features: code shared with the Android TV and Smart TV forks.
+          submodules: true
       # Fetch after checkout so git-lfs uses the upstream store in .lfsconfig.
       - name: Fetch native player runtime
         if: runner.os != 'Linux'
