@@ -30,7 +30,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-internal data class FightPortrait(val name: String, val image: String?)
+internal data class FightPortrait(val name: String, val image: String?, val shortName: String = name)
 internal data class FightBout(val weightClass: String?, val fighters: List<FightPortrait>)
 
 private val cardCache = LruCache<String, List<FightBout>>(20)
@@ -57,7 +57,7 @@ private fun rememberFightBouts(event: SportsEvent): List<FightBout> {
                 val fighters = (0 until competitors.length()).mapNotNull { person ->
                     val athlete = competitors.optJSONObject(person)?.optJSONObject("athlete") ?: return@mapNotNull null
                     val name = athlete.optString("displayName", "").ifBlank { athlete.optString("fullName", "") }
-                    if (name.isBlank()) null else FightPortrait(name, athlete.optJSONObject("headshot")?.optString("href", "")?.takeIf { it.isNotBlank() })
+                    if (name.isBlank()) null else FightPortrait(name, athlete.optJSONObject("headshot")?.optString("href", "")?.takeIf { it.isNotBlank() }, athlete.optString("shortName").ifBlank { name })
                 }
                 if (fighters.size != 2) null else FightBout(bout.optJSONObject("type")?.optString("text", "")?.takeIf { it.isNotBlank() }, fighters)
             }.asReversed()
@@ -87,17 +87,26 @@ internal fun MuiUfcEventPage(ev: SportsEvent, art: EventArt?) {
 @Composable
 internal fun MuiFightCard(ev: SportsEvent, hideScores: Boolean) {
     val bouts = rememberFightBouts(ev)
+    val results = if (hideScores) emptyList() else ev.standings
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (bouts.isEmpty() && (hideScores || ev.standings.isEmpty())) MuiText(stringResource(Res.string.modern_game_card_unavailable), size = 16, color = Mui.Dim)
+        val unpaired = results.toMutableList()
         bouts.forEach { bout ->
+            val result = unpaired.firstOrNull { row ->
+                bout.fighters.all { fighter ->
+                    row.name.contains(fighter.shortName, ignoreCase = true) || row.name.contains(fighter.name, ignoreCase = true)
+                }
+            }
+            if (result != null) unpaired.remove(result)
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Mui.Raised).padding(10.dp)) {
                 bout.weightClass?.let { MuiText(it, size = 13, color = Mui.Dim) }
                 Row(Modifier.fillMaxWidth().height(90.dp)) {
                     bout.fighters.forEach { Fighter(it, Modifier.weight(1f).fillMaxHeight()) }
                 }
+                if (result != null) MatchResult(result)
             }
         }
-        if (!hideScores) ev.standings.forEach { MatchResult(it) }
+        unpaired.forEach { MatchResult(it) }
     }
 }
 

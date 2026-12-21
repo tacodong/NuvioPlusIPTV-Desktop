@@ -109,13 +109,13 @@ internal fun EventHero(art: EventArt?) {
 }
 
 @Composable
-internal fun ChannelPlayRow(m: ChannelMatch, tag: String?, tagColor: Color, requester: FocusRequester?, modifier: Modifier = Modifier, title: String = m.channel.name, onClick: () -> Unit) {
+internal fun ChannelPlayRow(m: ChannelMatch, tag: String?, tagColor: Color, requester: FocusRequester?, modifier: Modifier = Modifier, title: String = m.channel.name, showLogo: Boolean = true, onClick: () -> Unit) {
     MuiFocusBox(Modifier.fillMaxWidth().then(modifier), shape = RoundedCornerShape(20.dp), scale = 1f, ring = false, requester = requester, onClick = onClick, fill = Mui.Raised) { focused ->
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Mui.Raised.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MuiLogo(m.channel.logo, 46.dp, name = title)
+            MuiLogo(m.channel.logo.takeIf { showLogo }, 46.dp, name = title)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 MuiText(title, size = 19, weight = FontWeight.Bold)
@@ -146,9 +146,10 @@ internal fun GameChannelRow(channel: SportsGameChannel) {
         else -> null
     }
     val statusText = status?.let { stringResource(it) } ?: channel.guide?.text
+    val hideProvider = channel.hideScores && match.channel.sourceId == SportsAddonSource.SOURCE_ID
     val provenance = listOfNotNull(
         match.channel.sourceName.takeIf { it.isNotBlank() },
-        tags.joinToString(" ").ifBlank { null },
+        tags.joinToString(" ").ifBlank { null }.takeUnless { hideProvider },
         SportsMatcher.channelRegionCode(match.channel)?.let { stringResource(ChannelRegions.shortName(it)) },
         if (channel.hideScores) null else channel.guide?.detail,
     ).distinct().joinToString(" · ")
@@ -159,7 +160,7 @@ internal fun GameChannelRow(channel: SportsGameChannel) {
                 .background(if (focused) Color.Transparent else Mui.Raised.copy(alpha = 0.55f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                MuiLogo(match.channel.logo, 42.dp, name = name)
+                MuiLogo(match.channel.logo.takeUnless { hideProvider }, 42.dp, name = name)
                 Column(Modifier.weight(1f)) {
                     MuiText(name, size = 18, strong = true, maxLines = 2)
                     if (statusText != null) MuiText(statusText, size = 14, color = if (status == null) Mui.Dim else Mui.Star, maxLines = 1)

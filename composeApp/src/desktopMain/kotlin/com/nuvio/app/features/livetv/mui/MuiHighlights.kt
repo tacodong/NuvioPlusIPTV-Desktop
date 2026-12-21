@@ -12,5 +12,5 @@ internal fun HighlightsRow(match: ChannelMatch, safeLabel: String?, onPlay: () -
     val kind = (match.how as? MatchReason.Video)?.kind
     val tag = kind?.let { videoKindText(it) } ?: match.channel.sourceName
     val color = if (kind == VideoKind.FULL_GAME || kind == VideoKind.REPLAY) Mui.accent else Mui.Dim
-    ChannelPlayRow(match, tag, color, requester = null, title = safeLabel ?: match.channel.name, onClick = onPlay)
+    ChannelPlayRow(match, tag, color, requester = null, title = safeLabel ?: match.channel.name, showLogo = safeLabel == null, onClick = onPlay)
 }
