@@ -422,8 +422,13 @@ class Run:
             # Atomic replacement preserves restrictive permissions and does not follow a worktree symlink.
             atomic_write(worktree / "local.properties", properties.read_bytes())
 
-        self.status["step"] = "lfs"
+        # shared/nuvio-fork-features: code shared with the Android TV and Smart TV forks, which the
+        # Gradle build compiles. A linked worktree starts with its submodules empty.
+        self.status["step"] = "submodules"
         git = git_command(worktree, self.log())
+        git("submodule", "update", "--init", env=env)
+
+        self.status["step"] = "lfs"
         if lfs_available:
             git("lfs", "pull", env=env)
         elif has_lfs_files(git, "HEAD"):

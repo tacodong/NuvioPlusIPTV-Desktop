@@ -1327,8 +1327,19 @@ tasks.withType<JavaExec>().matching { it.name == "desktopRun" }.configureEach {
     javaLauncher.set(desktopLauncher)
 }
 
+// Live TV (fork): features shared with the Android TV and Smart TV forks, a git submodule.
+// See shared/nuvio-fork-features/README.md and AGENTS.md.
+val forkFeaturesDir = rootProject.layout.projectDirectory.dir("shared/nuvio-fork-features")
+check(forkFeaturesDir.file("kotlin/src/commonMain/kotlin/nuvio/forkfeatures/language/LanguageCodes.kt").asFile.isFile) {
+    "shared/nuvio-fork-features is missing: run git submodule update --init"
+}
+
 tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "desktopTest" }.configureEach {
     javaLauncher.set(desktopLauncher)
+    // Live TV (fork): the shared fixture tests read the fixtures and strings from the submodule.
+    systemProperty("nuvio.featuresRoot", forkFeaturesDir.dir("features").asFile.absolutePath)
+    inputs.dir(forkFeaturesDir.dir("features")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("forkFeatures")
+    inputs.dir(forkFeaturesDir.dir("strings")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("forkFeatureStrings")
     jvmArgs("--add-opens=java.desktop/java.awt.event=ALL-UNNAMED")
     providers.systemProperty("SPORTS_RENDER_DIR").orNull?.let { systemProperty("SPORTS_RENDER_DIR", it) }
     inputs.property("sportsRenderDir", providers.environmentVariable("SPORTS_RENDER_DIR").orElse(""))
@@ -1462,6 +1473,7 @@ kotlin {
     sourceSets {
         val commonMain by getting {
             kotlin.srcDir(generatedRuntimeConfigDir)
+            kotlin.srcDir(forkFeaturesDir.dir("kotlin/src/commonMain/kotlin")) // Live TV (fork): shared fork features
         }
         androidMain {
             kotlin.srcDir("src/jvmSharedMain/kotlin")
@@ -1613,6 +1625,7 @@ kotlin {
             implementation(libs.reorderable)
         }
         val desktopTest by getting {
+            kotlin.srcDir(forkFeaturesDir.dir("kotlin/src/jvmTest/kotlin")) // Live TV (fork): shared fixture tests
             dependencies {
                 implementation(compose.desktop.uiTestJUnit4)
             }

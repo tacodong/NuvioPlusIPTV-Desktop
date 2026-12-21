@@ -7,25 +7,13 @@ import java.time.format.FormatStyle
 import java.time.chrono.IsoChronology
 import java.time.temporal.WeekFields
 import java.util.Locale
+import nuvio.forkfeatures.language.DateSkeleton
 
 internal actual fun formatDateSkeleton(isoDate: String, localeTag: String, skeleton: String): String {
     val locale = Locale.forLanguageTag(localeTag)
     val localized = DateTimeFormatterBuilder.getLocalizedDateTimePattern(FormatStyle.LONG, null, IsoChronology.INSTANCE, locale)
-    val order = Regex("'[^']*'|[yYu]+|[ML]+|d+").findAll(localized)
-        .filterNot { it.value.startsWith("'") }.map { it.value.first() }.toList()
-    val monthFirst = order.indexOfFirst { it == 'M' || it == 'L' } < order.indexOf('d')
-    val yearFirst = order.firstOrNull() in listOf('y', 'Y', 'u')
-    val pattern = when (skeleton) {
-        "EEEMMMd" -> if (monthFirst) "EEE, MMM d" else "EEE, d MMM"
-        "EEEEMMMMd" -> if (monthFirst) "EEEE, MMMM d" else "EEEE, d MMMM"
-        "MMMMy" -> when (locale.language) {
-            "ja", "zh" -> "y'年'M'月'"
-            "ko" -> "y'년' M'월'"
-            else -> if (yearFirst) "y LLLL" else "LLLL y"
-        }
-        "MMM" -> "LLL"
-        else -> skeleton
-    }
+    // The field order and skeleton patterns are shared with the other forks (shared/nuvio-fork-features).
+    val pattern = DateSkeleton.pattern(skeleton, locale.language, DateSkeleton.fieldOrder(localized))
     return DateTimeFormatter.ofPattern(pattern, locale).format(LocalDate.parse(isoDate))
 }
 

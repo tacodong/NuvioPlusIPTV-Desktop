@@ -1,0 +1,3 @@
+[submodule "shared/nuvio-fork-features"]
+	path = shared/nuvio-fork-features
+	url = https://github.com/tacodong/nuvio-fork-features.git

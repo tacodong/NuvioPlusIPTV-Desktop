@@ -212,7 +212,9 @@ class GitTests(unittest.TestCase):
         self.commit(".gitignore", "local.properties\n")
         job = self.job()
         run = resolve.command
+        calls = []
         def fake_runner(argv, cwd, log, **kwargs):
+            calls.append(argv)
             if argv == ["git", "lfs", "pull"]:
                 self.assertEqual(cwd, self.repo)
                 self.assertIn("/opt/homebrew/bin", kwargs["env"]["PATH"].split(os.pathsep))
@@ -222,6 +224,7 @@ class GitTests(unittest.TestCase):
         with patch.object(resolve, "command", side_effect=fake_runner) as runner:
             job.prepare_checks(self.repo, resolve.build_env(self.root), lfs_available=True)
         self.assertEqual(runner.call_args.args[0], ["git", "lfs", "pull"])
+        self.assertIn(["git", "submodule", "update", "--init"], calls)
         resolve.stage_edits(self.git)
         self.assertFalse(self.git("diff", "--cached", "--name-only").stdout)
 
