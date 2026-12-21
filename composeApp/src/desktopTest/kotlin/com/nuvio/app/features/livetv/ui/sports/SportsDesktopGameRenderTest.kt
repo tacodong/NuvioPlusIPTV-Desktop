@@ -68,12 +68,13 @@ class SportsDesktopGameRenderTest {
                 assertTrue(main.height >= viewport.height * .45f, "$name: content height ${main.height}")
                 assertTrue(actions.bottom <= tabs.top, "$name: actions overlap tabs")
                 assertTrue(main.left >= 0 && main.right <= viewport.width)
-                assertTrue(text("Fixture Grounds").boundsInRoot.right <= viewport.width)
+                val venue = assertNotNull(nodes.firstOrNull { node -> node.labels().any { it.startsWith("Fixture Grounds") } }, "$name: venue")
+                assertTrue(venue.boundsInRoot.right <= viewport.width)
                 if (mode == "hidden") {
                     text("Harbour Owls — Summit Bears")
                     assertNull(nodes.text("27 – 14"))
                     assertNull(nodes.text("3rd · 4:12"))
-                    assertNull(nodes.text("Spoiler: 27–14"))
+                    assertTrue(nodes.none { node -> node.labels().any { it.contains("Spoiler: 27–14") } })
                 } else if (mode != "pregame") {
                     val score = text("27 – 14").boundsInRoot
                     if (mode == "playing") assertTrue(text("Preview fixture").boundsInRoot.right < score.left)
