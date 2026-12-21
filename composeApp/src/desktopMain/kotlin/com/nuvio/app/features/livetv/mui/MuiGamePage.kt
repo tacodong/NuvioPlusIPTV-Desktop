@@ -56,8 +56,11 @@ internal fun MuiGamePage(page: SportsGamePageData) {
             }
             val tabIndex = if (tabKey == "watch") 0 else tabs.indexOfFirst { it.title == tabKey }.coerceAtLeast(0)
             val state = page.listState
-            val previewOpen = page.videoSlot != null
-            LaunchedEffect(previewOpen) { if (previewOpen) state.scrollToItem(if (page.games.size >= 2) 1 else 0) }
+            val preview = page.videoSlot
+            val header: @Composable (Boolean) -> Unit = { compact ->
+                GameHeader(ev, league, sides, sides.size == 2, page.use24h, page.hideScores,
+                    page.onTeam, page.extras, page.table, page.now, compact)
+            }
             val watchRows = SportsGameWatchRows(channel = { GameChannelRow(it) }, replay = { match, label, play -> HighlightsRow(match, label, play) })
             LaunchedEffect(page.active, page.modalOpen) {
                 if (page.active && !page.modalOpen) runCatching { back.requestFocus() }
@@ -72,6 +75,14 @@ internal fun MuiGamePage(page: SportsGamePageData) {
                             Spacer(Modifier.weight(1f))
                             FullscreenActionButton(buttonSize = 30.dp, iconSize = 17.dp, contentColor = Mui.Dim)
                         }
+                        // The preview keeps its player attachment when the list scrolls or switches tabs.
+                        if (preview != null) Row(
+                            Modifier.fillMaxWidth().padding(start = 18.dp, end = 20.dp, bottom = 10.dp).height(186.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Box(Modifier.weight(1f).fillMaxHeight()) { preview(Modifier.fillMaxSize()) }
+                            Box(Modifier.weight(1f).fillMaxHeight()) { header(true) }
+                        }
                         Box(Modifier.fillMaxWidth().weight(1f)) {
                             LazyColumn(
                                 state = state, modifier = Modifier.fillMaxSize().testTag("desktop-game-content"),
@@ -79,19 +90,7 @@ internal fun MuiGamePage(page: SportsGamePageData) {
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 if (page.games.size >= 2) item("strip") { GamesStrip(page.games, ev.id, page.hideScores, page.use24h, page.onPickGame) }
-                                item("head") {
-                                    val header: @Composable (Boolean) -> Unit = { compact ->
-                                        GameHeader(ev, league, sides, sides.size == 2, page.use24h, page.hideScores,
-                                            page.onTeam, page.extras, page.table, page.now, compact)
-                                    }
-                                    val preview = page.videoSlot
-                                    if (preview == null) header(false) else Row(
-                                        Modifier.fillMaxWidth().height(186.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    ) {
-                                        Box(Modifier.weight(1f).fillMaxHeight()) { preview(Modifier.fillMaxSize()) }
-                                        Box(Modifier.weight(1f).fillMaxHeight()) { header(true) }
-                                    }
-                                }
+                                if (preview == null) item("head") { header(false) }
                                 item("title") {
                                     Column {
                                         MuiText(safeGameTitle(ev, page.hideScores), size = 26, strong = true, maxLines = 2)
@@ -252,7 +251,8 @@ private fun GameHeader(
                 when (ev.state) {
                     GameState.LIVE -> MuiLiveTag(text = listOf(stringResource(Res.string.mpb_live).uppercase(Locale.getDefault()), ev.displayStatus().takeUnless { hideScores }).filter { !it.isNullOrBlank() }.joinToString(" · "))
                     GameState.PRE -> MuiText(startLabel(ev, use24h), size = 17, weight = FontWeight.SemiBold, color = Color(0xFFE6E8EC))
-                    else -> MuiText((if (hideScores) stringResource(Res.string.livetv_sports_final) else cornerStatus(ev, use24h, false)).uppercase(Locale.getDefault()), size = 15, strong = true, color = Color(0xFFE6E8EC))
+                    GameState.POST -> MuiText((if (hideScores) stringResource(Res.string.livetv_sports_final) else cornerStatus(ev, use24h, false)).uppercase(Locale.getDefault()), size = 15, strong = true, color = Color(0xFFE6E8EC))
+                    GameState.OFF -> MuiText(cornerStatus(ev, use24h, hideScores), size = 15, strong = true, color = Color(0xFFE6E8EC))
                 }
                 if (ev.hasScore && !hideScores) MuiText("${sides[0].score} – ${sides[1].score}", size = 46, weight = FontWeight.Black)
                 else if (ev.state != GameState.PRE) MuiText(stringResource(Res.string.modern_game_versus), size = 30, weight = FontWeight.Black)
