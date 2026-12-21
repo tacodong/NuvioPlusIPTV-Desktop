@@ -1,0 +1,7 @@
+<resources>
+    <string name="modern_game_versus">vs</string>
+    <string name="modern_game_channel">Channel</string>
+    <string name="modern_game_channel_details">Why this channel?</string>
+
+    <string name="modern_game_card_unavailable">Fight card unavailable</string>
+</resources>
