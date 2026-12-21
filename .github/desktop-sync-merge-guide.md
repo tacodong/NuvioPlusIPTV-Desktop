@@ -20,7 +20,7 @@ Our own commits are the non-merge commits on `desktop` that are in neither proje
 - The External player button (`PlayerScreenRuntimeUi.kt`).
 - Mac updates: in-place install and iptv tag ordering (`AppUpdaterPlatform.desktop.kt`, `VersionUtils.kt`), versions as `<his release>.desktop.N` (formerly `.mac.N`) and the Setup Sync address (`composeApp/build.gradle.kts`, `LiveTvCloudSync.kt`).
 - 8-bit SDR compositing in `player_bridge.mm`.
-- Shared fork features (the `shared/nuvio-fork-features` submodule; see `AGENTS.md`). Lines marked `// Live TV (fork)` call it from upstream files: the language list and code helpers in `PlayerLanguagePreferences.kt` (`AvailableLanguageOptions`, `normalizeLanguageCode`, `languageMatchesPreference`, `languageLabelResForCode`), `normalizeTmdbLanguage` (`TmdbMetadataService.kt`), `normalizeLanguage` (`TmdbSettingsRepository.kt`) and `normalizeOriginalLanguageOnly` (`TmdbSettings.kt`). When upstream changes one of these, keep our one-line call and note the upstream change in the resolution notes, so it can be made in the shared repository for all forks. Keep the submodule pointer from `desktop`.
+- Shared fork features (the `shared/nuvio-fork-features` submodule; see `AGENTS.md`). Upstream files keep upstream's code; only fork-owned files call the library. When upstream changes the language helpers in `PlayerLanguagePreferences.kt` or the TMDB language helpers, take upstream's change; if `SharedFixtureParityTest` then fails, note it in the resolution notes so the shared repository can be updated for all forks. Keep the submodule pointer from `desktop`.
 
 Everything under `desktopMain` and `desktopTest` is ours or Nuvio Desktop's; neither project's mobile code touches it.
 
