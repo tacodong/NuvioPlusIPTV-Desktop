@@ -110,6 +110,9 @@ class SportsDesktopGameRenderTest {
             Fixture(if (preview) "playing" else "live", log, onPreviewClose = { preview = false; log += "close preview" })
         }) {
             frame().close()
+            click(assertNotNull(nodes().text("Overview")).boundsInRoot.center, PointerButton.Primary)
+            assertNotNull(nodes().text("Preview fixture"), "Changing tabs must keep the preview attached")
+            click(assertNotNull(nodes().text("Channels")).boundsInRoot.center, PointerButton.Primary)
             key(Key.Escape)
             assertEquals(listOf("close preview"), log)
             val watch = assertNotNull(nodes().text("Fixture Sports")).boundsInRoot.center
