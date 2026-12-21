@@ -372,7 +372,8 @@ private fun Sections(
     val rows = prepared?.forQuery(query)?.rows.orEmpty()
     val featured = highlighted?.let { id -> rows.firstNotNullOfOrNull { (_, games) -> games.firstOrNull { it.id == id } } }
         ?: rows.firstOrNull()?.second?.firstOrNull()
-    if (featured != null) MuiSportsSidePanel(featured, now, use24h, settings.hideScores, follows, Modifier.width(350.dp)) { onGame(featured) }
+    if (featured != null) MuiSportsSidePanel(featured, now, use24h, settings.hideScores, follows, matches[featured.id].orEmpty(),
+        Modifier.width(350.dp)) { onGame(featured) }
     }
 }
 

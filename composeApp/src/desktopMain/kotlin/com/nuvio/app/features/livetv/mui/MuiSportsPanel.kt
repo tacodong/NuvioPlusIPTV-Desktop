@@ -201,7 +201,7 @@ internal fun SportsDrawer(title: String?, onClose: () -> Unit, wide: Boolean, co
 
 @Composable
 internal fun MuiSportsSidePanel(
-    event: SportsEvent, now: Long, use24h: Boolean, hideScores: Boolean, follows: SportsFollows,
+    event: SportsEvent, now: Long, use24h: Boolean, hideScores: Boolean, follows: SportsFollows, channels: List<ChannelMatch>,
     modifier: Modifier = Modifier, onOpen: () -> Unit,
 ) {
     val league = remember(event.leagueId) { SportsCatalog.league(event.leagueId) }
@@ -211,6 +211,10 @@ internal fun MuiSportsSidePanel(
             PanelScoreBand(event, now, use24h, hideScores)
         }
         table?.let { SpotlightTable(event, it, follows, Modifier.fillMaxWidth().height(SPOTLIGHT_H)) }
+        if (channels.isNotEmpty() && event.state != GameState.POST) {
+            val lead = remember(channels) { channels.maxByOrNull { it.score } }
+            if (lead != null) MuiText(stringResource(Res.string.msp_on_channel, shortChannelName(lead.channel.name)), size = 15, color = Mui.Dim)
+        }
         MuiPill(stringResource(Res.string.home_view_details), false, onClick = onOpen)
     }
 }

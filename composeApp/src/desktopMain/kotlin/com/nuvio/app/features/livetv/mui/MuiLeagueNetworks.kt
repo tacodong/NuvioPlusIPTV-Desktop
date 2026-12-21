@@ -61,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import org.jetbrains.compose.resources.stringResource
@@ -118,6 +119,8 @@ internal fun MuiLeagueNetworks(
     LaunchedEffect(preview, playable) { if (playable == null) preview = null }
     PlatformBackHandler(enabled = screenActive && playable != null) { preview = null }
     var focusedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val initialNetwork = remember { focusedId }
+    val returningFocus = remember { FocusRequester() }
 
 
     fun play(t: NetworkTile) {
@@ -142,8 +145,10 @@ internal fun MuiLeagueNetworks(
             contentPadding = PaddingValues(top = 4.dp, bottom = 40.dp, start = 4.dp, end = 4.dp),
         ) {
             items(ordered, key = { it.network.id }) { t ->
+                val returning = initialNetwork == t.network.id
+                if (returning) LaunchedEffect(t.network.id) { muiTakeFocus(returningFocus, firstDelayMs = 100) }
                 NetworkRow(t, guide[t.lead?.key]?.let { it.now to it.next }, now, use24h, playing = playable?.key == t.lead?.key && playable != null,
-                    onFocus = { focusedId = t.network.id },
+                    requester = returningFocus.takeIf { returning }, onFocus = { focusedId = t.network.id },
                     onLong = { if (t.lead == null) onPick(t.network) else onMenu(t) },
                     onClick = { play(t) })
             }
@@ -201,7 +206,7 @@ private fun Hint(text: String) {
 @Composable
 private fun NetworkRow(
     t: NetworkTile, p: Pair<EpgProgram?, EpgProgram?>?, now: Long, use24h: Boolean, playing: Boolean,
-    onFocus: () -> Unit, onLong: () -> Unit, onClick: () -> Unit,
+    requester: FocusRequester?, onFocus: () -> Unit, onLong: () -> Unit, onClick: () -> Unit,
 ) {
     val lead = t.lead
     val line = when {
@@ -210,7 +215,7 @@ private fun NetworkRow(
         p?.second != null -> stringResource(Res.string.msp_next_at, p.second!!.title, formatClock(p.second!!.startMs, use24h))
         else -> stringResource(Res.string.msp_no_guide)
     }
-    MuiFocusBox(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), scale = 1f, fill = Mui.Focus,
+    MuiFocusBox(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), scale = 1f, fill = Mui.Focus, requester = requester,
         onFocusChange = { if (it) onFocus() }, onLong = onLong, onClick = onClick) { focused ->
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (focused) Color.Transparent else Mui.Card)
