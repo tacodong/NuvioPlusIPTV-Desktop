@@ -16,6 +16,7 @@ import com.nuvio.app.features.livetv.sports.SportsGameChannels
 import com.nuvio.app.features.livetv.sports.SportsLive
 import com.nuvio.app.features.livetv.sports.measuredSportsQuality
 import com.nuvio.app.features.livetv.sports.sportsFeedFailures
+import com.nuvio.app.features.livetv.ui.LiveTvOverlayContent
 import com.nuvio.app.features.livetv.ui.LiveTvPlayerOverlay
 import com.nuvio.app.features.livetv.ui.LiveTvViewState
 import kotlinx.coroutines.CancellationException
@@ -124,8 +125,8 @@ internal fun PlayerScreenRuntime.liveLogoOr(fallback: String?): String? {
 }
 
 /** Changes channel in place (the channel panel or a swipe), keeping the player open. */
-internal fun PlayerScreenRuntime.switchLiveChannel(channel: LiveChannel, nowTitle: String?) {
-    if (channel.key == activeVideoId && LiveTvPlayback.owns(activeProviderAddonId) && errorMessage == null) return
+internal fun PlayerScreenRuntime.switchLiveChannel(channel: LiveChannel, nowTitle: String?, fromReplay: Boolean = false) {
+    if (channel.key == activeVideoId && LiveTvPlayback.owns(activeProviderAddonId) && errorMessage == null && !fromReplay) return
     cancelLiveEndReconnect(resetAttempts = true)
     adaptiveBackupJob?.cancel()
     credentialRefreshJob?.cancel()
@@ -152,6 +153,7 @@ internal fun PlayerScreenRuntime.switchLiveChannel(channel: LiveChannel, nowTitl
             activeVideoId = channel.key
             activeInitialPositionMs = 0L
             activeInitialProgressFraction = null
+            if (fromReplay) shouldPlay = true
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) {
             errorMessage = getString(Res.string.livetv_error_open_channel)
@@ -201,6 +203,14 @@ private fun PlayerScreenRuntime.switchToCaptionsWithText() {
     playerController?.selectSubtitleTrack(other.index)
     selectedSubtitleIndex = other.index
 }
+
+internal fun interface NativeLiveTvOverlayRenderer {
+    @Composable
+    fun Render(runtime: PlayerScreenRuntime, content: LiveTvOverlayContent, enabled: Boolean,
+        onOpenMultiview: (() -> Unit)?, onGoLive: (() -> Unit)?)
+}
+
+internal expect val nativeLiveTvOverlayRenderer: NativeLiveTvOverlayRenderer?
 
 /** The channel panel and channel swiping, over a playing Live TV channel. */
 @Composable
@@ -261,29 +271,36 @@ internal fun PlayerScreenRuntime.RenderLiveTvChannels() {
     val openMultiview = LocalOpenMultiview.current
     val localBuffer = if (playbackSnapshot.isOpening && playerControllerSourceUrl != activeSourceUrl) null
         else playerController?.liveTimeshiftState()
+    val enabled = !isInPip && !playerControlsLocked
+    val goLive: (() -> Unit)? = if (localBuffer?.canGoLive == true) ({
+        if (playerController?.goToLive() == true) shouldPlay = true
+    }) else null
+    val multiview: (() -> Unit)? = if (!isMultiviewSupported || openMultiview == null) null else {
+        {
+            cancelLiveEndReconnect()
+            shouldPlay = false
+            playerController?.setMuted(true)
+            playerController?.discardLiveTimeshift()
+            playerController?.pause()
+            openMultiview(activeVideoId)
+        }
+    }
+    val renderer = nativeLiveTvOverlayRenderer.takeIf {
+        isContinuousLivePlayback || LiveTvPlayback.isCatchup(activeSourceUrl)
+    }
     LiveTvPlayerOverlay(
         currentKey = activeVideoId,
         controlsVisible = controlsVisible,
-        enabled = !isInPip && !playerControlsLocked,
+        enabled = enabled,
         bufferStarting = localBuffer?.starting == true,
-        onGoLive = if (localBuffer?.canGoLive == true) ({
-            if (playerController?.goToLive() == true) shouldPlay = true
-        }) else null,
+        onGoLive = goLive,
         matchCenterEnabled = !LiveTvPlayback.isCatchup(activeSourceUrl) && !LiveTvPlayback.isRecording(activeSourceUrl) &&
             !LiveTvPlayback.isSportsClip(activeSourceUrl),
         onPanelOpened = { controlsVisible = false },
         onSwitch = { channel, nowTitle -> switchLiveChannel(channel, nowTitle) },
-        // Works for any live channel: Multiview opens with this channel in the first pane.
-        onOpenMultiview = if (!isMultiviewSupported || openMultiview == null) null else {
-            {
-                // Release the single audible source before navigation creates any pane owners.
-                cancelLiveEndReconnect()
-                shouldPlay = false
-                playerController?.setMuted(true)
-                playerController?.discardLiveTimeshift()
-                playerController?.pause()
-                openMultiview(activeVideoId)
-            }
+        onOpenMultiview = multiview,
+        nativeOverlay = if (renderer == null) null else { content ->
+            renderer.Render(this, content, enabled, multiview, goLive)
         },
     )
 }

@@ -125,6 +125,16 @@ private val MiniChannelWidth = 72.dp
 
 private enum class OverlayPanel { CHANNELS, BACKUPS, MATCH_CENTER }
 
+internal data class LiveTvOverlayContent(
+    val sections: List<LiveGroupSection>,
+    val backups: List<BackupSection>,
+    val backupGameTitle: String?,
+    val now: Long,
+    val generation: Int,
+    val score: SportsEvent?,
+    val goal: GoalNote?,
+)
+
 /**
  * Over a playing Live TV channel: a Channels button (with the player's controls) that opens a
  * panel of channels, with a Channels / Guide switch, and channel changing by swiping up or down
@@ -142,6 +152,7 @@ internal fun LiveTvPlayerOverlay(
     matchCenterEnabled: Boolean = false,
     bufferStarting: Boolean = false,
     onGoLive: (() -> Unit)? = null,
+    nativeOverlay: (@Composable (LiveTvOverlayContent) -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     val state by remember { LiveTvRepository.ensureLoaded(); LiveTvViewState.list }.collectAsStateWithLifecycle()
@@ -296,6 +307,8 @@ internal fun LiveTvPlayerOverlay(
             }.mod(list.size)
             if (index == i) return@handler
             val target = list[index]
+            if (nativeOverlay != null && lockedAway(target, LiveTvPreferences.currentUserState(),
+                    LiveTvPreferences.currentSettings(), ParentalControls.unlocked.value)) return@handler
             swipeSwitch(target, nowTitle(target))
             banner = target
         }
@@ -307,6 +320,18 @@ internal fun LiveTvPlayerOverlay(
     }
     LaunchedEffect(enabled) { if (!enabled) panelOpen = false }
     PlatformBackHandler(enabled = panelOpen) { panelOpen = false }
+
+    if (nativeOverlay != null) {
+        val picked by SportsLive.picked.collectAsStateWithLifecycle()
+        val score = if (sportsSettings.showInSidebar && sportsSettings.scoreOnInfoBar && sportsSettings.cornerCard != false) {
+            val id = com.nuvio.app.features.livetv.sports.playingEventId(currentKey, sportsEvents, sportsMatches, now,
+                picked?.takeIf { it.first == currentKey }?.second)
+            sportsEvents.firstOrNull { it.id == id }
+        } else null
+        nativeOverlay(LiveTvOverlayContent(sections, backupSections, backups.gameTitle, now, generation,
+            score?.takeUnless { sportsSettings.hideScores }, goalNote?.takeUnless { sportsSettings.hideScores }))
+        return
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val tablet = minOf(maxWidth, maxHeight) >= 600.dp
@@ -529,7 +554,7 @@ internal fun LiveTvPlayerOverlay(
 }
 
 /** The goal pop-up's content: which game, who scored, and (when known) their place in the live table. */
-private data class GoalNote(val event: SportsEvent, val team: TeamInfo, val place: Int?)
+internal data class GoalNote(val event: SportsEvent, val team: TeamInfo, val place: Int?)
 
 @Composable
 private fun GoalPopup(n: GoalNote, onClick: () -> Unit) {

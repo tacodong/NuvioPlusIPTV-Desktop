@@ -1,5 +1,13 @@
 package com.nuvio.app.features.livetv.ui.sports
 
+import com.nuvio.app.features.livetv.mui.GameRow
+import com.nuvio.app.features.livetv.mui.LeagueBadgeWindow
+import com.nuvio.app.features.livetv.mui.MuiTheme
+import com.nuvio.app.features.livetv.mui.SportsCardDates
+import com.nuvio.app.features.livetv.mui.SportsColumn
+import com.nuvio.app.features.livetv.mui.LocalSportsArtwork
+import java.util.Locale
+import java.util.TimeZone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -21,6 +29,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import com.nuvio.app.UiThreadRule
+import com.nuvio.app.oneThreadScene
+import com.nuvio.app.pointerInput
+import com.nuvio.app.keyInput
+import com.nuvio.app.draw
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -59,6 +72,8 @@ import kotlin.test.assertNotNull
 /** Optional visual review, not a golden-image comparison. No window, app startup, or feeds. */
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class SportsDesktopRenderTest {
+    @get:org.junit.Rule val uiThread = UiThreadRule()
+
     @Test
     fun renderSportsHub() {
         val output = System.getProperty("SPORTS_RENDER_DIR")?.takeIf { it.isNotBlank() }
@@ -70,10 +85,10 @@ class SportsDesktopRenderTest {
         fun ImageComposeScene.advance() {
             repeat(8) {
                 frame += 16_000_000L
-                render(frame).close()
+                draw(frame).close()
             }
         }
-        fun ImageComposeScene.pngBytes(): ByteArray = render(frame).use { image ->
+        fun ImageComposeScene.pngBytes(): ByteArray = draw(frame).use { image ->
             assertNotNull(image.encodeToData(EncodedImageFormat.PNG)).use { it.bytes }
         }
         fun ImageComposeScene.png(name: String): ByteArray = pngBytes().also {
@@ -86,7 +101,7 @@ class SportsDesktopRenderTest {
                 override val containerSize = IntSize(width * scale, height * scale)
                 override val containerDpSize = DpSize(width.dp, height.dp)
             }
-            val scene = ImageComposeScene(width * scale, height * scale, Density(scale.toFloat())) {
+            val scene = oneThreadScene(width * scale, height * scale, Density(scale.toFloat())) {
                 CompositionLocalProvider(LocalWindowInfo provides windowInfo, LocalScreenActive provides false) {
                     NuvioTheme(darkTheme = true) {
                         Column(Modifier.fillMaxSize().background(MaterialTheme.nuvio.colors.background)) { content() }
@@ -102,33 +117,53 @@ class SportsDesktopRenderTest {
         }
 
         // A result-only rail may already be composed when the upcoming fixture arrives.
-        val past = data.games.filter { it.state == GameState.POST }.take(5)
+        fun neutral(event: SportsEvent): SportsEvent = event.copy(
+            leagueId = "fixture/cup", title = "Competition ${event.id}", away = null, home = null,
+        )
+        val past = data.games.filter { it.state == GameState.POST }.take(5).map(::neutral)
+        val upcoming = neutral(data.upcoming)
         var loaded by mutableStateOf(false)
-        capture(width = 720, height = 120, content = {
-            val games = if (loaded) past + data.upcoming else past
-            DesktopTimeline(SportsRow("late", "NFL", SportsRow.Kind.LEAGUE, events = games, startIndex = games.lastIndex), data.now) {
-                Card(data, it, Modifier.width(222.dp))
+        capture(width = 720, height = 210, content = {
+            val games = if (loaded) past + upcoming else past
+            MuiTheme {
+                GameRow("Fixture Cup", games, games.lastIndex, emptyMap(), SportsCardDates(data.now, TimeZone.getDefault(), Locale.US),
+                    true, true, remember { LeagueBadgeWindow<coil3.Image>() }, {}, {})
             }
         }) {
             loaded = true
             advance()
             val first = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
-                .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Chiefs" } == true }
+                .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == upcoming.title } == true }
             val left = assertNotNull(first, "Late upcoming game is missing").boundsInRoot.left
-            assertFalse(left !in 16f..100f, "Expected the upcoming game at the left edge, got $left")
+            assertFalse(left !in 4f..100f, "Expected the upcoming game at the left edge, got $left")
         }
 
-        var scroll by mutableStateOf(false)
-        capture(content = { HubChrome(data, mine = true); MySports(data, scroll) }) {
-            val top = png("01-my-sports-top")
-            scroll = true
-            advance()
-            assertFalse(top.contentEquals(png("02-my-sports-rows")), "My Sports did not scroll")
+        capture(content = {
+            MuiTheme {
+                CompositionLocalProvider(LocalSportsArtwork provides false) {
+                    SportsColumn {
+                        items((0..20).toList(), key = { it }) { index ->
+                            GameRow("Fixture division ${index + 1}", past + upcoming, 0, emptyMap(),
+                                SportsCardDates(data.now, TimeZone.getDefault(), Locale.US),
+                                true, true, remember { LeagueBadgeWindow<coil3.Image>() }, {}, {})
+                        }
+                    }
+                }
+            }
+        }) {
+            fun texts() = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+                .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+            val before = texts()
+            repeat(8) {
+                pointerInput(PointerEventType.Scroll, Offset(300f, 390f), scrollDelta = Offset(0f, 8f), type = PointerType.Mouse)
+                advance()
+            }
+            assertFalse(before == texts(), "The Modern Sports column did not scroll")
         }
         capture(width = 1000, content = { HubChrome(data, mine = true); MySports(data, false) }) { png("07-my-sports-narrow") }
         capture(width = 738, height = 172, content = { SampleRow(data, data.nflLive) }) {
             val before = pngBytes()
-            sendPointerEvent(PointerEventType.Move, Offset(126f, 70f), type = PointerType.Mouse)
+            pointerInput(PointerEventType.Move, Offset(126f, 70f), type = PointerType.Mouse)
             advance()
             assertFalse(before.contentEquals(png("03-card-hover")), "The offscreen pointer did not highlight the card")
         }
@@ -153,17 +188,17 @@ class SportsDesktopRenderTest {
             }
         }) {
             val before = pngBytes()
-            sendPointerEvent(PointerEventType.Move, Offset(126f, 97f), type = PointerType.Mouse)
+            pointerInput(PointerEventType.Move, Offset(126f, 97f), type = PointerType.Mouse)
             advance()
             fun detailsChip() = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                 .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Game details" } == true }
             val chipPosition = assertNotNull(detailsChip(), "Mouse hover should reveal Game details").boundsInRoot.center
             assertFalse(before.contentEquals(png("06-card-details-hover")), "The watch card did not highlight")
             fun click(at: Offset) {
-                sendPointerEvent(PointerEventType.Move, at, type = PointerType.Mouse)
-                sendPointerEvent(PointerEventType.Press, at, type = PointerType.Mouse,
+                pointerInput(PointerEventType.Move, at, type = PointerType.Mouse)
+                pointerInput(PointerEventType.Press, at, type = PointerType.Mouse,
                     button = PointerButton.Primary, buttons = PointerButtons(isPrimaryPressed = true))
-                sendPointerEvent(PointerEventType.Release, at, type = PointerType.Mouse, button = PointerButton.Primary)
+                pointerInput(PointerEventType.Release, at, type = PointerType.Mouse, button = PointerButton.Primary)
                 advance()
             }
             click(Offset(126f, 97f))
@@ -177,8 +212,8 @@ class SportsDesktopRenderTest {
                 Modifier.width(222.dp), channelName = "FOX Sports", onOpenGame = { details++ }) { watches++ }
         }) {
             fun key(key: Key) {
-                sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
-                sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+                keyInput(KeyEvent(key, KeyEventType.KeyDown))
+                keyInput(KeyEvent(key, KeyEventType.KeyUp))
                 advance()
             }
             key(Key.Tab)

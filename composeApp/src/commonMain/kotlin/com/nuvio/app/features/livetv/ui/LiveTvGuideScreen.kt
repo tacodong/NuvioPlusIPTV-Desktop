@@ -46,6 +46,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -64,6 +65,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -131,6 +133,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.livetv_recordings
 import nuvio.composeapp.generated.resources.livetv_guide_check_action
 import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.action_play
@@ -169,6 +172,18 @@ private val HourWidth = 240.dp
 private const val HOUR_MS = 60L * 60L * 1000L
 private const val SLOT_MS = LiveTvGuideHalfHourMs
 
+internal fun interface LiveTvModernGuide {
+    @Composable
+    fun Render(channels: List<LiveChannel>, programs: Map<String, List<EpgProgram>>, favoriteKeys: Set<String>,
+        gridStart: Long, gridEnd: Long, now: Long, hScroll: ScrollState, listState: LazyListState,
+        groups: List<ChannelGroup>, groupId: String?, playlistNames: Map<String, String>, onGroup: (String) -> Unit,
+        onPlay: (LiveChannel) -> Unit, onProgram: (LiveChannel, EpgProgram) -> Unit, onChannelActions: (LiveChannel) -> Unit,
+        onReplay: (LiveChannel, EpgProgram) -> Unit, modifier: Modifier, emptyMessage: String?,
+        onViewport: (Long) -> Unit, corner: @Composable () -> Unit)
+}
+
+internal expect val platformLiveTvModernGuide: LiveTvModernGuide?
+
 /**
  * The TV guide: a time grid, channels down the side, hours across. Tap a show for its details,
  * a channel's logo to play it; "Now" jumps the grid back to the current time.
@@ -186,8 +201,10 @@ fun LiveTvGuideScreen(
     onOpenRecordings: (() -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
-    val wide = isWideLiveTvWindow()
-    val desktopGuide = wide && platformLiveTvGuideRenderer != null
+    val modern = platformLiveTvModernChrome
+    val modernGuide = platformLiveTvModernGuide
+    val wide = modernGuide != null || isWideLiveTvWindow()
+    val desktopGuide = modernGuide != null || (wide && platformLiveTvGuideRenderer != null)
     val channelWidth = if (wide) LiveTvWideGuideChannelWidth else ChannelColumnWidth
     val hourWidth = if (wide) LiveTvWideGuideHourWidth else HourWidth
     val state by remember {
@@ -280,7 +297,7 @@ fun LiveTvGuideScreen(
     // picked from it) and 24 hours ahead of now.
     val pastHours = settings.epgPastHours.coerceAtLeast(1)
     val gridStart = remember(now / HOUR_MS, pastHours) { (now / SLOT_MS) * SLOT_MS - pastHours * HOUR_MS }
-    val gridEnd = (now / SLOT_MS) * SLOT_MS + 24 * HOUR_MS
+    val gridEnd = (now / SLOT_MS) * SLOT_MS + (if (modernGuide != null) settings.epgFutureDays.coerceAtLeast(1) else 1) * 24 * HOUR_MS
     val listState = rememberLazyListState()
     val hScroll = rememberScrollState()
     if (desktopGuide) {
@@ -348,33 +365,36 @@ fun LiveTvGuideScreen(
             archivePrograms.forEach { (key, rows) -> this[key] = mergeGuideArchiveRows(this[key].orEmpty(), rows) }
         }
     }
-    if (desktopGuide) {
-        // The native guide's info panel keeps its selection even after the row scrolls away.
-        LaunchedEffect(profileId, channels, generation, gridStart, gridEnd) {
-            val rows = HashMap<String, List<EpgProgram>>()
-            for (batch in channels.chunked(150)) {
-                rows += LiveTvRepository.programsIn(batch.map { it.key }, gridStart, gridEnd)
-                currentCoroutineContext().ensureActive()
-                cachedPrograms = HashMap(rows)
-            }
-        }
-    } else {
-        // Keep the whole time axis for gap/replay calculations, but only for the current
-        // page and adjacent rows. Never interpret a pending read as an empty schedule.
-        LaunchedEffect(profileId, channels, generation, gridStart, gridEnd) {
-            snapshotFlow {
-                val first = listState.firstVisibleItemIndex
-                val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: first + 9
-                guideRowWindow(first, last, channels.size)
-            }.distinctUntilChanged().collectLatest { range ->
-                val keys = range.map { channels[it].key }
-                if (keys.isEmpty()) return@collectLatest
-                val rows = LiveTvRepository.programsIn(keys, gridStart, gridEnd)
-                currentCoroutineContext().ensureActive()
-                nearby = range.map { channels[it] }
-                cachedPrograms = rows
-                archivePrograms = archivePrograms.filterKeys { it in rows }
-            }
+    fun pxPerMs(): Float = with(density) { hourWidth.toPx() } / HOUR_MS
+    var modernViewport by remember { mutableStateOf(DesktopGuideWindowMs) }
+    // Phones keep the whole time axis for gap/replay calculations, but only for the current page and
+    // adjacent rows; the Modern guide loads only the rows and hours on screen. Never interpret a
+    // pending read as an empty schedule.
+    LaunchedEffect(profileId, channels, generation, gridStart, gridEnd) {
+        var lastTimeRange: Pair<Long, Long>? = null
+        snapshotFlow {
+            val first = listState.firstVisibleItemIndex
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+            if (modernGuide != null) {
+                val viewportStart = gridStart + (hScroll.value / pxPerMs()).toLong()
+                val step = 2 * HOUR_MS
+                val page = viewportStart - viewportStart.mod(step)
+                val range = if (last == null) IntRange.EMPTY else first..minOf(last, channels.lastIndex)
+                Triple(range, maxOf(gridStart, page - SLOT_MS), minOf(gridEnd, page + modernViewport + step + SLOT_MS))
+            } else Triple(guideRowWindow(first, last ?: first + 9, channels.size), gridStart, gridEnd)
+        }.distinctUntilChanged().collectLatest { (range, from, to) ->
+            if (range.isEmpty()) return@collectLatest
+            val visible = range.map { channels[it] }
+            val keys = visible.map { it.key }
+            val timeRange = from to to
+            val keep = if (modernGuide != null && lastTimeRange == timeRange) cachedPrograms else emptyMap()
+            val missing = keys.filterNot { it in keep }
+            val rows = if (missing.isEmpty()) emptyMap() else LiveTvRepository.programsIn(missing, from, to)
+            currentCoroutineContext().ensureActive()
+            nearby = visible
+            cachedPrograms = if (modernGuide == null) rows else keys.associateWith { rows[it] ?: keep[it].orEmpty() }
+            archivePrograms = archivePrograms.filterKeys { it in cachedPrograms }
+            lastTimeRange = timeRange
         }
     }
     // Derived entries stay outside the provider cache and the guide coverage filters.
@@ -386,7 +406,7 @@ fun LiveTvGuideScreen(
     var scheduledPrograms by remember(channels, rawChannels, manualAssignments, playlistUpdated, generation) {
         mutableStateOf<Map<String, EpgProgram>>(emptyMap())
     }
-    val scheduledChannels = if (desktopGuide) channels else nearby
+    val scheduledChannels = nearby
     LaunchedEffect(scheduledChannels, rawChannels, sportsEvents, sportsMatches, manualAssignments, playlistUpdated, generation, now / SLOT_MS) {
         scheduledPrograms = try {
             withContext(Dispatchers.Default) {
@@ -428,12 +448,13 @@ fun LiveTvGuideScreen(
     LaunchedEffect(scheduledPrograms, programs, cachedPrograms, now) {
         val (channel, open) = detail ?: return@LaunchedEffect
         if (open.eventScheduleEstimatedEnd != null &&
-            (channel.key !in cachedPrograms || open.stopMs <= now || scheduledPrograms[channel.key] != open ||
-                open !in EventGuidePrograms.merge(channel, programs[channel.key].orEmpty(), open))
+            (open.stopMs <= now || (channel.key !in cachedPrograms && modernGuide == null) ||
+                // The Modern guide keeps a show open after its row scrolls out of the loaded range.
+                (channel.key in cachedPrograms && (scheduledPrograms[channel.key] != open ||
+                    open !in EventGuidePrograms.merge(channel, programs[channel.key].orEmpty(), open))))
         ) detail = null
     }
 
-    fun pxPerMs(): Float = with(density) { hourWidth.toPx() } / HOUR_MS
     fun jumpToNow() {
         scope.launch {
             // Wide windows open on the current half-hour column, like a TV guide, so the time
@@ -454,7 +475,7 @@ fun LiveTvGuideScreen(
             }
             val offset = (hScroll.value / pxPerMs()).toLong()
             val width = (listState.layoutInfo.viewportSize.width - with(density) { channelWidth.toPx() }).coerceAtLeast(0f)
-            val windowMs = if (desktopGuide) DesktopGuideWindowMs else (width / pxPerMs()).toLong()
+            val windowMs = if (modernGuide != null) modernViewport else if (desktopGuide) DesktopGuideWindowMs else (width / pxPerMs()).toLong()
             Triple(rows, (gridStart + offset) to minOf(gridEnd, gridStart + offset + windowMs),
                 hScroll.isScrollInProgress || listState.isScrollInProgress || !jumpedToNow)
         }.distinctUntilChanged().collectLatest { (visible, window, moving) ->
@@ -486,8 +507,8 @@ fun LiveTvGuideScreen(
 
     val copyProfile by LiveTvPreferences.activeProfile.collectAsStateWithLifecycle()
     var selectingCopyChannels by remember(copyProfile, selectedGroupId, playlistId) { mutableStateOf(false) }
-    Column(modifier = modifier.fillMaxSize().background(tokens.colors.background).statusBarsPadding().liveTvSideInsets()) {
-        NuvioScreenHeader(
+    val content: @Composable ColumnScope.() -> Unit = {
+        if (modern == null) NuvioScreenHeader(
             title = stringResource(Res.string.livetv_guide),
             topPadding = MaterialTheme.nuvio.spacing.screenTop,
             onBack = onBack,
@@ -522,20 +543,22 @@ fun LiveTvGuideScreen(
                 GuideRoundButton(icon = Icons.Filled.Schedule, description = stringResource(Res.string.livetv_guide_now), onClick = ::jumpToNow)
             },
         )
+        val modernSearch = platformLiveTvModernSearch
         AnimatedVisibility(visible = searching) {
-            NuvioInputField(
+            if (modernSearch != null) modernSearch.Render(query, { query = it }, searchShows, { searchShows = it })
+            else NuvioInputField(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = stringResource(Res.string.livetv_search_hint),
                 modifier = Modifier.padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s4).then(if (wide) Modifier.widthIn(max = 420.dp) else Modifier),
             )
         }
-        if (!desktopGuide || searching || languageActive || coverageActive) Row(
+        if (!desktopGuide || (searching && modernSearch == null) || (!searching && (languageActive || coverageActive))) Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s6),
             horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
         ) {
             val searchingNow = searching && query.isNotBlank()
-            if (searching) {
+            if (searching && modernSearch == null) {
                 SearchPill(stringResource(Res.string.livetv_guide_search_channels), selected = !searchShows) { searchShows = false }
                 SearchPill(stringResource(Res.string.livetv_guide_search_shows), selected = searchShows) { searchShows = true }
             }
@@ -581,7 +604,29 @@ fun LiveTvGuideScreen(
                 onOpen = { channel, program -> detail = channel to program },
             )
         } else {
-            LiveTvGuideGrid(
+            val corner: @Composable () -> Unit = {
+                PlaylistDropdown(
+                    choices = playlistChoices,
+                    selectedId = playlistId,
+                    allDetail = allSections.count { it.group.sourceId != null }.let { pluralStringResource(Res.plurals.livetv_ui_groups, it, it) },
+                    onSelect = PlaylistFilter::select,
+                    compact = true,
+                    hidden = hiddenPlaylists,
+                    onRename = { choice, name ->
+                        val expected = renameSources[choice.id]?.takeIf { it.name == choice.name }
+                        expected != null && LiveTvRepository.renamePlaylist(expected, name)
+                    },
+                )
+            }
+            if (modernGuide != null) modernGuide.Render(
+                channels, displayPrograms, state.favoriteKeys, gridStart, gridEnd, now, hScroll, listState,
+                railGroups.takeUnless { searching }.orEmpty(), selectedGroupId, remember(playlists) { playlists.associate { it.id to it.name } },
+                onGroup = { id -> rememberedGroupId = id; groupPreference?.select(profileId, playlistId, id) },
+                onPlay = { channel -> onPlayChannel(channel, programs[channel.key]?.firstOrNull { it.isLive(now) }?.title) },
+                onProgram = { channel, program -> detail = channel to program }, onChannelActions = { channelActions = it },
+                onReplay = onPlayCatchup, modifier = Modifier.weight(1f), emptyMessage = emptyMessage,
+                onViewport = { modernViewport = it }, corner = corner,
+            ) else LiveTvGuideGrid(
                 channels = channels, programs = displayPrograms, favoriteKeys = state.favoriteKeys,
                 gridStart = gridStart, gridEnd = gridEnd, now = now, hScroll = hScroll, listState = listState,
                 wide = wide, onPlay = { channel -> onPlayChannel(channel, programs[channel.key]?.firstOrNull { it.isLive(now) }?.title) },
@@ -597,22 +642,26 @@ fun LiveTvGuideScreen(
                         groupPreference?.select(profileId, playlistId, groupId)
                     }, modifier = railModifier)
                 }) else null,
-            ) {
-                PlaylistDropdown(
-                    choices = playlistChoices,
-                    selectedId = playlistId,
-                    allDetail = allSections.count { it.group.sourceId != null }.let { pluralStringResource(Res.plurals.livetv_ui_groups, it, it) },
-                    onSelect = PlaylistFilter::select,
-                    compact = true,
-                    hidden = hiddenPlaylists,
-                    onRename = { choice, name ->
-                        val expected = renameSources[choice.id]?.takeIf { it.name == choice.name }
-                        expected != null && LiveTvRepository.renamePlaylist(expected, name)
-                    },
-                )
-            }
+                corner = corner,
+            )
         }
     }
+
+    val root = modifier.fillMaxSize().statusBarsPadding().liveTvSideInsets()
+    if (modern != null) {
+        val actions = buildList {
+            add(LiveTvModernAction(if (searching) Icons.Filled.Close else Icons.Filled.Search, stringResource(Res.string.livetv_search_hint)) {
+                searching = !searching; if (!searching) query = ""
+            })
+            add(LiveTvModernAction(Icons.Filled.Tune, stringResource(Res.string.livetv_guide_filters)) { showFilters = true })
+            if (channels.isNotEmpty() && !(searching && searchShows)) {
+                add(LiveTvModernAction(Icons.Filled.Checklist, stringResource(Res.string.livetv_select_channels)) { selectingCopyChannels = true })
+            }
+            onOpenRecordings?.let { add(LiveTvModernAction(Icons.Filled.FiberManualRecord, stringResource(Res.string.livetv_recordings), it)) }
+        }
+        modern.Render(root, true, onBack, actions, emptyList(), if (searching) ({ searching = false; query = "" }) else null,
+            detail != null || channelActions != null || selectingCopyChannels || showFilters || stationToCheck != null, content)
+    } else Column(root.background(tokens.colors.background), content = content)
 
     if (selectingCopyChannels) {
         SelectChannelsToCopyDialog(
