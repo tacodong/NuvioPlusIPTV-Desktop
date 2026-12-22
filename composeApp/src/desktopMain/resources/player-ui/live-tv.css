@@ -84,3 +84,30 @@
 .modern-live-edit button:disabled { opacity:.45; cursor:default; }
 .modern-live-option-channel { color:#ffffffbd; }
 .modern-live-goal { pointer-events:none; cursor:inherit; }
+.modern-live-bar { grid-template-columns:minmax(0, 1fr); min-width:0; max-width:100%; }
+.modern-live-action-row { min-width:0; max-width:100%; }
+.modern-live-actions { flex:1 1 auto; min-width:0; }
+.modern-live-action-row .volume-control { position:relative; }
+.modern-live-volume-compact .volume-button { margin:0; width:44px; }
+.modern-live-volume-compact .volume-slider { position:absolute; right:0; bottom:100%; width:144px; max-width:50vw; height:30px; padding:0 8px; border-radius:8px; background:var(--ml-card); opacity:0; pointer-events:none; }
+.modern-live-volume-compact .volume-control:is(:hover,:focus-within) .volume-slider { opacity:1; pointer-events:auto; }
+@media (max-width:480px) {
+  .modern-live-bar { padding:10px 10px 6px; gap:5px; }
+  .modern-live-bar.modern-live-glass { inset:auto 4px 4px; padding:8px 6px; }
+  .modern-live-head { grid-template-columns:minmax(0, 1fr); gap:3px; }
+  .modern-live-station .modern-live-logo { width:38px; height:28px; flex-basis:38px; }
+  .modern-live-station .modern-live-copy { display:flex; align-items:center; gap:6px; }
+  .modern-live-epg { grid-template-columns:53px 45px minmax(0,1fr); gap:5px; }
+  .modern-live-epg + .modern-live-epg { margin-top:1px; }
+  .modern-live-times { display:none; }
+  .modern-live-actions { gap:4px; min-height:36px; padding-top:4px; margin-top:0; }
+  .modern-live-tv .modern-live-icon, .modern-live-volume-compact .volume-button { width:34px; height:34px; }
+}
+@media (max-height:250px) { .modern-live-bar :is(.modern-live-quick,.modern-live-tabs) { display:none; } }
+.modern-live-actions > button[data-modern-action="more"] .modern-live-tooltip { left:auto; right:0; }
+@media (max-width:480px) {
+  .modern-live-score, .modern-live-goal { top:4px; left:8px; padding:4px 8px; font-size:12px; max-width:48vw; }
+  .player.modern-live-active .header { top:4px; }
+  .player.modern-live-active .header-button { width:30px; height:30px; }
+  .player.modern-live-active .header-button svg { width:17px; height:17px; }
+}

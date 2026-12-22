@@ -106,7 +106,8 @@ async function main() {
       });`;
     const fixture = path.join(tmp, `${scenario}.html`);
     fs.writeFileSync(fixture, html.replace('</head>', `<style>body {background:#101620 url(still.svg) center/cover !important}</style><script>${script}</script></head>`));
-    for (const size of ['1440x900', '1000x650']) {
+    const barScenario = scenario === 'fade' || scenario === 'panel';
+    for (const size of barScenario ? ['1440x900', '1000x650', '900x600', '320x180'] : ['1440x900', '1000x650']) {
       const [width, height] = size.split('x').map(Number);
       const page = await browser.newPage({ viewport: { width, height } });
       try {
@@ -114,6 +115,31 @@ async function main() {
         await page.goto(pathToFileURL(fixture).href);
         await page.waitForFunction(() => document.body.dataset.fixtureResult);
         assert.equal(await page.locator('body').getAttribute('data-fixture-result'), 'pass');
+        if (barScenario) {
+          const checkBounds = () => page.locator('.modern-live-bar').evaluate(bar => {
+            const nodes = [bar, ...bar.querySelectorAll('.modern-live-head, .modern-live-timeline, .modern-live-times, .modern-live-actions > button, .volume-control, #volumeSlider')];
+            return nodes.filter(node => node.checkVisibility() && getComputedStyle(node).opacity !== '0').flatMap(node => {
+              const r = node.getBoundingClientRect();
+              return r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < -0.5 || r.bottom > innerHeight + 0.5 ? [node.className] : [];
+            });
+          });
+          assert.deepEqual(await checkBounds(), [], size);
+          if (width <= 1000) {
+            assert.equal(await page.locator('.modern-live-action-row').evaluate(e => e.classList.contains('modern-live-volume-compact')), true);
+            await page.locator('#volumeButton').hover();
+            assert.equal(await page.locator('#volumeSlider').evaluate(e => getComputedStyle(e).opacity), '1');
+            assert.deepEqual(await checkBounds(), [], size + ' volume open');
+            await page.mouse.move(width / 2, 1);
+            if (width <= 900) {
+              const hidden = await page.locator('.modern-live-actions > button[hidden]').evaluateAll(bs => bs.map(b => b.getAttribute('aria-label')));
+              assert.ok(hidden.length);
+              await page.getByRole('button', { name: labels.more }).click();
+              for (const item of hidden) assert.ok(await page.getByRole('button', { name: item, exact: true }).isVisible(), item);
+              await page.keyboard.press('Escape');
+              await page.locator('#playerRoot').focus();
+            }
+          }
+        }
         await page.screenshot({ path: path.join(output, `${scenario}-${size}.png`), animations: 'disabled' });
       } finally { await page.close(); }
     }
@@ -159,7 +185,7 @@ async function main() {
         if (scenario === 'fade') {
           const play = page.locator('[data-modern-action="play"]');
           assert.ok(await page.locator('.modern-live-timeline #seek').isVisible());
-          assert.ok(await page.locator('.modern-live-action-row #volumeSlider').isVisible());
+          assert.ok(await page.locator('.modern-live-action-row #volumeButton').isVisible());
           const track = page.locator('.modern-live-timeline #seek');
           const rect = await track.boundingBox();
           await page.mouse.move(rect.x + rect.width * 0.4, rect.y + rect.height / 2);

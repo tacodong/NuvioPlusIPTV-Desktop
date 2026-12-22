@@ -52,6 +52,7 @@ const ModernLiveTv = (() => {
     root.append(surface);
     const originalSeek = api.seek.parentNode, originalVolume = api.volumeControl.parentNode;
     const seekAnchor = api.seek.nextSibling, volumeAnchor = api.volumeControl.nextSibling;
+    let overflowActions = [];
     let data, view = "", detail, subMenu, lastStateKey, lastPlaying, lastGoal, lastTimeshift, goalWakeTimer;
     const label = key => data?.labels?.[key] || "";
     const post = (verb, value = 0) => api.send(`liveTv:${verb}`, value);
@@ -127,15 +128,41 @@ const ModernLiveTv = (() => {
         api.refresh();
       }
     }
+    function runAction(action) {
+      if (action === "play") api.play();
+      else if (action === "seekBack" || action === "seekForward") api.step(action === "seekForward");
+      else if (action === "audio" || action === "subtitles") api.existing(action);
+      else if (["channels", "backups", "more", "guide", "recent"].includes(action)) open(action);
+      else post(action);
+    }
+    function fitActions() {
+      const row = bar.querySelector(".modern-live-action-row");
+      if (!row || !row.clientWidth) return;
+      const actions = row.querySelector(".modern-live-actions");
+      const buttons = Array.from(actions.querySelectorAll("button"));
+      const oldOverflow = overflowActions.join();
+      const focused = doc.activeElement;
+      for (const button of buttons) button.hidden = false;
+      row.classList.remove("modern-live-volume-compact");
+      const gap = parseFloat(getComputedStyle(actions).columnGap) || 0;
+      const needed = buttons.reduce((sum, b) => sum + b.offsetWidth, 6) + Math.max(0, buttons.length - 1) * gap;
+      if (needed > actions.clientWidth) row.classList.add("modern-live-volume-compact");
+      let occupied = needed;
+      const available = actions.clientWidth;
+      for (const b of buttons.slice().reverse()) {
+        if (occupied <= available) break;
+        if (["channels", "more", "play"].includes(b.dataset.modernAction)) continue;
+        occupied -= b.offsetWidth + gap;
+        b.hidden = true;
+      }
+      overflowActions = buttons.filter(b => b.hidden).map(b => b.dataset.modernAction);
+      if (focused?.hidden && buttons.includes(focused)) actions.querySelector('[data-modern-action="more"]')?.focus();
+      if (view === "more" && !subMenu && oldOverflow !== overflowActions.join()) drawPanel();
+    }
+    new ResizeObserver(fitActions).observe(bar);
     function button(action, playing) {
       const name = action === "play" && playing ? "pause" : action;
-      const b = bind(label(name), () => {
-        if (action === "play") api.play();
-        else if (action === "seekBack" || action === "seekForward") api.step(action === "seekForward");
-        else if (action === "audio" || action === "subtitles") api.existing(action);
-        else if (["channels", "backups", "more", "guide", "recent"].includes(action)) open(action);
-        else post(action);
-      }, "modern-live-icon", icons[name]);
+      const b = bind(label(name), () => runAction(action), "modern-live-icon", icons[name]);
       b.dataset.modernAction = action;
       if (action === "seekBack" || action === "seekForward") {
         const svg = b.querySelector("svg");
@@ -209,6 +236,7 @@ const ModernLiveTv = (() => {
       const focused = doc.activeElement?.dataset;
       const scroll = bar.querySelector(".modern-live-quick")?.scrollLeft || 0;
       bar.replaceChildren(...items);
+      fitActions();
       const list = bar.querySelector(".modern-live-quick");
       if (list) list.scrollLeft = scroll;
       if (focused?.modernAction) bar.querySelector(`[data-modern-action="${focused.modernAction}"]`)?.focus({ preventScroll: true });
@@ -297,14 +325,13 @@ const ModernLiveTv = (() => {
         items.push(list);
       } else if (view === "more") {
         const list = el("div", "modern-live-menu");
-        for (const action of ["record", "audio", "subtitles", "favorite", "startOver", "multiview", "recordUntil", "sleep", "sync", "reload", "hide", "options"]) {
-          if (!data.actions.includes(action)) continue;
+        const entries = ["record", "audio", "subtitles", "favorite", "startOver", "multiview", "recordUntil", "sleep", "sync", "reload", "hide", "options"];
+        for (const action of new Set([...entries.filter(a => data.actions.includes(a)), ...overflowActions])) {
           list.append(bind(action === "sleep" && data.sleepOn ? `${label(action)} · ${label("on")}` : label(action), () => {
             if (action === "options") { open("options"); return; }
             if (["sleep", "sync", "recordUntil"].includes(action)) { subMenu = action; drawPanel(); focusFirst(); return; }
             close();
-            if (action === "audio" || action === "subtitles") api.existing(action);
-            else post(action);
+            runAction(action);
           }, `modern-live-menu-item ${["record", "audio", "subtitles", "favorite"].includes(action) ? "modern-live-gear-tile" : ""}`, icons[action] || (action === "options" ? icons.more : icons.record)));
         }
         list.append(bind(`${label("style")}  ·  ${label(data.style === "panel" ? "panel" : "fade")}`,
@@ -409,7 +436,7 @@ const ModernLiveTv = (() => {
         if (api.seek.parentNode !== originalSeek) originalSeek.insertBefore(api.seek, seekAnchor);
         if (api.volumeControl.parentNode !== originalVolume) originalVolume.insertBefore(api.volumeControl, volumeAnchor);
         bar.replaceChildren(); panel.replaceChildren(); goal.replaceChildren(); score.textContent = "";
-        lastGoal = null; data = null;
+        lastGoal = null; data = null; overflowActions = [];
         wakeGoalOverlay(false);
         return;
       }
@@ -436,6 +463,7 @@ const ModernLiveTv = (() => {
         const old = bar.querySelector('[data-modern-action="play"]');
         const replacement = button("play", state.isPlaying);
         const focused = doc.activeElement === old;
+        if (old) replacement.hidden = old.hidden;
         old?.replaceWith(replacement);
         if (focused) replacement.focus({ preventScroll: true });
       }
