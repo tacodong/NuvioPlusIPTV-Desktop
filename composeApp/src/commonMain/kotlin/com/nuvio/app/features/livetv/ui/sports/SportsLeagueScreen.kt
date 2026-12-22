@@ -74,6 +74,13 @@ import nuvio.composeapp.generated.resources.livetv_sports_view_division
 import nuvio.composeapp.generated.resources.livetv_sports_view_league
 import org.jetbrains.compose.resources.stringResource
 
+internal fun interface SportsLeagueRenderer {
+    @Composable
+    fun Render(leagueId: String, onBack: () -> Unit, actions: SportsActions, modifier: Modifier)
+}
+
+internal expect val sportsLeagueRenderer: SportsLeagueRenderer?
+
 /** A league's page: its table (divisions, conferences or the whole league) and its games this week. */
 @Composable
 fun SportsLeagueScreen(
@@ -82,6 +89,10 @@ fun SportsLeagueScreen(
     actions: SportsActions,
     modifier: Modifier = Modifier,
 ) {
+    sportsLeagueRenderer?.let { renderer ->
+        renderer.Render(leagueId, onBack, actions, modifier)
+        return
+    }
     val tokens = MaterialTheme.nuvio
     val repo = SportsRepository
     val league = remember(leagueId) { SportsCatalog.league(leagueId) }
@@ -191,7 +202,7 @@ fun SportsLeagueScreen(
 }
 
 @Composable
-private fun TableView(table: Standings, view: StandingsView, conference: String?, mine: Set<String>, onTeam: (StandingsRow) -> Unit) {
+internal fun TableView(table: Standings, view: StandingsView, conference: String?, mine: Set<String>, onTeam: (StandingsRow) -> Unit) {
     val tokens = MaterialTheme.nuvio
     val groups = table.view(view, conference, leagueFallback = stringResource(Res.string.livetv_sports_view_league))
     val lines = table.playoffLines(view, playoffLineLabel = stringResource(Res.string.livetv_sports_playoff_line), playoffsLabel = stringResource(Res.string.livetv_sports_playoffs), playInLabel = stringResource(Res.string.livetv_sports_play_in))

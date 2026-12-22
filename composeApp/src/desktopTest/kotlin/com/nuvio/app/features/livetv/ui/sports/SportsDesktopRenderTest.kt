@@ -1,5 +1,13 @@
 package com.nuvio.app.features.livetv.ui.sports
 
+import com.nuvio.app.features.livetv.mui.GameRow
+import com.nuvio.app.features.livetv.mui.LeagueBadgeWindow
+import com.nuvio.app.features.livetv.mui.MuiTheme
+import com.nuvio.app.features.livetv.mui.SportsCardDates
+import com.nuvio.app.features.livetv.mui.SportsColumn
+import com.nuvio.app.features.livetv.mui.LocalSportsArtwork
+import java.util.Locale
+import java.util.TimeZone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -102,28 +110,48 @@ class SportsDesktopRenderTest {
         }
 
         // A result-only rail may already be composed when the upcoming fixture arrives.
-        val past = data.games.filter { it.state == GameState.POST }.take(5)
+        fun neutral(event: SportsEvent): SportsEvent = event.copy(
+            leagueId = "fixture/cup", title = "Competition ${event.id}", away = null, home = null,
+        )
+        val past = data.games.filter { it.state == GameState.POST }.take(5).map(::neutral)
+        val upcoming = neutral(data.upcoming)
         var loaded by mutableStateOf(false)
-        capture(width = 720, height = 120, content = {
-            val games = if (loaded) past + data.upcoming else past
-            DesktopTimeline(SportsRow("late", "NFL", SportsRow.Kind.LEAGUE, events = games, startIndex = games.lastIndex), data.now) {
-                Card(data, it, Modifier.width(222.dp))
+        capture(width = 720, height = 210, content = {
+            val games = if (loaded) past + upcoming else past
+            MuiTheme {
+                GameRow("Fixture Cup", games, games.lastIndex, emptyMap(), SportsCardDates(data.now, TimeZone.getDefault(), Locale.US),
+                    true, true, remember { LeagueBadgeWindow<coil3.Image>() }, {}, {})
             }
         }) {
             loaded = true
             advance()
             val first = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
-                .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Chiefs" } == true }
+                .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == upcoming.title } == true }
             val left = assertNotNull(first, "Late upcoming game is missing").boundsInRoot.left
-            assertFalse(left !in 16f..100f, "Expected the upcoming game at the left edge, got $left")
+            assertFalse(left !in 4f..100f, "Expected the upcoming game at the left edge, got $left")
         }
 
-        var scroll by mutableStateOf(false)
-        capture(content = { HubChrome(data, mine = true); MySports(data, scroll) }) {
-            val top = png("01-my-sports-top")
-            scroll = true
-            advance()
-            assertFalse(top.contentEquals(png("02-my-sports-rows")), "My Sports did not scroll")
+        capture(content = {
+            MuiTheme {
+                CompositionLocalProvider(LocalSportsArtwork provides false) {
+                    SportsColumn {
+                        items((0..20).toList(), key = { it }) { index ->
+                            GameRow("Fixture division ${index + 1}", past + upcoming, 0, emptyMap(),
+                                SportsCardDates(data.now, TimeZone.getDefault(), Locale.US),
+                                true, true, remember { LeagueBadgeWindow<coil3.Image>() }, {}, {})
+                        }
+                    }
+                }
+            }
+        }) {
+            fun texts() = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+                .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+            val before = texts()
+            repeat(8) {
+                sendPointerEvent(PointerEventType.Scroll, Offset(300f, 390f), scrollDelta = Offset(0f, 8f), type = PointerType.Mouse)
+                advance()
+            }
+            assertFalse(before == texts(), "The Modern Sports column did not scroll")
         }
         capture(width = 1000, content = { HubChrome(data, mine = true); MySports(data, false) }) { png("07-my-sports-narrow") }
         capture(width = 738, height = 172, content = { SampleRow(data, data.nflLive) }) {

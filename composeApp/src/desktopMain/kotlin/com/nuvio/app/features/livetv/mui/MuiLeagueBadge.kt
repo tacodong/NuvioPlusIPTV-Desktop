@@ -11,6 +11,7 @@ package com.nuvio.app.features.livetv.mui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -93,6 +94,7 @@ internal fun BoxScope.GameLeagueBadge(
     badges: LeagueBadgeWindow<coil3.Image>,
     height: Dp,
     settled: Boolean,
+    placement: Alignment = Alignment.TopCenter,
 ) {
     // Moving cards only consult known addresses. Keep the full resolver for
     // leagues that need provider discovery once the user stops.
@@ -105,13 +107,13 @@ internal fun BoxScope.GameLeagueBadge(
         if (image != null) {
             val size = height * LEAGUE_MARK_FRACTION
             Image(remember(image, ctx) { image.asPainter(ctx) }, null,
-                Modifier.align(Alignment.TopCenter).offset(y = height * 0.17f - size / 2f).size(size))
+                Modifier.align(placement).padding(end = if (placement == Alignment.TopEnd) 9.dp else 0.dp).offset(y = height * 0.17f - size / 2f).size(size))
             return
         }
         LaunchedEffect(slot) { slot.loadBadge(ctx, url, px) }
         // No temporary text node, font measurement or text-to-image flash.
         if (!slot.failed) return
     }
-    MuiText(league.short, size = 13, weight = FontWeight.Black,
-        modifier = Modifier.align(Alignment.TopCenter).offset(y = height * 0.17f - 9.dp))
+    MuiText(league.short.take(5), size = 12, weight = FontWeight.Black,
+        modifier = Modifier.align(placement).padding(end = if (placement == Alignment.TopEnd) 9.dp else 0.dp).offset(y = height * 0.17f - 9.dp))
 }
