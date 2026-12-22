@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -25,15 +26,23 @@ internal fun MuiProgramInfoDialog(channel: LiveChannel, program: EpgProgram, onC
     val full by produceState(program, channel.key, program) {
         value = LiveTvRepository.programDetails(channel.key, program.startMs) ?: program
     }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { muiTakeFocus(first) }
     MuiDialogFrame(program.title, subtitle = channel.name, onClose = onClose, width = 680.dp) {
         MuiText("${formatClock(program.startMs, Mui.use24h)} – ${formatClock(program.stopMs, Mui.use24h)}", size = 16, color = Mui.Dim)
-        full.descriptionText?.let { MuiText(it, Modifier.padding(vertical = 12.dp), size = 16, maxLines = 6) }
+        GuideProgramDescription(full)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             onReplay?.let { MuiPill(stringResource(Res.string.iptv_guide_play_from_archive), true, onClick = it) }
-            MuiPill(stringResource(Res.string.mui_options), false, onClick = onDetails)
+            MuiPill(stringResource(Res.string.mui_options), false, requester = first, onClick = onDetails)
             MuiPill(stringResource(Res.string.action_close), false, onClick = onClose)
         }
     }
+}
+
+@Composable
+private fun GuideProgramDescription(program: EpgProgram) {
+    program.descriptionText?.let { MuiText(it, Modifier.padding(vertical = 12.dp), size = 16, maxLines = 6) }
+    if (program.people.isNotEmpty()) MuiText(program.people.take(8).joinToString(", "), size = 14, color = Mui.Dim)
 }
 
 @Composable
@@ -63,6 +72,7 @@ internal fun MuiShowText(channel: LiveChannel, program: EpgProgram?, now: Long, 
         if ("time" !in hidden) "${formatClock(program.startMs, Mui.use24h)} – ${formatClock(program.stopMs, Mui.use24h)}" else null,
         if (airing && "left" !in hidden) stringResource(Res.string.livetv_tv_guide_minutes_left, ((program.stopMs - now + 59_999) / 60_000).toInt()) else null,
         program.category.takeUnless { "category" in hidden },
+        program.episode.takeIf { settings.showEpisodeNumbers },
     ).joinToString(" · ")
     if (meta.isNotBlank()) MuiText(meta, size = 15, color = Mui.Dim)
     if (airing && "progress" !in hidden) MuiProgress(program.progress(now), Modifier.widthIn(max = 320.dp).fillMaxWidth().padding(vertical = 7.dp))

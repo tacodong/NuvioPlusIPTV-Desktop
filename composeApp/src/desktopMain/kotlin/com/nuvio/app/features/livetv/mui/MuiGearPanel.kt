@@ -5,6 +5,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.*
@@ -43,6 +51,77 @@ internal fun MuiSidePanel(title: String, subtitle: String?, onClose: () -> Unit,
                 LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().padding(end = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
                 NuvioDesktopVerticalScrollbar(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+            }
+        }
+    }
+}
+
+/** A square tile: an icon, a name and its state ("On", "Recording"). The accent shows when it is switched on. */
+@Composable
+internal fun MuiGearTile(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    value: String? = null,
+    active: Boolean = false,
+    requester: FocusRequester? = null,
+    onClick: () -> Unit,
+) {
+    MuiFocusBox(modifier, shape = RoundedCornerShape(18.dp), scale = 1f, requester = requester, fill = Mui.Focus, onClick = onClick) { _ ->
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Mui.Raised.copy(alpha = 0.7f)).padding(vertical = 16.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(icon, null, tint = if (active) Mui.accent else Mui.Text, modifier = Modifier.size(30.dp))
+            MuiText(label, size = 16, weight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            MuiText(value ?: " ", size = 13, color = if (active) Mui.accent else Mui.Dim)
+        }
+    }
+}
+
+/** A wide rounded button with an icon, for the two-column list under the tiles. */
+@Composable
+internal fun MuiGearButton(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    onClick: () -> Unit,
+) {
+    MuiFocusBox(modifier, shape = RoundedCornerShape(16.dp), scale = 1f, ring = false, fill = Mui.Focus, onClick = onClick) { focused ->
+        val accent = Mui.accent
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Mui.Raised.copy(alpha = 0.7f))
+                .drawBehind {
+                    // The cursor, like a focused channel in the channel list: a bold accent bar at the row's left edge.
+                    if (focused) {
+                        drawRoundRect(
+                            accent, Offset(0f, size.height * 0.18f), Size(5.dp.toPx(), size.height * 0.64f),
+                            androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx()),
+                        )
+                    }
+                }
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, tint = Mui.accent, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                MuiText(label, size = 16, weight = FontWeight.SemiBold)
+                if (hint != null) MuiText(hint, size = 12, color = Mui.Dim)
+            }
+        }
+    }
+}
+
+/** Lays [buttons] out in two columns. */
+@Composable
+internal fun MuiGearGrid(buttons: List<@Composable (Modifier) -> Unit>) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        buttons.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                pair.forEach { b -> b(Modifier.weight(1f)) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }

@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -78,6 +79,7 @@ internal fun MuiGuide(
     loadDetails: suspend (String, Long) -> EpgProgram? = LiveTvRepository::programDetails,
 ) {
     val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
+    val user by LiveTvPreferences.userState.collectAsStateWithLifecycle()
     val selection = remember(group, channels) { mutableStateOf<GuideSelection?>(null) }
     var showGroups by rememberSaveable { mutableStateOf(true) }
     var showDates by remember { mutableStateOf(false) }
@@ -131,7 +133,7 @@ internal fun MuiGuide(
                 loadDetails, preview.takeIf { previewOn }, onPlay = ::play, onOptions = { channelMenu = it })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (groups.isNotEmpty() && showGroups) {
-                    MuiCategoryList(groups, group, names, Modifier.width(208.dp).testTag("modern-guide-group-rail"), onGroup)
+                    GuideGroupColumn(groups, group, names, Modifier.width(208.dp).testTag("modern-guide-group-rail"), onGroup)
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(Mui.Card)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
@@ -170,8 +172,7 @@ internal fun MuiGuide(
                         Column(Modifier.fillMaxSize().padding(end = 9.dp)) {
                             Row(Modifier.fillMaxWidth().height(32.dp)) {
                                 Box(Modifier.width(NameWidth).fillMaxHeight().padding(start = 12.dp), contentAlignment = Alignment.CenterStart) {
-                                    val date = archiveDay(window, ZoneId.systemDefault())
-                                    MuiText(date.format(DateTimeFormatter.ofPattern("EEE, MMM d")), color = Mui.Dim, size = 14)
+                                    GuideDayHeading(window, now)
                                 }
                                 Box(Modifier.weight(1f).fillMaxHeight().clipToBounds().then(wheel).then(drag)) {
                                     for (t in window..end step Slot) {
@@ -189,13 +190,16 @@ internal fun MuiGuide(
                                     }
                                     items(channels, key = { it.key }) { channel ->
                                         val shows = programs[channel.key]
-                                        val cells = remember(shows, window, end) { guideCells(shows.orEmpty(), window, end) }
+                                        val cells = remember(shows, window, end, now, channel.catchup) {
+                                            val first = if (channel.catchup == null) now else now - channel.catchup.days.coerceAtLeast(1) * 24 * 60 * Minute
+                                            guideCells(shows.orEmpty().filter { it.stopMs > first }, window, end)
+                                        }
                                         val live = shows?.firstOrNull { it.isLive(now) }
                                         Row(Modifier.fillMaxWidth().height(RowHeight)) {
                                             MuiFocusBox(Modifier.width(NameWidth).fillMaxHeight().padding(2.dp).testTag("modern-guide-channel:${channel.key}"), scale = 1f,
                                                 fill = Mui.Focus, onClick = { selection.value = GuideSelection(channel, live); choose(channel) }, onLong = { channelMenu = channel },
                                                 onFocusChange = { if (it) selection.value = GuideSelection(channel, live) }) {
-                                                GuideNameCell(channel, settings, channel.key in favorites)
+                                                GuideNameCell(channel, settings, channel.key in favorites, guideQuality(channel, user.channelQuality, settings.showQualityBadges))
                                             }
                                             Box(Modifier.weight(1f).fillMaxHeight().clipToBounds().then(wheel).then(drag)) {
                                                 for (cell in cells) key(cell.start, cell.program?.startMs) {
@@ -213,13 +217,18 @@ internal fun MuiGuide(
                                                     } else GuideCell(program, now, settings, clock, place,
                                                         onFocus = { selection.value = GuideSelection(channel, program) },
                                                         onClick = { selection.value = GuideSelection(channel, program); preview.release { onProgram(channel, program) } },
-                                                        onEnter = { play(channel) }, onLong = { programMenu = GuideSelection(channel, program) })
+                                                        replayable = program.stopMs <= now && LiveTvCatchup.isReplayable(channel, program, now),
+                                                        onEnter = { if (program.stopMs <= now && LiveTvCatchup.isReplayable(channel, program, now)) replay(channel, program) else play(channel) }, onLong = { programMenu = GuideSelection(channel, program) })
                                                 }
                                             }
                                         }
                                     }
                                 }
-                                if (settings.showNowLine) Box(Modifier.matchParentSize().padding(start = NameWidth).clipToBounds().drawBehind {
+                                val fadeColor = Mui.Card
+                            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(24.dp).drawBehind {
+                                if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, fadeColor)))
+                            })
+                            if (settings.showNowLine) Box(Modifier.matchParentSize().padding(start = NameWidth).clipToBounds().drawBehind {
                                     val x = (now - gridStart - scroll.value / scrollPxPerMs) * drawPxPerMs
                                     if (x in 0f..size.width) drawLine(nowColor, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
                                 })
@@ -251,8 +260,8 @@ internal fun MuiGuide(
                 onPlay = { channelMenu = null; play(channel) })
         }
         programMenu?.let { (channel, program) ->
-            if (program != null) MuiProgramInfoDialog(channel, program,
-                onClose = { programMenu = null }, onDetails = { programMenu = null; onProgram(channel, program) },
+            if (program != null) MuiGuideShowMenu(channel, program,
+                onClose = { programMenu = null }, onDetails = { programMenu = null; preview.release { onProgram(channel, program) } },
                 onReplay = ({ programMenu = null; replay(channel, program) }).takeIf { LiveTvCatchup.isReplayable(channel, program, now) })
         }
         archive?.let { channel -> MuiArchiveSheet(channel, now, onClose = { archive = null }, onReplay = {
@@ -262,7 +271,7 @@ internal fun MuiGuide(
 }
 
 @Composable
-private fun GuideNameCell(channel: LiveChannel, settings: LiveTvSettings, favorite: Boolean) {
+private fun GuideNameCell(channel: LiveChannel, settings: LiveTvSettings, favorite: Boolean, quality: String?) {
     Row(Modifier.fillMaxSize().clip(RoundedCornerShape(7.dp)).background(Mui.Raised).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         if (settings.showChannelNumbers) MuiText(channel.number.toString(), Modifier.widthIn(min = 28.dp), color = Mui.Dim, size = 16)
@@ -272,14 +281,16 @@ private fun GuideNameCell(channel: LiveChannel, settings: LiveTvSettings, favori
         }
         if (favorite) Icon(Icons.Filled.Star, null, Modifier.size(16.dp), tint = Mui.Star)
         if (channel.catchup != null) Icon(Icons.Filled.History, null, Modifier.size(16.dp), tint = Mui.Dim)
+        quality?.let { MuiQualityBadge(it, false) }
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun GuideCell(program: EpgProgram, now: Long, settings: LiveTvSettings, clock: (Long) -> String,
-    modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit, onEnter: () -> Unit, onLong: () -> Unit) {
+    modifier: Modifier, replayable: Boolean, onFocus: () -> Unit, onClick: () -> Unit, onEnter: () -> Unit, onLong: () -> Unit) {
     val live = program.isLive(now)
-    MuiFocusBox(modifier.onPreviewKeyEvent {
+    MuiFocusBox(modifier.onPointerEvent(PointerEventType.Enter) { onFocus() }.onPreviewKeyEvent {
         when (it.key) {
             Key.Enter, Key.NumPadEnter -> { if (it.type == KeyEventType.KeyUp) onEnter(); true }
             Key.Spacebar -> { if (it.type == KeyEventType.KeyUp) onClick(); true }
@@ -294,9 +305,15 @@ private fun GuideCell(program: EpgProgram, now: Long, settings: LiveTvSettings, 
         }
         Column(Modifier.fillMaxSize().clip(RoundedCornerShape(7.dp)).background(fill).padding(horizontal = 9.dp),
             verticalArrangement = Arrangement.Center) {
-            MuiText(RecordingRules.shownTitle(program.title), size = 16, color = if (live || focused || program.startMs > now) Mui.Text else Mui.Dim,
-                maxLines = 1)
-            if (settings.showProgramTimes) MuiText("${clock(program.startMs)} – ${clock(program.stopMs)}", size = 13, color = Mui.Dim)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                MuiText(RecordingRules.shownTitle(program.title), Modifier.weight(1f, fill = false), size = 16,
+                    color = if (live || focused || program.startMs > now) Mui.Text else Mui.Dim)
+                if (replayable) Icon(Icons.Filled.Replay, null, Modifier.size(14.dp), tint = Mui.Dim)
+                if (program.title.startsWith("Live:", ignoreCase = true) && program.stopMs > now) {
+                    GuideTitleTag(stringResource(Res.string.livetv_tv_guide_live_tag), Mui.Live)
+                }
+            }
+            if (settings.showProgramTimes || settings.detailedGuideRows) MuiText("${clock(program.startMs)} – ${clock(program.stopMs)}", size = 13, color = Mui.Dim)
         }
     }
 }
@@ -319,12 +336,40 @@ private fun GuideInfoPanel(selection: State<GuideSelection?>, first: LiveChannel
         }
     }
     val programme = rich ?: light
-    Row(Modifier.fillMaxWidth().height(156.dp).padding(horizontal = 4.dp)
+    Row(Modifier.fillMaxWidth().height(if (settings.smallHeader) 104.dp else 156.dp).padding(horizontal = 4.dp)
         .testTag("modern-tv-guide-details"), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         if (settings.showPosters) MuiBrowseArtwork(channel, programme, Modifier.fillMaxHeight().aspectRatio(2f / 3f))
-        Column(Modifier.weight(1f)) { MuiShowText(channel, programme, now, detailsLines = 3) }
+        Column(Modifier.weight(1f)) { MuiShowText(channel, programme, now, detailsLines = if (settings.smallHeader) 1 else 3) }
         MuiTopRound(Icons.Filled.PlayArrow, stringResource(Res.string.livetv_tv_guide_watch_channel)) { onPlay(channel) }
         MuiTopRound(Icons.Filled.MoreHoriz, stringResource(Res.string.mui_options)) { onOptions(channel) }
         if (preview != null) DesktopGuidePreviewWindow(preview)
     }
+}
+
+@Composable
+private fun GuideGroupColumn(groups: List<ChannelGroup>, selected: String?, names: Map<String, String>, modifier: Modifier, select: (String) -> Unit) {
+    MuiCategoryList(groups, selected, names, modifier, select)
+}
+
+@Composable
+internal fun GuideTitleTag(text: String, color: Color) {
+    Box(Modifier.clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.16f)).padding(horizontal = 5.dp, vertical = 2.dp)) {
+        MuiText(text, size = 11, strong = true, color = color)
+    }
+}
+
+@Composable
+private fun GuideDayHeading(day: Long, now: Long) {
+    val zone = ZoneId.systemDefault()
+    val date = archiveDay(day, zone)
+    val liveDate = archiveDay(now, zone)
+    MuiText(date.format(DateTimeFormatter.ofPattern("EEE, MMM d")), color = if (date == liveDate) Mui.Text else Mui.Dim, size = 14)
+}
+
+private fun guideQuality(channel: LiveChannel, played: Map<String, String>, on: Boolean): String? =
+    if (on) played[ChannelPlacement.baseKeyOf(channel.key)] else null
+
+@Composable
+private fun MuiGuideShowMenu(channel: LiveChannel, program: EpgProgram, onClose: () -> Unit, onDetails: () -> Unit, onReplay: (() -> Unit)?) {
+    MuiProgramInfoDialog(channel, program, onClose, onDetails, onReplay)
 }

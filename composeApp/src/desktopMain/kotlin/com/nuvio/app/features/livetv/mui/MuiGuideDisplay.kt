@@ -2,6 +2,8 @@
 package com.nuvio.app.features.livetv.mui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -9,6 +11,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.features.livetv.model.LiveTvSettings
+import com.nuvio.app.features.livetv.model.GuideCoverageFilter
+import com.nuvio.app.features.livetv.ui.LiveTvGuideFilters
 import com.nuvio.app.features.livetv.modern.ModernPrefs
 import com.nuvio.app.features.livetv.ui.DesktopGuidePreviewSetting
 import com.nuvio.app.features.livetv.ui.GuideBackdrops
@@ -21,6 +25,7 @@ private val interfaceSizes = listOf("compact", "default", "large", "xlarge")
 @Composable
 internal fun MuiGuideDisplayPanel(onClose: () -> Unit) {
     val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
+    val filters by LiveTvGuideFilters.selection.collectAsStateWithLifecycle()
     MuiSidePanel(stringResource(Res.string.mui_disp_title), stringResource(Res.string.mui_disp_subtitle), onClose) {
         item {
             MuiText(stringResource(Res.string.mui_disp_look), size = 17, color = Mui.accent, strong = true)
@@ -41,6 +46,17 @@ internal fun MuiGuideDisplayPanel(onClose: () -> Unit) {
                 { ModernPrefs.flags = !ModernPrefs.flags }, Modifier.testTag("modern-display-flags"))
         }
         item {
+            MuiGearGrid(listOf(
+                { m -> MuiGearTile(Icons.Filled.Star, stringResource(Res.string.iptv_settings_favorites), m, active = settings.showFavoritesGroup) {
+                    LiveTvPreferences.updateSettings { it.copy(showFavoritesGroup = !it.showFavoritesGroup) }
+                } },
+                { m -> MuiGearTile(Icons.Filled.History, stringResource(Res.string.mui_recents), m, active = settings.showRecentGroup) {
+                    LiveTvPreferences.updateSettings { it.copy(showRecentGroup = !it.showRecentGroup) }
+                } },
+                { m -> MuiGearTile(Icons.Filled.GridView, stringResource(Res.string.livetv_guide_all), m, active = settings.showAllChannelsGroup) {
+                    LiveTvPreferences.updateSettings { it.copy(showAllChannelsGroup = !it.showAllChannelsGroup) }
+                } },
+            ))
             MuiText(stringResource(Res.string.mui_disp_group_list), size = 17, color = Mui.accent, strong = true)
             DisplayToggle(Res.string.mui_disp_counts, settings.showGroupCounts) { s, v -> s.copy(showGroupCounts = v) }
             DisplayToggle(Res.string.mui_set_group_icons, settings.groupIcons) { s, v -> s.copy(groupIcons = v) }
@@ -48,6 +64,9 @@ internal fun MuiGuideDisplayPanel(onClose: () -> Unit) {
         }
         item {
             MuiText(stringResource(Res.string.mui_disp_channel_rows), size = 17, color = Mui.accent, strong = true)
+            DisplayToggle(Res.string.mui_disp_sequential, settings.sequentialNumbers) { s, v -> s.copy(sequentialNumbers = v) }
+            DisplayToggle(Res.string.mui_disp_two_line, settings.twoLineChannelNames) { s, v -> s.copy(twoLineChannelNames = v) }
+            DisplayToggle(Res.string.mui_disp_quality, settings.showQualityBadges) { s, v -> s.copy(showQualityBadges = v) }
             DisplayToggle(Res.string.mui_disp_numbers, settings.showChannelNumbers) { s, v -> s.copy(showChannelNumbers = v) }
             DisplayToggle(Res.string.mui_disp_logos, settings.showChannelLogos) { s, v -> s.copy(showChannelLogos = v) }
             DisplayToggle(Res.string.mui_disp_names, settings.showChannelNames) { s, v -> s.copy(showChannelNames = v) }
@@ -56,6 +75,9 @@ internal fun MuiGuideDisplayPanel(onClose: () -> Unit) {
         }
         item {
             MuiText(stringResource(Res.string.mui_disp_info_panel), size = 17, color = Mui.accent, strong = true)
+            DisplayToggle(Res.string.mui_disp_smaller_top, settings.smallHeader) { s, v -> s.copy(smallHeader = v) }
+            DisplayToggle(Res.string.mui_disp_detailed, settings.detailedGuideRows) { s, v -> s.copy(detailedGuideRows = v) }
+            DisplayToggle(Res.string.mui_disp_episodes, settings.showEpisodeNumbers) { s, v -> s.copy(showEpisodeNumbers = v) }
             DisplayToggle(Res.string.mui_disp_show_info, settings.showProgramDetails) { s, v -> s.copy(showProgramDetails = v) }
             DisplayToggle(Res.string.mui_disp_poster, settings.showPosters) { s, v -> s.copy(showPosters = v) }
             DisplayToggle(Res.string.mui_disp_24h, settings.use24HourClock) { s, v -> s.copy(use24HourClock = v) }
@@ -81,11 +103,34 @@ internal fun MuiGuideDisplayPanel(onClose: () -> Unit) {
                 })
             }
         }
+        item {
+            MuiText(stringResource(Res.string.livetv_guide_filters), size = 17, color = Mui.accent, strong = true)
+            FilterDropdown(stringResource(Res.string.livetv_guide_filter_coverage), filters.coverage, GuideCoverageFilter.entries,
+                label = { coverage -> stringResource(when (coverage) {
+                    GuideCoverageFilter.ALL -> Res.string.livetv_guide_filter_all_listings
+                    GuideCoverageFilter.HAS_LISTINGS -> Res.string.livetv_guide_filter_has_listings
+                    GuideCoverageFilter.NO_LISTINGS -> Res.string.livetv_guide_filter_no_listings
+                    GuideCoverageFilter.PLACEHOLDER_ONLY -> Res.string.livetv_guide_filter_placeholder
+                }) }, onPick = { LiveTvGuideFilters.apply(filters.copy(coverage = it)) })
+            MuiSwitchRow(stringResource(Res.string.livetv_guide_filter_include_unknown), null, filters.includeUnknown, {
+                LiveTvGuideFilters.apply(filters.copy(includeUnknown = !filters.includeUnknown))
+            })
+        }
         item { Spacer(Modifier.height(12.dp)) }
     }
 }
 
 @Composable
 private fun DisplayToggle(label: StringResource, checked: Boolean, apply: (LiveTvSettings, Boolean) -> LiveTvSettings) {
-    MuiSwitchRow(stringResource(label), null, checked, { LiveTvPreferences.updateSettings { apply(it, !checked) } })
+    SwitchTile(stringResource(label), checked) { LiveTvPreferences.updateSettings { apply(it, !checked) } }
+}
+
+@Composable
+private fun SwitchTile(label: String, value: Boolean, onToggle: () -> Unit) {
+    MuiSwitchRow(label, null, value, onToggle)
+}
+
+@Composable
+private fun <T> FilterDropdown(title: String, selected: T, options: List<T>, label: @Composable (T) -> String, onPick: (T) -> Unit) {
+    MuiChoiceRow(title, null, options.map { label(it) }, options.indexOf(selected), onSelect = { onPick(options[it]) })
 }

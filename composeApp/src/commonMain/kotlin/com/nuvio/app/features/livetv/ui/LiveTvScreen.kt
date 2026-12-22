@@ -435,9 +435,26 @@ fun LiveTvScreen(
                 builtIns + section + sections.drop(builtIns.size)
             }
         } else sections
+        val searchSources = liveTvSearchSources(settings, LiveTvSearchOrigin.GUIDE)
+        val modernSearchActive = modern != null && searching && query.isNotBlank()
+        val otherResults = if (modernSearchActive) searchSources.filter { it != LiveTvSearchSource.LIVE } else emptyList()
         val content: @Composable ColumnScope.() -> Unit = {
             header()
-            if (!state.hasSources) {
+            if (otherResults.isNotEmpty()) {
+                LazyColumn(Modifier.weight(if (LiveTvSearchSource.LIVE in searchSources && state.hasSources) 0.55f else 1f)) {
+                    otherResults.forEach { source ->
+                        when (source) {
+                            LiveTvSearchSource.ON_DEMAND -> item(key = "modern-search-providers") { OnDemandSearchRows(query) }
+                            LiveTvSearchSource.CATALOG -> item(key = "modern-search-catalog") {
+                                OnDemandSearchBridge.actions?.let { OnDemandCatalogSearchRows(query, kind = null, actions = it) }
+                            }
+                            LiveTvSearchSource.LIVE -> Unit
+                        }
+                    }
+                }
+            }
+            if (modernSearchActive && LiveTvSearchSource.LIVE !in searchSources && otherResults.isNotEmpty()) Unit
+            else if (!state.hasSources) {
                 EmptyLiveTv(onOpenSettings, wide = true)
             } else {
                 val selected = channelSections.firstOrNull { it.group.id == selectedGroupId && !it.group.locked }
@@ -445,7 +462,7 @@ fun LiveTvScreen(
                     ?: channelSections.firstOrNull { !it.group.locked }
                 val isSearching = searching && query.isNotBlank()
                 val renderer = platformLiveTvModernChannels
-                if (renderer != null) renderer.Render(
+                if (renderer != null) Box(Modifier.weight(1f)) { renderer.Render(
                     channelSections, selected, searchResults.takeIf { isSearching }, state.favoriteKeys, now, generation,
                     wideChannelScroll, playlistNames, onGroup = { section ->
                         if (section.group.locked) unlockGroup = section.group else {
@@ -460,7 +477,7 @@ fun LiveTvScreen(
                     onRefresh = if (sections.isEmpty() && !status.loading && !isSearching) {
                         { LiveTvRepository.refreshAll(force = true) }
                     } else null,
-                ) else {
+                ) } else {
                     val displayedChannels = if (isSearching) searchResults else selected?.channels.orEmpty()
                     val channelKeys = remember(displayedChannels) { displayedChannels.map { it.key } }
                     val nowNext = androidx.compose.runtime.key(profile, channelKeys, generation) {

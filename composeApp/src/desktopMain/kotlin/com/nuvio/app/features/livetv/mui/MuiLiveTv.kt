@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
@@ -95,38 +96,51 @@ internal fun MuiCategoryList(
     val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
     var collapsed by remember { mutableStateOf(emptySet<String>()) }
     val headings = settings.groupPlaylistHeadings
-    val entries = remember(groups, playlistNames, headings, collapsed) {
-        buildList {
-            val playlists = groups.groupBy { group -> group.sourceId?.takeIf { headings && it in playlistNames } }
-            for ((source, entries) in playlists) {
-                if (source != null) add(Triple("playlist:$source", source, null))
-                if (source !in collapsed) entries.forEach { add(Triple(it.id, null, it)) }
-            }
-        }
-    }
+    val entries = remember(groups, playlistNames, headings, collapsed) { muiGroupEntries(groups, headings, collapsed, playlistNames) }
     val selectedIndex = entries.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val scroll = rememberLazyListState(selectedIndex)
     Box(modifier.fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(Mui.Card)) {
         LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().padding(end = 9.dp), contentPadding = PaddingValues(7.dp)) {
             items(entries, key = { it.first }) { (_, source, group) ->
                 if (source != null) {
-                    MuiFocusBox(Modifier.fillMaxWidth(), scale = 1f, onClick = {
+                    MuiPlaylistHeading(playlistNames[source].orEmpty(), source in collapsed) {
                         collapsed = if (source in collapsed) collapsed - source else collapsed + source
-                    }) { focused ->
-                        Row(Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MuiText(playlistNames[source].orEmpty(), size = 14, color = if (focused) Mui.Text else Mui.accent,
-                                weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Icon(if (source in collapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess, null, tint = Mui.Dim)
-                        }
                     }
                 } else if (group != null) {
                     CategoryRow(group, group.id == selected, null, modifier = Modifier.testTag("modern-category:${group.id}").semantics { this.selected = group.id == selected }, showCount = settings.showGroupCounts, showIcon = settings.groupIcons,
-                        onOk = { onGroup(group.id) }, onLong = onActions?.takeUnless { group.special }?.let { { it(group.id) } })
+                        onOk = { onGroup(group.id) }, onLong = onActions?.takeUnless { group.id == ChannelGroup.ALL }?.let { { it(group.id) } })
                 }
             }
         }
+        if (scroll.canScrollForward) ListFade(Modifier.align(Alignment.BottomCenter))
         NuvioDesktopVerticalScrollbar(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
     }
+}
+
+internal fun muiGroupEntries(groups: List<ChannelGroup>, headings: Boolean, collapsed: Set<String>, names: Map<String, String>) =
+    buildList<Triple<String, String?, ChannelGroup?>> {
+        for ((source, entries) in groups.groupBy { it.sourceId?.takeIf { id -> headings && id in names } }) {
+            if (source != null) add(Triple("playlist:$source", source, null))
+            if (source !in collapsed) entries.forEach { add(Triple(it.id, null, it)) }
+        }
+    }
+
+@Composable
+internal fun MuiPlaylistHeading(name: String, folded: Boolean, onToggle: () -> Unit) {
+    MuiFocusBox(Modifier.fillMaxWidth(), scale = 1f, onClick = onToggle) { focused ->
+        Row(Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            MuiText(name, size = 14, color = if (focused) Mui.Text else Mui.accent, strong = true, modifier = Modifier.weight(1f))
+            Icon(if (folded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess, null, tint = Mui.Dim)
+        }
+    }
+}
+
+internal fun qualityLabel(height: Int): String? = when {
+    height >= 2000 -> "4K"
+    height >= 1000 -> "1080p"
+    height >= 700 -> "720p"
+    height > 0 -> "${height}p"
+    else -> null
 }
 
 @Composable
@@ -139,6 +153,7 @@ internal fun MuiBrowse(
     listingFor: @Composable (String, Long, Int) -> NowNext? = { key, time, version -> visibleListing(key, time, version) },
 ) {
     val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
+    val user by LiveTvPreferences.userState.collectAsStateWithLifecycle()
     val channels = results ?: selected?.channels.orEmpty()
     val sectionById = remember(sections) { sections.associateBy { it.group.id } }
     val byKey = remember(channels) { channels.associateBy { it.key } }
@@ -158,19 +173,21 @@ internal fun MuiBrowse(
             Box(Modifier.weight(458f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(Mui.Card)) {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(end = 9.dp), contentPadding = PaddingValues(7.dp)) {
                     if (channels.isEmpty()) item {
-                        MuiText(stringResource(Res.string.livetv_no_results), size = 17, modifier = Modifier.padding(12.dp))
+                        MuiText(muiEmptyChannelsText(), size = 17, modifier = Modifier.padding(12.dp))
                         onRefresh?.let { MuiPill(stringResource(Res.string.livetv_update_now), false, onClick = it) }
                     }
                     items(channels, key = { it.key }) { channel ->
                         val listing = listingFor(channel.key, now, generation)
                         ChannelRow(channel, listOfNotNull(listing?.now), now, playing = false, favorite = channel.key in favorites,
+                            quality = user.channelQuality[ChannelPlacement.baseKeyOf(channel.key)].takeIf { settings.showQualityBadges },
                             requester = null, settings = settings, modifier = Modifier.testTag("modern-browser-channel:${channel.key}"), onOk = { onPlay(channel, listing?.now?.title) },
                             onLong = { options = channel }, onFocus = { selection.value = channel })
                     }
                 }
-                NuvioDesktopVerticalScrollbar(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+                if (listState.canScrollForward) ListFade(Modifier.align(Alignment.BottomCenter))
+            NuvioDesktopVerticalScrollbar(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
             }
-            if (settings.showProgramDetails) MuiBrowseInfo(selection, byKey, channels.firstOrNull(), now, generation,
+            if (settings.showProgramDetails) PreviewInfo(selection, byKey, channels.firstOrNull(), now, generation,
                 onPlay, onOpenGuide, { options = it }, Modifier.weight(387f), listingFor)
         }
         options?.let { ch ->
@@ -180,15 +197,23 @@ internal fun MuiBrowse(
                 })
         }
         categoryOptions?.let { section ->
-            MuiCategoryOptions(section.group, onClose = { categoryOptions = null }, onManage = { categoryOptions = null; onGroupActions(section) },
-                onFavorites = { categoryOptions = null; onPickFavorites(section) })
+            MuiCategoryOptions(section, onClose = { categoryOptions = null }, onManage = { categoryOptions = null; onGroupActions(section) },
+                onFavorites = ({ categoryOptions = null; onPickFavorites(section) }).takeIf { section.channels.isNotEmpty() })
         }
         archive?.let { channel -> MuiArchiveSheet(channel, now, onClose = { archive = null }, onReplay = { p -> archive = null; onReplay(channel, p) }) }
     }
 }
 
 @Composable
-private fun MuiBrowseInfo(selection: State<LiveChannel?>, byKey: Map<String, LiveChannel>, first: LiveChannel?, now: Long, generation: Int,
+private fun ListFade(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(24.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Mui.Card))))
+}
+
+@Composable
+private fun muiEmptyChannelsText(): String = stringResource(Res.string.livetv_no_results)
+
+@Composable
+private fun PreviewInfo(selection: State<LiveChannel?>, byKey: Map<String, LiveChannel>, first: LiveChannel?, now: Long, generation: Int,
     onPlay: (LiveChannel, String?) -> Unit, onOpenGuide: () -> Unit, onOptions: (LiveChannel) -> Unit, modifier: Modifier, listingFor: @Composable (String, Long, Int) -> NowNext?) {
     val channel = byKey[selection.value?.key] ?: first
     val listing = channel?.let { listingFor(it.key, now, generation) }

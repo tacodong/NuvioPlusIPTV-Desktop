@@ -1,9 +1,15 @@
 // Ported from Nuvio + IPTV for Android TV: livetv/mui/MuiChannelExtras.kt (GPL-3.0-only).
 package com.nuvio.app.features.livetv.mui
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Icon
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.features.livetv.ui.LiveTvViewState
@@ -53,16 +59,31 @@ internal fun MuiArchiveSheet(channel: LiveChannel, now: Long, onClose: () -> Uni
             MuiItem(date.format(dateFormat), selected = date == day) { day = date; choosingDay = false }
         })
     } else {
-        MuiMenu(title, subtitle = channel.name, onClose = onClose, items = buildList {
-            add(MuiItem(day.format(dateFormat), icon = Icons.Filled.CalendarMonth) { choosingDay = true })
-            when {
-                shows == null -> add(MuiItem(stringResource(Res.string.mui_past_loading), header = true))
-                shows.isNullOrEmpty() -> add(MuiItem(stringResource(Res.string.livetv_no_results), header = true))
-                else -> shows.orEmpty().forEach { p ->
-                    add(MuiItem(p.title, hint = formatClock(p.startMs, Mui.use24h), icon = Icons.Filled.History) { onReplay(p) })
-                }
+        MuiSidePanel(title, subtitle = channel.name, onClose = onClose) {
+            item {
+                MuiGearButton(Icons.Filled.CalendarMonth, day.format(dateFormat), Modifier.fillMaxWidth()) { choosingDay = true }
             }
-        })
+            when {
+                shows == null -> item { MuiText(stringResource(Res.string.mui_past_loading), color = Mui.Dim) }
+                shows.isNullOrEmpty() -> item { MuiText(stringResource(Res.string.livetv_no_results), color = Mui.Dim) }
+                else -> items(shows.orEmpty(), key = { it.startMs }) { show -> PastShowRow(show) { onReplay(show) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PastShowRow(program: EpgProgram, onClick: () -> Unit) {
+    MuiFocusBox(Modifier.fillMaxWidth(), fill = Mui.Focus, scale = 1f, onClick = onClick) { focused ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Replay, null, Modifier.size(22.dp), tint = Mui.accent)
+            Column(Modifier.weight(1f)) {
+                MuiText(program.title, size = 17, strong = focused)
+                program.descriptionText?.let { MuiText(it, size = 14, color = Mui.Dim) }
+            }
+            MuiText(formatClock(program.startMs, Mui.use24h), color = Mui.Dim, size = 14)
+        }
     }
 }
 
@@ -95,4 +116,40 @@ internal fun MuiChannelVisibility(channel: LiveChannel, profile: Int, onBack: ()
             onDone()
         }
     }, onClose = onBack)
+}
+
+@Composable
+internal fun MuiCopySeveral(channels: List<LiveChannel>, profile: Int, onBack: () -> Unit, onDone: () -> Unit) {
+    val state by LiveTvViewState.list.collectAsStateWithLifecycle()
+    val choices = remember(channels, state) {
+        val bases = channels.map { it.groupId to ChannelPlacement.baseKeyOf(it.key) }
+        state.sections.filter { section ->
+            val group = section.group
+            if (group.sourceId == null || group.special || group.locked) return@filter false
+            val present = section.channels.mapTo(HashSet()) { ChannelPlacement.baseKeyOf(it.key) }
+            bases.any { (owner, base) -> owner != group.id && base !in present }
+        }
+    }
+    MuiMenu(stringResource(Res.string.livetv_action_copy_to_group), onClose = onBack,
+        header = { CopyChips(channels) }, items = choices.map { section ->
+            MuiItem(section.group.title, hint = section.group.count.toString()) {
+                if (LiveTvPreferences.activeProfile.value == profile) {
+                    val current = LiveTvViewState.list.value
+                    val visible = current.sections.asSequence().flatMap { it.channels.asSequence() }.associateBy { it.key }
+                    val latest = current.sections.firstOrNull { it.group.id == section.group.id &&
+                        it.group.sourceId != null && !it.group.special && !it.group.locked } ?: return@MuiItem
+                    val present = latest.channels.mapTo(HashSet()) { ChannelPlacement.baseKeyOf(it.key) }
+                    val keys = channels.asSequence().mapNotNull { visible[it.key] }.mapNotNull { channel ->
+                        ChannelPlacement.baseKeyOf(channel.key).takeIf { channel.groupId != latest.group.id && present.add(it) }
+                    }.toList()
+                    if (keys.isNotEmpty()) LiveTvPreferences.copyChannels(section.group.id, keys)
+                    onDone()
+                }
+            }
+        })
+}
+
+@Composable
+private fun CopyChips(channels: List<LiveChannel>) {
+    MuiText(channels.take(3).joinToString(" · ") { it.name }, size = 14, color = Mui.Dim, maxLines = 2)
 }
