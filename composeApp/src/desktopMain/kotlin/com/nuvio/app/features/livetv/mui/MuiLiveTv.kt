@@ -214,7 +214,7 @@ internal fun MuiBrowse(
         }
         if (options != null || categoryOptions != null || archive != null) MuiLiveTvOverlay {
             options?.let { ch ->
-                MuiChannelOptions(ch, onClose = { options = null }, onMore = { options = null; onChannelActions(ch) },
+                MuiChannelOptions(ch, favorite = ch.key in favorites, now = now, onClose = { options = null }, onMore = { options = null; onChannelActions(ch) },
                     onPast = { options = null; archive = ch }.takeIf { ch.catchup != null },
                 onRestart = { program -> options = null; onReplay(ch, program) }, onPlay = {
                         options = null; onPlay(ch, null)

@@ -649,7 +649,6 @@ fun LiveTvGuideScreen(
                 searching = !searching; if (!searching) query = ""
             })
             add(LiveTvModernAction(Icons.Filled.Tune, stringResource(Res.string.livetv_guide_filters)) { showFilters = true })
-            add(LiveTvModernAction(Icons.Filled.Schedule, stringResource(Res.string.livetv_guide_now), ::jumpToNow))
             if (channels.isNotEmpty() && !(searching && searchShows)) {
                 add(LiveTvModernAction(Icons.Filled.Checklist, stringResource(Res.string.livetv_select_channels)) { selectingCopyChannels = true })
             }

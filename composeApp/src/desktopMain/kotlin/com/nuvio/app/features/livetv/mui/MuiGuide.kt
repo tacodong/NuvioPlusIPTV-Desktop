@@ -145,6 +145,10 @@ internal fun MuiGuide(
                         Box(Modifier.weight(1f, fill = false)) { corner() }
                         Spacer(Modifier.weight(1f))
                         MuiTopRound(Icons.Filled.CalendarMonth, stringResource(Res.string.livetv_calendar)) { showDates = true }
+                    MuiTopRound(Icons.Filled.Schedule, stringResource(Res.string.livetv_guide_now)) {
+                        selection.value = null
+                        moveTo(now - now.mod(Slot))
+                    }
                         MuiTopRound(Icons.Filled.ChevronLeft, stringResource(Res.string.livetv_tv_guide_earlier)) { page(-1) }
                         MuiTopRound(Icons.Filled.ChevronRight, stringResource(Res.string.livetv_tv_guide_later)) { page(1) }
                     }
@@ -263,7 +267,7 @@ internal fun MuiGuide(
                 }, onClose = { showDates = false })
             }
             channelMenu?.let { channel ->
-                MuiChannelOptions(channel, onClose = { channelMenu = null }, onMore = { channelMenu = null; preview.release { onOptions(channel) } },
+                MuiChannelOptions(channel, favorite = channel.key in favorites, now = now, onClose = { channelMenu = null }, onMore = { channelMenu = null; preview.release { onOptions(channel) } },
                     onPast = ({ channelMenu = null; archive = channel }).takeIf { channel.catchup != null },
                     onRestart = { program -> channelMenu = null; replay(channel, program) },
                     onPlay = { channelMenu = null; play(channel) })

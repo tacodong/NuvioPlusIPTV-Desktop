@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioInputField
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.features.livetv.data.LiveTvRepository
+import com.nuvio.app.features.livetv.data.TitleMatchFixes
 import com.nuvio.app.features.livetv.model.*
 import com.nuvio.app.features.livetv.player.LiveTvCatchup
 import com.nuvio.app.features.livetv.record.LiveTvRecorder
@@ -18,10 +19,10 @@ import com.nuvio.app.features.livetv.ui.*
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-private enum class ChannelPanel { Options, Copy, Visibility, Rename, Number, Logo, Guide, Record, Schedule }
+private enum class ChannelPanel { Options, Copy, Visibility, Rename, Number, Logo, Guide, Record, Schedule, FixMatch }
 
 @Composable
-internal fun MuiChannelOptions(channel: LiveChannel, onClose: () -> Unit, onMore: () -> Unit, onPast: (() -> Unit)?,
+internal fun MuiChannelOptions(channel: LiveChannel, favorite: Boolean, onClose: () -> Unit, onMore: () -> Unit, onPast: (() -> Unit)?,
     onPlay: () -> Unit, onRestart: ((EpgProgram) -> Unit)? = null, now: Long = LiveTvClock.nowMs(),
 ) {
     val profile = remember(channel.key) { LiveTvPreferences.activeProfile.value }
@@ -29,6 +30,8 @@ internal fun MuiChannelOptions(channel: LiveChannel, onClose: () -> Unit, onMore
     val recordings by LiveTvRecorder.recordings.collectAsStateWithLifecycle()
     var panel by remember(channel.key) { mutableStateOf(ChannelPanel.Options) }
     val back = { panel = ChannelPanel.Options }
+    val listing = visibleListing(channel.key, now, 0)
+    val show = listing?.now
     val canCopy = remember(channel.key, state) { channelCopyDestinations(channel, state).isNotEmpty() }
     fun stillVisible(): Boolean = LiveTvPreferences.activeProfile.value == profile &&
         LiveTvViewState.list.value.sections.any { section -> section.channels.any { it.key == channel.key } }
@@ -48,16 +51,18 @@ internal fun MuiChannelOptions(channel: LiveChannel, onClose: () -> Unit, onMore
             LiveTvRepository.applyEpgChanges(mapOf(channel.key to assignment))
         } }
         ChannelPanel.Record, ChannelPanel.Schedule -> ManualRecordingDialog(channel, scheduleOnly = panel == ChannelPanel.Schedule, onDismiss = back)
+        ChannelPanel.FixMatch -> show?.let { program ->
+            val series = NuvioTitleFind.seriesHint(program)
+            FixMatchSheet(program.title, stringResource(Res.string.livetv_fix_match_guide_scope),
+                key = TitleMatchFixes.recordingKey(program.title), initialQuery = NuvioTitleFind.queryOf(program, series),
+                initialSeries = series, initialYear = NuvioTitleFind.yearOf(program, series), onDismiss = back)
+        } ?: LaunchedEffect(Unit) { back() }
         ChannelPanel.Options -> {
-            val listing = if (onRestart != null && channel.catchup != null) visibleListing(channel.key, now, 0) else null
-            val past = listing?.now?.takeIf { LiveTvCatchup.canWatchFromStart(channel, it, now) }
-            val favorite = channel.key in state.favoriteKeys
+            val past = show?.takeIf { LiveTvCatchup.canWatchFromStart(channel, it, now) }
             val active = recordings.firstOrNull { it.channelKey == channel.key && it.isRecording }
             MuiMenu(channel.name, subtitle = channel.sourceName.takeUnless { it.isBlank() }, headerLogo = channel.logo,
                 logoName = channel.name, onClose = onClose, items = buildList {
                     add(MuiItem(stringResource(Res.string.livetv_tv_guide_watch_channel), icon = Icons.Filled.PlayArrow, onClick = onPlay))
-                    add(MuiItem(stringResource(Res.string.livetv_action_hide), icon = Icons.Filled.VisibilityOff) { panel = ChannelPanel.Visibility })
-                    add(MuiItem(stringResource(Res.string.details_actions_menu_label), icon = Icons.Filled.MoreHoriz, onClick = onMore))
                     if (past != null && onRestart != null) add(MuiItem(stringResource(Res.string.livetv_watch_from_start), icon = Icons.Filled.Replay) { onRestart(past) })
                     onPast?.let { add(MuiItem(stringResource(Res.string.mui_past_pill, channel.catchup?.days ?: 1), icon = Icons.Filled.History, onClick = it)) }
                     add(MuiItem(stringResource(if (favorite) Res.string.livetv_action_remove_favorite else Res.string.livetv_action_add_favorite),
@@ -71,6 +76,11 @@ internal fun MuiChannelOptions(channel: LiveChannel, onClose: () -> Unit, onMore
                     add(MuiItem(stringResource(Res.string.livetv_action_change_logo), icon = Icons.Filled.Image) { panel = ChannelPanel.Logo })
                     add(MuiItem(stringResource(Res.string.livetv_action_assign_epg), icon = Icons.Filled.Tv) { panel = ChannelPanel.Guide })
                     if (canCopy) add(MuiItem(stringResource(Res.string.livetv_action_copy_to_group), icon = Icons.Filled.ContentCopy) { panel = ChannelPanel.Copy })
+                    if (show != null && show.eventScheduleEstimatedEnd == null && NuvioTitleFind.canLookUp(show, channel.name)) {
+                        add(MuiItem(stringResource(Res.string.livetv_fix_match), icon = Icons.Filled.Image) { panel = ChannelPanel.FixMatch })
+                    }
+                    add(MuiItem(stringResource(Res.string.livetv_action_hide), danger = true, icon = Icons.Filled.VisibilityOff) { panel = ChannelPanel.Visibility })
+                    add(MuiItem(stringResource(Res.string.details_actions_menu_label), icon = Icons.Filled.MoreHoriz, onClick = onMore))
                 })
         }
     }

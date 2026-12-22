@@ -149,11 +149,16 @@ class LiveTvDesktopRenderTest {
                 png("livetv", width, height)
                 click(channel.boundsInRoot.center, PointerButton.Secondary)
                 png("channel-context", width, height)
+                text("Remove from favorites")
                 assertTrue(text("Hide channel").boundsInWindow.width < 540)
                 key(Key.Escape)
-                click(channel.boundsInRoot.center, PointerButton.Secondary)
+                val notFavorite = tagged("modern-browser-channel:${channels[1].key}")
+                click(notFavorite.boundsInRoot.center, PointerButton.Secondary)
+                text("Add to favorites")
                 text("Hide channel")
                 key(Key.Escape)
+                sendPointerEvent(PointerEventType.Move, channel.boundsInRoot.center, type = PointerType.Mouse)
+                renderFrame()
                 click(tagged("modern-browser-options").boundsInRoot.center)
                 text("Hide channel")
                 click(text("More actions").boundsInRoot.center)
@@ -258,6 +263,9 @@ class LiveTvDesktopRenderTest {
                 assertTrue(scroll.value < before, "Day picker moves the grid to the preceding day")
                 text("Earlier Headline")
                 png("guide-earlier-day", width, height)
+                click(description("Now").boundsInRoot.center)
+                repeat(3) { renderFrame() }
+                assertTrue(scroll.value >= snappedOffset + 24 * 216 - 1, "Now returns from the preceding day")
             }
         }
     }
