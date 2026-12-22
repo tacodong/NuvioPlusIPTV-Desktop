@@ -18,6 +18,8 @@ import com.nuvio.app.core.storage.DesktopStorage
 import com.nuvio.app.features.profiles.ProfileRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -317,7 +319,7 @@ private fun MyRows(
         if (combined != null) {
             val live = combined.events.filter { it.state == GameState.LIVE || it.startMs < dates.tomorrow }
             val upcoming = combined.events.filterNot { it.state == GameState.LIVE || it.startMs < dates.tomorrow }
-            if (live.isNotEmpty()) item("today") { GameRow(stringResource(Res.string.msp_your_teams_live_today), live, 0, matches, dates, use24h, settings.hideScores, badges, onGame, onMenu, onHighlight = { highlighted = it }, focus = focus, rowKey = "today") }
+            if (live.isNotEmpty()) item("today") { LiveTodayRow(live, matches, dates, use24h, settings.hideScores, badges, onGame, onMenu, { highlighted = it }, focus) }
             if (upcoming.isNotEmpty()) item("upcoming") { GameRow(stringResource(Res.string.livetv_sports_upcoming), upcoming, 0, matches, dates, use24h, settings.hideScores, badges, onGame, onMenu, onHighlight = { highlighted = it }, focus = focus, rowKey = "upcoming") }
         }
         items(page.rows.filter { it.kind != SportsRow.Kind.UPCOMING }, key = { it.key }) { row ->
@@ -426,6 +428,7 @@ internal fun GameRow(
         if (events.isEmpty()) return@Column
         val initialIndex = start.coerceIn(events.indices)
         val state = rememberLazyListState(initialIndex)
+        if (ModernPrefs.animationsOn) ReadAheadSportsArtwork(state, events)
         val opening = events[initialIndex]
         var awaitingCurrent by remember { mutableStateOf(opening.state == GameState.POST) }
         LaunchedEffect(opening.id, opening.state) {
@@ -711,4 +714,34 @@ private fun MuiTables(leagues: List<Pair<Sport, List<League>>>, onMenu: (League)
 @Composable
 private fun MuiLeagues(leagues: List<Pair<Sport, List<League>>>, onMenu: (League) -> Unit, onOpen: (League) -> Unit) {
     MuiLeagueList(leagues, false, onMenu, onOpen)
+}
+
+@Composable
+private fun LiveTodayRow(
+    events: List<SportsEvent>, matches: Map<String, List<ChannelMatch>>, dates: SportsCardDates, use24h: Boolean,
+    hideScores: Boolean, badges: LeagueBadgeWindow<coil3.Image>, onGame: (SportsEvent) -> Unit,
+    onMenu: (SportsEvent) -> Unit, onHighlight: (SportsEvent) -> Unit, focus: RowFocus,
+) {
+    GameRow(stringResource(Res.string.msp_your_teams_live_today), events, 0, matches, dates, use24h,
+        hideScores, badges, onGame, onMenu, onHighlight = onHighlight, focus = focus, rowKey = "today")
+}
+
+@Composable
+private fun ReadAheadSportsArtwork(state: LazyListState, games: List<SportsEvent>) {
+    val context = coil3.compose.LocalPlatformContext.current
+    val crestPx = with(LocalDensity.current) { (CARD_H * 0.54f).roundToPx().coerceAtLeast(1) }
+    LaunchedEffect(state, games, crestPx) {
+        snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index }.collectLatest { last ->
+            if (last == null) return@collectLatest
+            kotlinx.coroutines.delay(90)
+            val loader = coil3.SingletonImageLoader.get(context)
+            for (index in last + 1..minOf(last + 3, games.lastIndex)) {
+                for (side in games[index].sides) {
+                    val url = SportsLogoResolver.peek(side.team) ?: side.team.logo ?: continue
+                    val data = SportsImages.sized(url, crestPx) ?: SportsImages.secure(url)
+                    loader.execute(SportsImages.request(context, data, crestPx))
+                }
+            }
+        }
+    }
 }
