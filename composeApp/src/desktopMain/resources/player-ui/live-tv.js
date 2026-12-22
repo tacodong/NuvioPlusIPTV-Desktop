@@ -53,7 +53,7 @@ const ModernLiveTv = (() => {
     const originalSeek = api.seek.parentNode, originalVolume = api.volumeControl.parentNode;
     const seekAnchor = api.seek.nextSibling, volumeAnchor = api.volumeControl.nextSibling;
     let overflowActions = [];
-    let data, view = "", detail, subMenu, lastStateKey, lastPlaying, lastGoal, lastTimeshift, goalWakeTimer;
+    let data, view = "", detail, subMenu, lastStateKey, lastPlaying, lastGoal, lastSeekable, goalWakeTimer;
     const label = key => data?.labels?.[key] || "";
     const post = (verb, value = 0) => api.send(`liveTv:${verb}`, value);
     const bind = (text, click, cls, icon) => {
@@ -173,7 +173,7 @@ const ModernLiveTv = (() => {
       }
       return b;
     }
-    function drawBar(playing, timeshift) {
+    function drawBar(playing, seekable) {
       const row = data.channel;
       bar.classList.toggle("modern-live-glass", data.style === "panel");
       const items = [];
@@ -190,15 +190,16 @@ const ModernLiveTv = (() => {
           line.append(el("time", "", time), el("span", "modern-live-tag", tag), el("span", "modern-live-epg-title", title));
           return line;
         };
-        listings.append(line(row.startTime || row.times, label("live"), row.now || label("empty"), "modern-live-current"));
-        if (row.next) listings.append(line(row.nextTime, label("next"), row.next, "modern-live-next"));
+        if (data.replay != null) listings.append(line("", label("replay"), data.replay, ""));
+        else listings.append(line(row.startTime || row.times, label("live"), row.now || label("empty"), "modern-live-current"));
+        if (data.replay == null && row.next) listings.append(line(row.nextTime, label("next"), row.next, "modern-live-next"));
         head.append(station, listings, el("div", "modern-live-times", data.timeLeft));
         items.push(head);
       }
       const timeline = el("div", "modern-live-timeline");
-      if (timeshift) timeline.append(api.seek);
+      if (seekable) timeline.append(api.seek);
       else if (api.seek.parentNode !== originalSeek) originalSeek.insertBefore(api.seek, seekAnchor);
-      if (!timeshift && row?.now) {
+      if (!seekable && data.replay == null && row?.now) {
         const prog = el("progress", "modern-live-progress");
         prog.max = 1; prog.value = Number(row.progress) || 0; prog.setAttribute("aria-label", row.now);
         timeline.append(prog);
@@ -207,7 +208,7 @@ const ModernLiveTv = (() => {
       const actionRow = el("div", "modern-live-action-row");
       const controls = el("div", "modern-live-actions");
       for (const action of order) {
-        if (["play", "more"].includes(action) || (["seekBack", "seekForward"].includes(action) ? timeshift : data.actions.includes(action))) {
+        if (["play", "more"].includes(action) || (["seekBack", "seekForward"].includes(action) ? seekable : data.actions.includes(action))) {
           controls.append(button(action, playing));
         }
       }
@@ -442,15 +443,16 @@ const ModernLiveTv = (() => {
       }
       data = next;
       const key = data;
-      if (key !== lastStateKey || lastTimeshift !== !!state.liveTimeshiftTimeline) {
+      const seekable = !!state.liveTimeshiftTimeline || (data.replay != null && state.durationMs > 0);
+      if (key !== lastStateKey || lastSeekable !== seekable) {
         if (detail) detail = data.rows.find(row => row.token === detail.token);
         if (view === "options" && !data.actions.includes("options")) { view = ""; subMenu = null; post("close"); }
         const preserveEdit = view === "options" && panel.querySelector("form") && key.revision === lastStateKey?.revision;
         surface.style.setProperty("--ml-accent", data.accent);
         surface.style.setProperty("--ml-card", data.card);
         surface.style.setProperty("--ml-bg", data.background);
-        drawBar(state.isPlaying, !!state.liveTimeshiftTimeline);
-        lastTimeshift = !!state.liveTimeshiftTimeline;
+        drawBar(state.isPlaying, seekable);
+        lastSeekable = seekable;
         if (!preserveEdit) drawPanel();
         score.textContent = data.score || "";
         const goalKey = JSON.stringify(data.goal);

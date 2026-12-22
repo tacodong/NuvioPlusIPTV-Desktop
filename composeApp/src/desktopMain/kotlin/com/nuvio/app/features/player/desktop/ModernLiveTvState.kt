@@ -38,6 +38,8 @@ internal data class ModernLiveTvState(
     val optionGroups: List<ModernLiveTvGroup>,
     val moreOptionGroups: Boolean,
     val optionGroupPage: Int,
+    /** The replayed show, null when live. A replay has a fixed length, so it is sought without the live buffer. */
+    val replay: String?,
 )
 
 @Serializable

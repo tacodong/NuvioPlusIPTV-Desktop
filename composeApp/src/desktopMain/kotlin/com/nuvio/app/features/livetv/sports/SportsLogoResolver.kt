@@ -267,7 +267,7 @@ internal object SportsLogoResolver {
 
     /** (status, body): status -1 when the host could not be reached. */
     private fun get(url: String): Pair<Int, String?> = try {
-        http.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use { r ->
+        http.newCall(SportsTsdbApi.auth(Request.Builder().url(url), url).header("User-Agent", UA).build()).execute().use { r ->
             r.code to (if (r.isSuccessful) r.body?.string() else null)
         }
     } catch (_: java.io.IOException) { -1 to null } catch (_: RuntimeException) { -1 to null }

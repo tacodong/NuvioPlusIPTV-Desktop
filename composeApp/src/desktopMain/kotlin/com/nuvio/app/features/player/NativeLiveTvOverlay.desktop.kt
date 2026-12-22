@@ -161,7 +161,7 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
         "favorite" to stringResource(if (key in visible.favoriteKeys) Res.string.livetv_action_remove_favorite else Res.string.livetv_action_add_favorite),
         "channels" to stringResource(Res.string.livetv_player_channels), "more" to stringResource(Res.string.compose_player_more_actions),
         "close" to stringResource(Res.string.action_close), "nextPage" to stringResource(Res.string.action_next),
-        "previousPage" to stringResource(Res.string.action_previous), "next" to stringResource(Res.string.action_next), "live" to stringResource(Res.string.livetv_sports_live),
+        "previousPage" to stringResource(Res.string.action_previous), "next" to stringResource(Res.string.action_next), "live" to stringResource(Res.string.livetv_sports_live), "replay" to stringResource(Res.string.livetv_replay),
         "guide" to stringResource(Res.string.livetv_player_guide), "recent" to stringResource(Res.string.home_rows_recent_title),
         "remind" to stringResource(if (upcoming != null && user.reminders.any { it.channelKey == key && it.startMs == upcoming.startMs }) Res.string.livetv_calendar_reminder_cancelled else Res.string.livetv_remind_me),
         "seekBack" to stringResource(Res.string.livetv_player_web_back30), "seekForward" to stringResource(Res.string.livetv_player_web_forward30),
@@ -204,6 +204,7 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
         groupTokens.map { (token, group) -> ModernLiveTvGroup(token, group.name,
             key != null && (key in group.channelKeys || ChannelPlacement.keyFor(key, group.id) in group.channelKeys)) },
         optionGroups.size > (optionPage + 1) * LIVE_TV_PAGE_SIZE, optionPage,
+        if (caughtUp) runtime.activeStreamTitle else null,
     )
     SideEffect {
         controller.updateModernLiveTv(state) onCommand@{ (verb, arg, text) ->

@@ -1,17 +1,17 @@
-// Run with a local Chrome binary and an output directory. Only invented fixtures are used.
+// Run with a local Chrome binary and an output directory, then optionally the scenarios to run. Only invented fixtures are used.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
-const [chrome, output] = process.argv.slice(2);
+const [chrome, output, ...only] = process.argv.slice(2);
 const resources = path.join(__dirname, '../../desktopMain/resources/player-ui');
 const tmp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'modern-player-render-'));
 const labels = {
   play: 'Play', pause: 'Pause', goLive: 'Back to live', startOver: 'Start over', record: 'Record now', subtitles: 'Captions',
   audio: 'Audio', backups: 'Backups', multiview: 'Multiview', favorite: 'Add to favorites', channels: 'Channels',
-  more: 'More controls', close: 'Close', nextPage: 'Next', previousPage: 'Previous', next: 'Next', live: 'Live', guide: 'Guide', recent: 'Recent channels', remind: 'Remind me', seekBack: 'Back 30 seconds', seekForward: 'Forward 30 seconds',
+  more: 'More controls', close: 'Close', nextPage: 'Next', previousPage: 'Previous', next: 'Next', live: 'Live', replay: 'Replay', guide: 'Guide', recent: 'Recent channels', remind: 'Remind me', seekBack: 'Back 30 seconds', seekForward: 'Forward 30 seconds',
   recordUntil: 'Record until', sleep: 'Sleep timer', reload: 'Reload stream', hide: 'Hide channel',
   options: 'Channel options', rename: 'Rename channel', number: 'Change channel number', groups: 'Custom groups', newGroup: 'New group',
   save: 'Save', cancel: 'Cancel', on: 'On', off: 'Off', minutes: '{n} min', untilEnd: 'Until the end of the show', empty: 'No listings',
@@ -41,13 +41,14 @@ async function main() {
   fs.cpSync(resources, tmp, { recursive: true });
   fs.writeFileSync(path.join(tmp, 'still.svg'), still);
   const html = fs.readFileSync(path.join(tmp, 'controls.html'), 'utf8');
-  for (const scenario of ['fade', 'panel', 'channels', 'backups', 'more', 'options']) {
+  for (const scenario of ['fade', 'panel', 'channels', 'backups', 'more', 'options', 'catchup', 'live'].filter(s => !only.length || only.includes(s))) {
     const script = `
       const errors = [];
       window.onerror = message => errors.push(message);
       window.fixture = ${JSON.stringify(model)};
       const rows = ${JSON.stringify(rows)};
-      const start = ${JSON.stringify(start)};
+      const start = ${JSON.stringify(scenario === 'catchup' || scenario === 'live' ? { ...start, continuousLive: scenario === 'live', liveTimeshiftTimeline: false } : start)};
+      ${scenario === 'catchup' ? "fixture.replay = 'The Long Tide'; fixture.timeLeft = null;" : ''}
       const catalogue = [...rows, ...Array.from({ length: 72 }, (_, i) => ({ ...rows[i % rows.length], token: 100 + i, name: 'Regional ' + (i + 1), logo: null }))];
       const sendState = () => window.playerControls({ ...start, modernLiveTv: structuredClone(fixture) });
       const messages = [];
@@ -106,7 +107,7 @@ async function main() {
       });`;
     const fixture = path.join(tmp, `${scenario}.html`);
     fs.writeFileSync(fixture, html.replace('</head>', `<style>body {background:#101620 url(still.svg) center/cover !important}</style><script>${script}</script></head>`));
-    const barScenario = scenario === 'fade' || scenario === 'panel';
+    const barScenario = ['fade', 'panel', 'catchup', 'live'].includes(scenario);
     for (const size of barScenario ? ['1440x900', '1000x650', '900x600', '320x180'] : ['1440x900', '1000x650']) {
       const [width, height] = size.split('x').map(Number);
       const page = await browser.newPage({ viewport: { width, height } });
@@ -132,7 +133,8 @@ async function main() {
             await page.mouse.move(width / 2, 1);
             if (width <= 900) {
               const hidden = await page.locator('.modern-live-actions > button[hidden]').evaluateAll(bs => bs.map(b => b.getAttribute('aria-label')));
-              assert.ok(hidden.length);
+              // Live without a buffer has no skip buttons, so its actions can all fit at 900.
+              if (scenario !== 'live' || width < 900) assert.ok(hidden.length, `${scenario} ${size}`);
               await page.getByRole('button', { name: labels.more }).click();
               for (const item of hidden) assert.ok(await page.getByRole('button', { name: item, exact: true }).isVisible(), item);
               await page.keyboard.press('Escape');
@@ -143,7 +145,7 @@ async function main() {
         await page.screenshot({ path: path.join(output, `${scenario}-${size}.png`), animations: 'disabled' });
       } finally { await page.close(); }
     }
-    if (scenario === 'channels' || scenario === 'fade' || scenario === 'options') {
+    if (['channels', 'fade', 'options', 'catchup', 'live'].includes(scenario)) {
       const page = await browser.newPage({ viewport: { width: 1000, height: 650 } });
       try {
         await page.clock.install();
@@ -181,6 +183,33 @@ async function main() {
           await page.getByRole('button', { name: labels.off, exact: true }).click();
           assert.ok(await page.getByRole('button', { name: labels.sleep, exact: true }).isVisible());
           assert.ok(await page.evaluate(() => messages.some(m => m.type === 'liveTv:sleep' && m.value === 0)));
+        }
+        if (scenario === 'live') {
+          // Live with no buffer cannot be sought, even when the stream reports a length.
+          assert.equal(await page.locator('#seek').isVisible(), false);
+          assert.equal(await page.locator('[data-modern-action="seekBack"], [data-modern-action="seekForward"]').count(), 0);
+          assert.ok(await page.locator('.modern-live-progress').isVisible());
+        }
+        if (scenario === 'catchup') {
+          const track = page.locator('.modern-live-timeline #seek');
+          assert.ok(await track.isVisible());
+          assert.equal(await page.locator('.modern-live-progress').count(), 0);
+          // The bar names the replayed show, not what the channel has on now.
+          assert.deepEqual(await page.locator('.modern-live-epg').allInnerTexts().then(t => t.map(s => s.trim().split(/\n+/).at(-1))), ['The Long Tide']);
+          assert.equal(await page.locator('.modern-live-current').count(), 0);
+          assert.ok(await page.locator('[data-modern-action="seekBack"]').isVisible());
+          await page.locator('[data-modern-action="seekForward"]').click();
+          await page.clock.runFor(1500);
+          assert.ok(await page.evaluate(() => messages.some(m => /seek|scrub/i.test(m.type) && m.value === 490000)), JSON.stringify(await page.evaluate(() => messages)));
+          const rect = await track.boundingBox();
+          await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+          const target = await page.evaluate(() => messages.findLast(m => m.type === 'scrubFinish')?.value);
+          assert.ok(Math.abs(target - 382000) < 8000, String(target));
+          // The length can arrive after the bar is first drawn.
+          await page.evaluate(() => window.playerUpdate({ paused: false, loading: false, duration: 0, position: 0 }));
+          assert.equal(await track.isVisible(), false);
+          await page.evaluate(() => window.playerUpdate({ paused: false, loading: false, duration: 764, position: 10 }));
+          assert.ok(await track.isVisible());
         }
         if (scenario === 'fade') {
           const play = page.locator('[data-modern-action="play"]');
