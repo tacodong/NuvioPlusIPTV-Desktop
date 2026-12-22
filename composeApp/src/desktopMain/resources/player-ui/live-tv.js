@@ -49,7 +49,7 @@ const ModernLiveTv = (() => {
     root.append(surface);
     const originalSeek = api.seek.parentNode, originalVolume = api.volumeControl.parentNode;
     const seekAnchor = api.seek.nextSibling, volumeAnchor = api.volumeControl.nextSibling;
-    let data, view = "", detail, subMenu, lastStateKey, lastPlaying, lastGoal, lastTimeshift;
+    let data, view = "", detail, subMenu, lastStateKey, lastPlaying, lastGoal, lastTimeshift, goalWakeTimer;
     const label = key => data?.labels?.[key] || "";
     const post = (verb, value = 0) => api.send(`liveTv:${verb}`, value);
     const bind = (text, click, cls, icon) => {
@@ -324,6 +324,18 @@ const ModernLiveTv = (() => {
       if (rowFocus) (panel.querySelector(`[data-row-token="${rowFocus}"]`) || panel.querySelector("button"))?.focus({ preventScroll: true });
       else if (wasFocused) focusFirst();
     }
+    function wakeGoalOverlay(show) {
+      // Linux only composites hidden chrome during its bounded feedback window.
+      const linuxOverlay = !!window.webkit?.messageHandlers?.overlayDirty;
+      if ((!show || !linuxOverlay) && goalWakeTimer) {
+        clearInterval(goalWakeTimer);
+        goalWakeTimer = null;
+      } else if (show && linuxOverlay && !goalWakeTimer) {
+        const wake = () => api.send("keyboardLiveTvFeedback", 0);
+        wake();
+        goalWakeTimer = setInterval(wake, 1000);
+      }
+    }
     function render(next, state, blocked, opening) {
       const active = !!next && !!next.enabled && !state.isInPip;
       root.classList.toggle("modern-live-active", active);
@@ -335,6 +347,7 @@ const ModernLiveTv = (() => {
         if (api.volumeControl.parentNode !== originalVolume) originalVolume.insertBefore(api.volumeControl, volumeAnchor);
         bar.replaceChildren(); panel.replaceChildren(); goal.replaceChildren(); score.textContent = "";
         lastGoal = null; data = null;
+        wakeGoalOverlay(false);
         return;
       }
       data = next;
@@ -368,6 +381,7 @@ const ModernLiveTv = (() => {
       panel.hidden = !view || blocked;
       score.hidden = !!view || !data.score || !state.controlsVisible || !!data.goal;
       goal.hidden = !!view || !data.goal;
+      wakeGoalOverlay(!surface.hidden && !goal.hidden && !state.controlsVisible);
     }
     surface.addEventListener("pointerdown", e => { if (e.target === panel) e.stopPropagation(); });
     surface.addEventListener("wheel", e => {
