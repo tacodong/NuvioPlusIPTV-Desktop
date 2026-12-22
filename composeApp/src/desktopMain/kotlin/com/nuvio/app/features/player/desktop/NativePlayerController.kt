@@ -40,6 +40,7 @@ import com.nuvio.app.features.player.subtitleFormatBadgeForCodec
 import com.nuvio.app.features.player.toStorageHexString
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.json.Json
 import java.util.Locale
 import java.awt.Component
@@ -605,8 +606,19 @@ internal class NativePlayerController(
         }
         NativePlayerBridge.updateControls(current, stateWithVolume.toControlsJson(
             isFullscreen, playbackStatsVisible, playbackStats, liveTimeline, continuousLive,
-            liveTimeshiftActive, ::refreshControlsForImage,
+            liveTimeshiftActive, ::refreshControlsForImage, modernLiveTv,
         ))
+    }
+
+    private var modernLiveTv: ModernLiveTvState? = null
+    private var onModernLiveTv: (ModernLiveTvCommand) -> Unit = {}
+
+    fun updateModernLiveTv(state: ModernLiveTvState?, onCommand: (ModernLiveTvCommand) -> Unit = {}) {
+        onModernLiveTv = onCommand
+        if (modernLiveTv == state) return
+        modernLiveTv = state
+        lastSentControlsStructureKey = null
+        updateControls(controlsState)
     }
 
     private fun refreshControlsForImage() {
@@ -754,6 +766,12 @@ internal class NativePlayerController(
         }
         if (type.shouldLogNativeControlEvent()) {
             log.d { "event received handle=$handle type=$type value=$value" }
+        }
+        if (type.startsWith("liveTv:")) {
+            if (modernLiveTv?.enabled == true && !DesktopPlayerPictureInPicture.isEnabled) {
+                parseModernLiveTvCommand(type, value)?.let(onModernLiveTv)
+            }
+            return
         }
         when (type) {
             "togglePlaybackStats" -> {
@@ -1734,6 +1752,7 @@ private fun PlayerControlsState.toControlsJson(
     continuousLive: Boolean,
     liveTimeshiftActive: Boolean,
     onImageReady: () -> Unit,
+    modernLiveTv: ModernLiveTvState?,
 ): String =
     buildString {
         append('{')
@@ -2230,6 +2249,8 @@ private fun PlayerControlsState.toControlsJson(
             }
             append("]}")
         }
+        append(",\"modernLiveTv\":")
+        append(partyJson.encodeToString(ModernLiveTvState.serializer().nullable, modernLiveTv))
         append(",\"party\":")
         append(partyJson.encodeToString(PlayerControlPartyState.serializer(), party.withWebviewImages(onImageReady)))
         append('}')

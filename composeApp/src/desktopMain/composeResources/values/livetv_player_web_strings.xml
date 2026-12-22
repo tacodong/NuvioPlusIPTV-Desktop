@@ -1,0 +1,17 @@
+<resources>
+    <string name="livetv_player_web_bar_style">Playback bar style</string>
+    <string name="livetv_player_web_fade">Fade</string>
+    <string name="livetv_player_web_panel">Panel</string>
+    <string name="livetv_player_web_back30">Back 30 seconds</string>
+    <string name="livetv_player_web_forward30">Forward 30 seconds</string>
+    <string name="livetv_player_web_reload">Reload stream</string>
+    <string name="livetv_player_web_hide">Hide channel</string>
+    <string name="livetv_player_web_show">Show channel</string>
+    <string name="livetv_player_web_sleep">Sleep timer</string>
+    <string name="livetv_player_web_record_until">Record until</string>
+    <string name="livetv_player_web_minutes">%1$s min</string>
+    <string name="livetv_player_web_until_end">Until the end of the show</string>
+    <string name="livetv_player_web_earlier">50 ms earlier</string>
+    <string name="livetv_player_web_later">50 ms later</string>
+    <string name="livetv_player_web_reset">Reset audio delay</string>
+</resources>
