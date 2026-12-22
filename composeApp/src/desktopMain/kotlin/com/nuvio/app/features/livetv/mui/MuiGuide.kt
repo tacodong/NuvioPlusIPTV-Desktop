@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.*
@@ -290,14 +291,15 @@ private fun GuideNameCell(channel: LiveChannel, settings: LiveTvSettings, favori
 private fun GuideCell(program: EpgProgram, now: Long, settings: LiveTvSettings, clock: (Long) -> String,
     modifier: Modifier, replayable: Boolean, onFocus: () -> Unit, onClick: () -> Unit, onEnter: () -> Unit, onLong: () -> Unit) {
     val live = program.isLive(now)
+    val requester = remember { FocusRequester() }
     MuiFocusBox(modifier.onPointerEvent(PointerEventType.Enter) { onFocus() }.onPreviewKeyEvent {
         when (it.key) {
             Key.Enter, Key.NumPadEnter -> { if (it.type == KeyEventType.KeyUp) onEnter(); true }
             Key.Spacebar -> { if (it.type == KeyEventType.KeyUp) onClick(); true }
             else -> false
         }
-    }, shape = RoundedCornerShape(7.dp), scale = 1f, onFocusChange = { if (it) onFocus() },
-        onClick = onClick, onLong = onLong) { focused ->
+    }, shape = RoundedCornerShape(7.dp), scale = 1f, requester = requester, onFocusChange = { if (it) onFocus() },
+        onClick = { requester.requestFocus(); onClick() }, onLong = onLong) { focused ->
         val fill = when {
             focused -> Mui.Focus
             live -> Mui.accent.copy(alpha = 0.18f)
