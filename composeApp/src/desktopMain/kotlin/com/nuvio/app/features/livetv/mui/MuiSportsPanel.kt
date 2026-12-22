@@ -261,7 +261,7 @@ internal fun MuiStandingsTable(table: Standings, view: StandingsView, conference
                         } }
                     }
                 }
-                lines.firstOrNull { it.first == row.pos }?.let { (_, label) -> MuiText(label, 12, color = Mui.Dim) }
+                lines.firstOrNull { it.first == row.pos }?.let { (_, label) -> MuiText(label, size = 12, color = Mui.Dim) }
             }
         }
         item("source") { MuiText(listOfNotNull(table.season, table.source).joinToString(" · "), size = 13, color = Mui.Dim) }
