@@ -15,6 +15,9 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
@@ -165,6 +168,7 @@ class MuiSportsTest {
             }
         }
         for ((width, height) in listOf(1440 to 900, 1000 to 650)) for (name in scenes) {
+            MuiInput.keyboard = name != "my-sports"
             val scene = ImageComposeScene(width, height, Density(1f))
             try {
                 val data = SportsHubFixture(if (name == "all-events") "all" else name, day + 14 * 3_600_000, games, follows,
@@ -199,6 +203,35 @@ class MuiSportsTest {
         assertEquals(5, rows.size)
         assertTrue(9 in rows && 28 in rows)
         assertEquals(rows.sorted(), rows)
+    }
+
+    @Test
+    fun hidingScoresRemovesTheFinalBadgeAndTheEntireLastResultPill() {
+        val home = TeamInfo("fixture/indoor", "h", "Rooks", "Rooks", "ROK", null, null, null, null)
+        val away = TeamInfo("fixture/indoor", "a", "Gales", "Gales", "GAL", null, null, null, null)
+        val result = fixture(0, GameState.POST).copy(away = Side(away, "37", null, true, false), home = Side(home, "19", null, false, true))
+        val scene = ImageComposeScene(720, 260, Density(1f))
+        var hide by mutableStateOf(false)
+        try {
+            scene.setContent {
+                NuvioTheme(darkTheme = true) {
+                    CompositionLocalProvider(LocalSportsArtwork provides false) {
+                        MuiTheme {
+                            GameRow("Fixture League", listOf(result), 0, emptyMap(), SportsCardDates(now, TimeZone.getDefault(), Locale.US),
+                                true, hide, remember { LeagueBadgeWindow<coil3.Image>() }, {}, {}, last = result)
+                        }
+                    }
+                }
+            }
+            fun text() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+                .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+            scene.render(50_000_000).close()
+            assertTrue(text().any { it == "37 – 19" })
+            assertTrue(text().any { it == "GAL 37 – 19 ROK" })
+            hide = true
+            scene.render(100_000_000).close()
+            assertFalse(text().any { it == "37 – 19" || it.contains("GAL") && it.contains("ROK") })
+        } finally { scene.close() }
     }
 
     @Test

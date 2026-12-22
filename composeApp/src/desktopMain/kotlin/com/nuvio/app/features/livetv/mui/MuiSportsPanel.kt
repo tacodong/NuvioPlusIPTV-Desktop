@@ -94,7 +94,7 @@ internal fun MuiSportsLeague(leagueId: String, onBack: () -> Unit, actions: Spor
     }.value
     val dates = rememberCardDates(now)
     val badges = remember { LeagueBadgeWindow<coil3.Image>() }
-    val showTable = !settings.hideScores && league != null && repo.mayHaveTable(league)
+    val showTable = !settings.hideScores && league != null && (fixture?.standings?.containsKey(leagueId) ?: repo.mayHaveTable(league))
     var tableMode by rememberSaveable(leagueId) { mutableStateOf(true) }
     var view by rememberSaveable(leagueId) { mutableStateOf(StandingsView.DIVISION) }
     var conference by rememberSaveable(leagueId) { mutableStateOf<String?>(null) }
@@ -126,7 +126,7 @@ internal fun MuiSportsLeague(leagueId: String, onBack: () -> Unit, actions: Spor
             Column(modifier.fillMaxSize().muiScreenBackground().muiInput().muiPageFrame(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MuiRoundButton(Icons.Filled.ArrowBack, stringResource(Res.string.action_close), onClick = close)
-                    if (league != null) LeagueDisc(league.takeIf { LocalSportsArtwork.current }, 42.dp, label = league.short)
+                    if (league != null) SportsLeagueDisc(league, 42.dp)
                     MuiText(league?.name ?: leagueId, size = 28, strong = true, modifier = Modifier.weight(1f), maxLines = 1)
                     val followed = leagueId in follows.pins || leagueId in follows.leagues
                     MuiPill(stringResource(if (followed) Res.string.livetv_sports_following else Res.string.livetv_sports_follow), followed, onClick = {
@@ -169,7 +169,7 @@ internal fun MuiSportsLeague(leagueId: String, onBack: () -> Unit, actions: Spor
                     else item {
                         val start = games.indexOfFirst { it.state != GameState.POST }.takeIf { it >= 0 } ?: games.lastIndex
                         GameRow(stringResource(Res.string.livetv_sports_games), games, start, matches, dates, use24h, settings.hideScores, badges,
-                            { SportsAutoplay.selectGame(it, actions) }, { menu = it })
+                            { SportsAutoplay.selectGame(it, actions) }, { menu = it }, showHeader = false)
                     }
                 }
             }
