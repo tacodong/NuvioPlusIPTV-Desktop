@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">Válassz kedvenceket</string>
+    <string name="iptv_guide_play_from_archive">Lejátszás az archívumból</string>
+    <string name="iptv_settings_backdrop_arctic">Arktikus kék</string>
+    <string name="iptv_settings_backdrop_copper">Réz</string>
+    <string name="iptv_settings_backdrop_emerald">Smaragd</string>
+    <string name="iptv_settings_backdrop_graphite">Grafit</string>
+    <string name="iptv_settings_backdrop_match_theme">Téma követése</string>
+    <string name="iptv_settings_backdrop_onyx">Ónix</string>
+    <string name="iptv_settings_backdrop_original">Eredeti</string>
+    <string name="iptv_settings_backdrop_rose">Rozéarany</string>
+    <string name="iptv_settings_favorites">Kedvencek</string>
+    <string name="mui_disp_24h">24 órás óra</string>
+    <string name="mui_disp_background">Háttérszín</string>
+    <string name="mui_disp_by_playlist">Lejátszási lista szerint</string>
+    <string name="mui_disp_channel_rows">Csatornasorok</string>
+    <string name="mui_disp_counts">Csatornaszám</string>
+    <string name="mui_disp_detailed">Részletes sorok</string>
+    <string name="mui_disp_episodes">Epizódszámok</string>
+    <string name="mui_disp_group_list">Csoportlista</string>
+    <string name="mui_disp_info_panel">Információs panel</string>
+    <string name="mui_disp_logos">Csatornalogók</string>
+    <string name="mui_disp_look">Megjelenés</string>
+    <string name="mui_disp_names">Csatornanevek</string>
+    <string name="mui_disp_numbers">Csatornaszámok</string>
+    <string name="mui_disp_part_category">Kategória</string>
+    <string name="mui_disp_part_channel">Csatornanév és logó</string>
+    <string name="mui_disp_part_description">Leírás</string>
+    <string name="mui_disp_part_left">Hátralévő idő</string>
+    <string name="mui_disp_part_progress">Folyamatjelző</string>
+    <string name="mui_disp_part_tags">Címkék</string>
+    <string name="mui_disp_part_time">Kezdés – befejezés</string>
+    <string name="mui_disp_part_title">Műsorcím</string>
+    <string name="mui_disp_parts">Az információs panel részei</string>
+    <string name="mui_disp_playlist_name">Lejátszási lista neve</string>
+    <string name="mui_disp_poster">Plakát</string>
+    <string name="mui_disp_quality">Minőségjelzők</string>
+    <string name="mui_disp_sequential">Számozás 1, 2, 3…</string>
+    <string name="mui_disp_show_info">Információs panel megjelenítése</string>
+    <string name="mui_disp_smaller_top">Kisebb felső rész</string>
+    <string name="mui_disp_subtitle">A változások azonnal látszanak mögötte</string>
+    <string name="mui_disp_title">Élő TV megjelenítése</string>
+    <string name="mui_disp_two_line">Kétsoros nevek</string>
+    <string name="mui_past_loading">Korábbi műsorok betöltése…</string>
+    <string name="mui_past_pill">Korábbi műsorok · %1$d nap</string>
+    <string name="mui_set_group_icons">Csoportikonok</string>
+</resources>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">প্রিয় বেছে নিন</string>
+    <string name="iptv_guide_play_from_archive">আর্কাইভ থেকে চালান</string>
+    <string name="iptv_settings_backdrop_arctic">Arctic Blue</string>
+    <string name="iptv_settings_backdrop_copper">Copper</string>
+    <string name="iptv_settings_backdrop_emerald">Emerald</string>
+    <string name="iptv_settings_backdrop_graphite">Graphite</string>
+    <string name="iptv_settings_backdrop_match_theme">থিম মেলান</string>
+    <string name="iptv_settings_backdrop_onyx">Onyx</string>
+    <string name="iptv_settings_backdrop_original">Original</string>
+    <string name="iptv_settings_backdrop_rose">Rose Gold</string>
+    <string name="iptv_settings_favorites">প্রিয়</string>
+    <string name="mui_disp_24h">২৪ ঘণ্টার ঘড়ি</string>
+    <string name="mui_disp_background">ব্যাকগ্রাউন্ডের রং</string>
+    <string name="mui_disp_by_playlist">প্লেলিস্ট অনুযায়ী</string>
+    <string name="mui_disp_channel_rows">চ্যানেলের সারি</string>
+    <string name="mui_disp_counts">চ্যানেলের সংখ্যা</string>
+    <string name="mui_disp_detailed">বিস্তারিত সারি</string>
+    <string name="mui_disp_episodes">পর্বের নম্বর</string>
+    <string name="mui_disp_group_list">গ্রুপ তালিকা</string>
+    <string name="mui_disp_info_panel">তথ্য প্যানেল</string>
+    <string name="mui_disp_logos">চ্যানেল লোগো</string>
+    <string name="mui_disp_look">চেহারা</string>
+    <string name="mui_disp_names">চ্যানেলের নাম</string>
+    <string name="mui_disp_numbers">চ্যানেল নম্বর</string>
+    <string name="mui_disp_part_category">বিভাগ</string>
+    <string name="mui_disp_part_channel">চ্যানেলের নাম ও লোগো</string>
+    <string name="mui_disp_part_description">বিবরণ</string>
+    <string name="mui_disp_part_left">বাকি সময়</string>
+    <string name="mui_disp_part_progress">অগ্রগতি বার</string>
+    <string name="mui_disp_part_tags">ট্যাগ</string>
+    <string name="mui_disp_part_time">শুরু – শেষের সময়</string>
+    <string name="mui_disp_part_title">অনুষ্ঠানের শিরোনাম</string>
+    <string name="mui_disp_parts">তথ্য প্যানেলের অংশ</string>
+    <string name="mui_disp_playlist_name">প্লেলিস্টের নাম</string>
+    <string name="mui_disp_poster">পোস্টার</string>
+    <string name="mui_disp_quality">কোয়ালিটি ব্যাজ</string>
+    <string name="mui_disp_sequential">১, ২, ৩… নম্বর</string>
+    <string name="mui_disp_show_info">তথ্য প্যানেল দেখান</string>
+    <string name="mui_disp_smaller_top">ছোট উপরের অংশ</string>
+    <string name="mui_disp_subtitle">পরিবর্তন সঙ্গে সঙ্গে পিছনে দেখা যায়</string>
+    <string name="mui_disp_title">লাইভ টিভি প্রদর্শন</string>
+    <string name="mui_disp_two_line">দুই লাইনের নাম</string>
+    <string name="mui_past_loading">আগের অনুষ্ঠান লোড হচ্ছে…</string>
+    <string name="mui_past_pill">আগের অনুষ্ঠান · %1$d দিন</string>
+    <string name="mui_set_group_icons">গ্রুপের আইকন</string>
+</resources>

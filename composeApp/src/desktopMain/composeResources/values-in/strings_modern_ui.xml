@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">Pilih favorit</string>
+    <string name="iptv_guide_play_from_archive">Putar dari arsip</string>
+    <string name="iptv_settings_backdrop_arctic">Biru Arktik</string>
+    <string name="iptv_settings_backdrop_copper">Tembaga</string>
+    <string name="iptv_settings_backdrop_emerald">Zamrud</string>
+    <string name="iptv_settings_backdrop_graphite">Grafit</string>
+    <string name="iptv_settings_backdrop_match_theme">Ikuti Tema</string>
+    <string name="iptv_settings_backdrop_onyx">Onyx</string>
+    <string name="iptv_settings_backdrop_original">Asli</string>
+    <string name="iptv_settings_backdrop_rose">Emas Mawar</string>
+    <string name="iptv_settings_favorites">Favorit</string>
+    <string name="mui_disp_24h">Jam 24 jam</string>
+    <string name="mui_disp_background">Warna latar</string>
+    <string name="mui_disp_by_playlist">Kelompokkan per playlist</string>
+    <string name="mui_disp_channel_rows">Baris saluran</string>
+    <string name="mui_disp_counts">Jumlah saluran</string>
+    <string name="mui_disp_detailed">Baris terperinci</string>
+    <string name="mui_disp_episodes">Nomor episode</string>
+    <string name="mui_disp_group_list">Daftar grup</string>
+    <string name="mui_disp_info_panel">Panel info</string>
+    <string name="mui_disp_logos">Logo saluran</string>
+    <string name="mui_disp_look">Tampilan</string>
+    <string name="mui_disp_names">Nama saluran</string>
+    <string name="mui_disp_numbers">Nomor saluran</string>
+    <string name="mui_disp_part_category">Kategori</string>
+    <string name="mui_disp_part_channel">Nama &amp; logo saluran</string>
+    <string name="mui_disp_part_description">Deskripsi</string>
+    <string name="mui_disp_part_left">Sisa waktu</string>
+    <string name="mui_disp_part_progress">Bilah kemajuan</string>
+    <string name="mui_disp_part_tags">Tag</string>
+    <string name="mui_disp_part_time">Waktu mulai – selesai</string>
+    <string name="mui_disp_part_title">Judul acara</string>
+    <string name="mui_disp_parts">Bagian panel info</string>
+    <string name="mui_disp_playlist_name">Nama playlist</string>
+    <string name="mui_disp_poster">Poster</string>
+    <string name="mui_disp_quality">Lencana kualitas</string>
+    <string name="mui_disp_sequential">Nomor 1, 2, 3…</string>
+    <string name="mui_disp_show_info">Tampilkan panel info</string>
+    <string name="mui_disp_smaller_top">Bagian atas lebih kecil</string>
+    <string name="mui_disp_subtitle">Perubahan langsung terlihat di belakang</string>
+    <string name="mui_disp_title">Tampilan TV Langsung</string>
+    <string name="mui_disp_two_line">Nama dua baris</string>
+    <string name="mui_past_loading">Memuat acara sebelumnya…</string>
+    <string name="mui_past_pill">Acara sebelumnya · %1$d hari</string>
+    <string name="mui_set_group_icons">Ikon grup</string>
+</resources>

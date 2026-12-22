@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">Favorileri seç</string>
+    <string name="iptv_guide_play_from_archive">Arşivden oynat</string>
+    <string name="iptv_settings_backdrop_arctic">Arktik mavisi</string>
+    <string name="iptv_settings_backdrop_copper">Bakır</string>
+    <string name="iptv_settings_backdrop_emerald">Zümrüt</string>
+    <string name="iptv_settings_backdrop_graphite">Grafit</string>
+    <string name="iptv_settings_backdrop_match_theme">Temaya uy</string>
+    <string name="iptv_settings_backdrop_onyx">Oniks</string>
+    <string name="iptv_settings_backdrop_original">Orijinal</string>
+    <string name="iptv_settings_backdrop_rose">Gül altını</string>
+    <string name="iptv_settings_favorites">Favoriler</string>
+    <string name="mui_disp_24h">24 saatlik saat</string>
+    <string name="mui_disp_background">Arka plan rengi</string>
+    <string name="mui_disp_by_playlist">Listeye göre grupla</string>
+    <string name="mui_disp_channel_rows">Kanal satırları</string>
+    <string name="mui_disp_counts">Kanal sayısı</string>
+    <string name="mui_disp_detailed">Ayrıntılı satırlar</string>
+    <string name="mui_disp_episodes">Bölüm numaraları</string>
+    <string name="mui_disp_group_list">Grup listesi</string>
+    <string name="mui_disp_info_panel">Bilgi paneli</string>
+    <string name="mui_disp_logos">Kanal logoları</string>
+    <string name="mui_disp_look">Görünüm</string>
+    <string name="mui_disp_names">Kanal adları</string>
+    <string name="mui_disp_numbers">Kanal numaraları</string>
+    <string name="mui_disp_part_category">Kategori</string>
+    <string name="mui_disp_part_channel">Kanal adı ve logosu</string>
+    <string name="mui_disp_part_description">Açıklama</string>
+    <string name="mui_disp_part_left">Kalan süre</string>
+    <string name="mui_disp_part_progress">İlerleme çubuğu</string>
+    <string name="mui_disp_part_tags">Etiketler</string>
+    <string name="mui_disp_part_time">Başlangıç – bitiş</string>
+    <string name="mui_disp_part_title">Program adı</string>
+    <string name="mui_disp_parts">Bilgi paneli bölümleri</string>
+    <string name="mui_disp_playlist_name">Liste adı</string>
+    <string name="mui_disp_poster">Afiş</string>
+    <string name="mui_disp_quality">Kalite rozetleri</string>
+    <string name="mui_disp_sequential">1, 2, 3… numaralandır</string>
+    <string name="mui_disp_show_info">Bilgi panelini göster</string>
+    <string name="mui_disp_smaller_top">Daha küçük üst kısım</string>
+    <string name="mui_disp_subtitle">Değişiklikler arkada hemen görünür</string>
+    <string name="mui_disp_title">Canlı TV görünümü</string>
+    <string name="mui_disp_two_line">İki satırlı adlar</string>
+    <string name="mui_past_loading">Geçmiş programlar yükleniyor…</string>
+    <string name="mui_past_pill">Geçmiş programlar · %1$d gün</string>
+    <string name="mui_set_group_icons">Grup simgeleri</string>
+</resources>

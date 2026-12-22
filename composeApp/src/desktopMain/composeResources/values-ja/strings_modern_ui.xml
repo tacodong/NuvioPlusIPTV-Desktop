@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">お気に入りを選択</string>
+    <string name="iptv_guide_play_from_archive">アーカイブから再生</string>
+    <string name="iptv_settings_backdrop_arctic">アークティックブルー</string>
+    <string name="iptv_settings_backdrop_copper">カッパー</string>
+    <string name="iptv_settings_backdrop_emerald">エメラルド</string>
+    <string name="iptv_settings_backdrop_graphite">グラファイト</string>
+    <string name="iptv_settings_backdrop_match_theme">テーマに合わせる</string>
+    <string name="iptv_settings_backdrop_onyx">オニキス</string>
+    <string name="iptv_settings_backdrop_original">オリジナル</string>
+    <string name="iptv_settings_backdrop_rose">ローズゴールド</string>
+    <string name="iptv_settings_favorites">お気に入り</string>
+    <string name="mui_disp_24h">24時間表示</string>
+    <string name="mui_disp_background">背景色</string>
+    <string name="mui_disp_by_playlist">プレイリストごと</string>
+    <string name="mui_disp_channel_rows">チャンネルの行</string>
+    <string name="mui_disp_counts">チャンネル数</string>
+    <string name="mui_disp_detailed">詳細な行</string>
+    <string name="mui_disp_episodes">エピソード番号</string>
+    <string name="mui_disp_group_list">グループ一覧</string>
+    <string name="mui_disp_info_panel">情報パネル</string>
+    <string name="mui_disp_logos">チャンネルのロゴ</string>
+    <string name="mui_disp_look">外観</string>
+    <string name="mui_disp_names">チャンネル名</string>
+    <string name="mui_disp_numbers">チャンネル番号</string>
+    <string name="mui_disp_part_category">カテゴリー</string>
+    <string name="mui_disp_part_channel">チャンネル名とロゴ</string>
+    <string name="mui_disp_part_description">説明</string>
+    <string name="mui_disp_part_left">残り時間</string>
+    <string name="mui_disp_part_progress">進行バー</string>
+    <string name="mui_disp_part_tags">タグ</string>
+    <string name="mui_disp_part_time">開始 – 終了時刻</string>
+    <string name="mui_disp_part_title">番組名</string>
+    <string name="mui_disp_parts">情報パネルの項目</string>
+    <string name="mui_disp_playlist_name">プレイリスト名</string>
+    <string name="mui_disp_poster">ポスター</string>
+    <string name="mui_disp_quality">画質バッジ</string>
+    <string name="mui_disp_sequential">1, 2, 3…と番号付け</string>
+    <string name="mui_disp_show_info">情報パネルを表示</string>
+    <string name="mui_disp_smaller_top">上部を小さく</string>
+    <string name="mui_disp_subtitle">変更はすぐ後ろに反映されます</string>
+    <string name="mui_disp_title">ライブTVの表示</string>
+    <string name="mui_disp_two_line">2行の名前</string>
+    <string name="mui_past_loading">過去の番組を読み込み中…</string>
+    <string name="mui_past_pill">過去の番組 · %1$d日</string>
+    <string name="mui_set_group_icons">グループのアイコン</string>
+</resources>

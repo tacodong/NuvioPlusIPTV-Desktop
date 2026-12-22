@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">Favoriten wählen</string>
+    <string name="iptv_guide_play_from_archive">Aus dem Archiv abspielen</string>
+    <string name="iptv_settings_backdrop_arctic">Arktisblau</string>
+    <string name="iptv_settings_backdrop_copper">Kupfer</string>
+    <string name="iptv_settings_backdrop_emerald">Smaragd</string>
+    <string name="iptv_settings_backdrop_graphite">Graphit</string>
+    <string name="iptv_settings_backdrop_match_theme">Wie das Thema</string>
+    <string name="iptv_settings_backdrop_onyx">Onyx</string>
+    <string name="iptv_settings_backdrop_original">Original</string>
+    <string name="iptv_settings_backdrop_rose">Roségold</string>
+    <string name="iptv_settings_favorites">Favoriten</string>
+    <string name="mui_disp_24h">24-Stunden-Uhr</string>
+    <string name="mui_disp_background">Hintergrundfarbe</string>
+    <string name="mui_disp_by_playlist">Nach Playlist gruppieren</string>
+    <string name="mui_disp_channel_rows">Senderzeilen</string>
+    <string name="mui_disp_counts">Senderanzahl</string>
+    <string name="mui_disp_detailed">Detaillierte Zeilen</string>
+    <string name="mui_disp_episodes">Folgennummern</string>
+    <string name="mui_disp_group_list">Gruppenliste</string>
+    <string name="mui_disp_info_panel">Infobereich</string>
+    <string name="mui_disp_logos">Senderlogos</string>
+    <string name="mui_disp_look">Aussehen</string>
+    <string name="mui_disp_names">Sendernamen</string>
+    <string name="mui_disp_numbers">Sendernummern</string>
+    <string name="mui_disp_part_category">Kategorie</string>
+    <string name="mui_disp_part_channel">Sendername &amp; Logo</string>
+    <string name="mui_disp_part_description">Beschreibung</string>
+    <string name="mui_disp_part_left">Restzeit</string>
+    <string name="mui_disp_part_progress">Fortschrittsbalken</string>
+    <string name="mui_disp_part_tags">Tags</string>
+    <string name="mui_disp_part_time">Beginn – Ende</string>
+    <string name="mui_disp_part_title">Sendungstitel</string>
+    <string name="mui_disp_parts">Teile des Infobereichs</string>
+    <string name="mui_disp_playlist_name">Playlist-Name</string>
+    <string name="mui_disp_poster">Poster</string>
+    <string name="mui_disp_quality">Qualitätsabzeichen</string>
+    <string name="mui_disp_sequential">Nummern 1, 2, 3…</string>
+    <string name="mui_disp_show_info">Infobereich anzeigen</string>
+    <string name="mui_disp_smaller_top">Kleinerer oberer Bereich</string>
+    <string name="mui_disp_subtitle">Änderungen sind sofort dahinter zu sehen</string>
+    <string name="mui_disp_title">Live-TV-Anzeige</string>
+    <string name="mui_disp_two_line">Zweizeilige Namen</string>
+    <string name="mui_past_loading">Vergangene Sendungen werden geladen…</string>
+    <string name="mui_past_pill">Vergangene Sendungen · %1$d Tage</string>
+    <string name="mui_set_group_icons">Gruppensymbole</string>
+</resources>

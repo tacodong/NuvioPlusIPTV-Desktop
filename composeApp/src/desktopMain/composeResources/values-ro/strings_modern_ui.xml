@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">Alege favoritele</string>
+    <string name="iptv_guide_play_from_archive">Redă din arhivă</string>
+    <string name="iptv_settings_backdrop_arctic">Arctic Blue</string>
+    <string name="iptv_settings_backdrop_copper">Copper</string>
+    <string name="iptv_settings_backdrop_emerald">Emerald</string>
+    <string name="iptv_settings_backdrop_graphite">Graphite</string>
+    <string name="iptv_settings_backdrop_match_theme">Potrivește tema</string>
+    <string name="iptv_settings_backdrop_onyx">Onyx</string>
+    <string name="iptv_settings_backdrop_original">Original</string>
+    <string name="iptv_settings_backdrop_rose">Rose Gold</string>
+    <string name="iptv_settings_favorites">Favorite</string>
+    <string name="mui_disp_24h">Ceas de 24 de ore</string>
+    <string name="mui_disp_background">Culoarea fundalului</string>
+    <string name="mui_disp_by_playlist">Grupează pe playlist</string>
+    <string name="mui_disp_channel_rows">Rânduri de canale</string>
+    <string name="mui_disp_counts">Număr de canale</string>
+    <string name="mui_disp_detailed">Rânduri detaliate</string>
+    <string name="mui_disp_episodes">Numerele episoadelor</string>
+    <string name="mui_disp_group_list">Lista de grupuri</string>
+    <string name="mui_disp_info_panel">Panou de informații</string>
+    <string name="mui_disp_logos">Siglele canalelor</string>
+    <string name="mui_disp_look">Aspect</string>
+    <string name="mui_disp_names">Numele canalelor</string>
+    <string name="mui_disp_numbers">Numerele canalelor</string>
+    <string name="mui_disp_part_category">Categorie</string>
+    <string name="mui_disp_part_channel">Numele și sigla canalului</string>
+    <string name="mui_disp_part_description">Descriere</string>
+    <string name="mui_disp_part_left">Timp rămas</string>
+    <string name="mui_disp_part_progress">Bară de progres</string>
+    <string name="mui_disp_part_tags">Etichete</string>
+    <string name="mui_disp_part_time">Început – sfârșit</string>
+    <string name="mui_disp_part_title">Titlul emisiunii</string>
+    <string name="mui_disp_parts">Părțile panoului de informații</string>
+    <string name="mui_disp_playlist_name">Numele playlistului</string>
+    <string name="mui_disp_poster">Poster</string>
+    <string name="mui_disp_quality">Etichete de calitate</string>
+    <string name="mui_disp_sequential">Numerotare 1, 2, 3…</string>
+    <string name="mui_disp_show_info">Afișează panoul de informații</string>
+    <string name="mui_disp_smaller_top">Partea de sus mai mică</string>
+    <string name="mui_disp_subtitle">Modificările se văd imediat în spate</string>
+    <string name="mui_disp_title">Afișare TV live</string>
+    <string name="mui_disp_two_line">Nume pe două rânduri</string>
+    <string name="mui_past_loading">Se încarcă emisiunile trecute…</string>
+    <string name="mui_past_pill">Emisiuni trecute · %1$d zile</string>
+    <string name="mui_set_group_icons">Pictograme grupuri</string>
+</resources>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">Επιλογή αγαπημένων</string>
+    <string name="iptv_guide_play_from_archive">Αναπαραγωγή από αρχείο</string>
+    <string name="iptv_settings_backdrop_arctic">Αρκτικό μπλε</string>
+    <string name="iptv_settings_backdrop_copper">Χάλκινο</string>
+    <string name="iptv_settings_backdrop_emerald">Σμαραγδί</string>
+    <string name="iptv_settings_backdrop_graphite">Graphite</string>
+    <string name="iptv_settings_backdrop_match_theme">Αντιστοίχιση θέματος</string>
+    <string name="iptv_settings_backdrop_onyx">Onyx</string>
+    <string name="iptv_settings_backdrop_original">Αρχικό</string>
+    <string name="iptv_settings_backdrop_rose">Ροζ χρυσό</string>
+    <string name="iptv_settings_favorites">Αγαπημένα</string>
+    <string name="mui_disp_24h">24ωρο ρολόι</string>
+    <string name="mui_disp_background">Χρώμα φόντου</string>
+    <string name="mui_disp_by_playlist">Ομαδοποίηση ανά λίστα</string>
+    <string name="mui_disp_channel_rows">Γραμμές καναλιών</string>
+    <string name="mui_disp_counts">Πλήθος καναλιών</string>
+    <string name="mui_disp_detailed">Λεπτομερείς γραμμές</string>
+    <string name="mui_disp_episodes">Αριθμοί επεισοδίων</string>
+    <string name="mui_disp_group_list">Λίστα ομάδων</string>
+    <string name="mui_disp_info_panel">Πίνακας πληροφοριών</string>
+    <string name="mui_disp_logos">Λογότυπα καναλιών</string>
+    <string name="mui_disp_look">Εμφάνιση</string>
+    <string name="mui_disp_names">Ονόματα καναλιών</string>
+    <string name="mui_disp_numbers">Αριθμοί καναλιών</string>
+    <string name="mui_disp_part_category">Κατηγορία</string>
+    <string name="mui_disp_part_channel">Όνομα &amp; λογότυπο καναλιού</string>
+    <string name="mui_disp_part_description">Περιγραφή</string>
+    <string name="mui_disp_part_left">Υπόλοιπος χρόνος</string>
+    <string name="mui_disp_part_progress">Γραμμή προόδου</string>
+    <string name="mui_disp_part_tags">Ετικέτες</string>
+    <string name="mui_disp_part_time">Έναρξη – λήξη</string>
+    <string name="mui_disp_part_title">Τίτλος εκπομπής</string>
+    <string name="mui_disp_parts">Μέρη του πίνακα πληροφοριών</string>
+    <string name="mui_disp_playlist_name">Όνομα λίστας</string>
+    <string name="mui_disp_poster">Αφίσα</string>
+    <string name="mui_disp_quality">Ετικέτες ποιότητας</string>
+    <string name="mui_disp_sequential">Αρίθμηση 1, 2, 3…</string>
+    <string name="mui_disp_show_info">Εμφάνιση πίνακα πληροφοριών</string>
+    <string name="mui_disp_smaller_top">Μικρότερο πάνω μέρος</string>
+    <string name="mui_disp_subtitle">Οι αλλαγές φαίνονται αμέσως από πίσω</string>
+    <string name="mui_disp_title">Εμφάνιση ζωντανής TV</string>
+    <string name="mui_disp_two_line">Ονόματα σε δύο γραμμές</string>
+    <string name="mui_past_loading">Φόρτωση προηγούμενων εκπομπών…</string>
+    <string name="mui_past_pill">Προηγούμενες εκπομπές · %1$d ημέρες</string>
+    <string name="mui_set_group_icons">Εικονίδια ομάδων</string>
+</resources>

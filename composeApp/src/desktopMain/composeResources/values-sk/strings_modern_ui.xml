@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">Vybrať obľúbené</string>
+    <string name="iptv_guide_play_from_archive">Prehrať z archívu</string>
+    <string name="iptv_settings_backdrop_arctic">Arktická</string>
+    <string name="iptv_settings_backdrop_copper">Medená</string>
+    <string name="iptv_settings_backdrop_emerald">Smaragdová</string>
+    <string name="iptv_settings_backdrop_graphite">Grafitová</string>
+    <string name="iptv_settings_backdrop_match_theme">Podľa témy</string>
+    <string name="iptv_settings_backdrop_onyx">Onyx</string>
+    <string name="iptv_settings_backdrop_original">Pôvodné</string>
+    <string name="iptv_settings_backdrop_rose">Ružové zlato</string>
+    <string name="iptv_settings_favorites">Obľúbené</string>
+    <string name="mui_disp_24h">24-hodinový čas</string>
+    <string name="mui_disp_background">Farba pozadia</string>
+    <string name="mui_disp_by_playlist">Zoskupiť podľa playlistu</string>
+    <string name="mui_disp_channel_rows">Riadky kanálov</string>
+    <string name="mui_disp_counts">Počty kanálov</string>
+    <string name="mui_disp_detailed">Podrobné riadky</string>
+    <string name="mui_disp_episodes">Čísla epizód</string>
+    <string name="mui_disp_group_list">Zoznam skupín</string>
+    <string name="mui_disp_info_panel">Informačný panel</string>
+    <string name="mui_disp_logos">Logá kanálov</string>
+    <string name="mui_disp_look">Vzhľad</string>
+    <string name="mui_disp_names">Názvy kanálov</string>
+    <string name="mui_disp_numbers">Čísla kanálov</string>
+    <string name="mui_disp_part_category">Kategória</string>
+    <string name="mui_disp_part_channel">Názov a logo kanála</string>
+    <string name="mui_disp_part_description">Popis</string>
+    <string name="mui_disp_part_left">Zostávajúci čas</string>
+    <string name="mui_disp_part_progress">Ukazovateľ priebehu</string>
+    <string name="mui_disp_part_tags">Štítky</string>
+    <string name="mui_disp_part_time">Začiatok – koniec</string>
+    <string name="mui_disp_part_title">Názov relácie</string>
+    <string name="mui_disp_parts">Časti informačného panela</string>
+    <string name="mui_disp_playlist_name">Názov playlistu</string>
+    <string name="mui_disp_poster">Plagát</string>
+    <string name="mui_disp_quality">Štítky kvality</string>
+    <string name="mui_disp_sequential">Číslovať 1, 2, 3…</string>
+    <string name="mui_disp_show_info">Zobraziť informačný panel</string>
+    <string name="mui_disp_smaller_top">Menšia horná časť</string>
+    <string name="mui_disp_subtitle">Zmeny sa hneď prejavia v pozadí</string>
+    <string name="mui_disp_title">Zobrazenie živej TV</string>
+    <string name="mui_disp_two_line">Názvy na dva riadky</string>
+    <string name="mui_past_loading">Načítavajú sa minulé relácie…</string>
+    <string name="mui_past_pill">Minulé relácie · %1$d dní</string>
+    <string name="mui_set_group_icons">Ikony skupín</string>
+</resources>

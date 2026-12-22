@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">Odaberite omiljeno</string>
+    <string name="iptv_guide_play_from_archive">Reproduciraj iz arhive</string>
+    <string name="iptv_settings_backdrop_arctic">Arktičko plava</string>
+    <string name="iptv_settings_backdrop_copper">Bakar</string>
+    <string name="iptv_settings_backdrop_emerald">Smaragd</string>
+    <string name="iptv_settings_backdrop_graphite">Grafit</string>
+    <string name="iptv_settings_backdrop_match_theme">Uskladi s temom</string>
+    <string name="iptv_settings_backdrop_onyx">Oniks</string>
+    <string name="iptv_settings_backdrop_original">Original</string>
+    <string name="iptv_settings_backdrop_rose">Ružičasto zlato</string>
+    <string name="iptv_settings_favorites">Omiljeno</string>
+    <string name="mui_disp_24h">24-satni sat</string>
+    <string name="mui_disp_background">Boja pozadine</string>
+    <string name="mui_disp_by_playlist">Grupiraj po popisu</string>
+    <string name="mui_disp_channel_rows">Retci kanala</string>
+    <string name="mui_disp_counts">Broj kanala</string>
+    <string name="mui_disp_detailed">Detaljni retci</string>
+    <string name="mui_disp_episodes">Brojevi epizoda</string>
+    <string name="mui_disp_group_list">Popis grupa</string>
+    <string name="mui_disp_info_panel">Info ploča</string>
+    <string name="mui_disp_logos">Logotipi kanala</string>
+    <string name="mui_disp_look">Izgled</string>
+    <string name="mui_disp_names">Nazivi kanala</string>
+    <string name="mui_disp_numbers">Brojevi kanala</string>
+    <string name="mui_disp_part_category">Kategorija</string>
+    <string name="mui_disp_part_channel">Naziv i logotip kanala</string>
+    <string name="mui_disp_part_description">Opis</string>
+    <string name="mui_disp_part_left">Preostalo vrijeme</string>
+    <string name="mui_disp_part_progress">Traka napretka</string>
+    <string name="mui_disp_part_tags">Oznake</string>
+    <string name="mui_disp_part_time">Početak – kraj</string>
+    <string name="mui_disp_part_title">Naslov emisije</string>
+    <string name="mui_disp_parts">Dijelovi info ploče</string>
+    <string name="mui_disp_playlist_name">Naziv popisa</string>
+    <string name="mui_disp_poster">Poster</string>
+    <string name="mui_disp_quality">Oznake kvalitete</string>
+    <string name="mui_disp_sequential">Numeriraj 1, 2, 3…</string>
+    <string name="mui_disp_show_info">Prikaži info ploču</string>
+    <string name="mui_disp_smaller_top">Manji vrh</string>
+    <string name="mui_disp_subtitle">Promjene se vide iza odmah</string>
+    <string name="mui_disp_title">Prikaz TV uživo</string>
+    <string name="mui_disp_two_line">Nazivi u dva retka</string>
+    <string name="mui_past_loading">Učitavanje prošlih emisija…</string>
+    <string name="mui_past_pill">Prošle emisije · %1$d dana</string>
+    <string name="mui_set_group_icons">Ikone grupa</string>
+</resources>

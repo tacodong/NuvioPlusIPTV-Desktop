@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">Выбрать избранное</string>
+    <string name="iptv_guide_play_from_archive">Смотреть из архива</string>
+    <string name="iptv_settings_backdrop_arctic">Арктический синий</string>
+    <string name="iptv_settings_backdrop_copper">Медный</string>
+    <string name="iptv_settings_backdrop_emerald">Изумрудный</string>
+    <string name="iptv_settings_backdrop_graphite">Графитовый</string>
+    <string name="iptv_settings_backdrop_match_theme">Как в теме</string>
+    <string name="iptv_settings_backdrop_onyx">Оникс</string>
+    <string name="iptv_settings_backdrop_original">Оригинальный</string>
+    <string name="iptv_settings_backdrop_rose">Розовое золото</string>
+    <string name="iptv_settings_favorites">Избранное</string>
+    <string name="mui_disp_24h">24-часовой формат</string>
+    <string name="mui_disp_background">Цвет фона</string>
+    <string name="mui_disp_by_playlist">По плейлистам</string>
+    <string name="mui_disp_channel_rows">Строки каналов</string>
+    <string name="mui_disp_counts">Число каналов</string>
+    <string name="mui_disp_detailed">Подробные строки</string>
+    <string name="mui_disp_episodes">Номера серий</string>
+    <string name="mui_disp_group_list">Список групп</string>
+    <string name="mui_disp_info_panel">Инфопанель</string>
+    <string name="mui_disp_logos">Логотипы каналов</string>
+    <string name="mui_disp_look">Вид</string>
+    <string name="mui_disp_names">Названия каналов</string>
+    <string name="mui_disp_numbers">Номера каналов</string>
+    <string name="mui_disp_part_category">Категория</string>
+    <string name="mui_disp_part_channel">Название и логотип канала</string>
+    <string name="mui_disp_part_description">Описание</string>
+    <string name="mui_disp_part_left">Осталось времени</string>
+    <string name="mui_disp_part_progress">Полоса прогресса</string>
+    <string name="mui_disp_part_tags">Метки</string>
+    <string name="mui_disp_part_time">Начало – конец</string>
+    <string name="mui_disp_part_title">Название передачи</string>
+    <string name="mui_disp_parts">Части инфопанели</string>
+    <string name="mui_disp_playlist_name">Название плейлиста</string>
+    <string name="mui_disp_poster">Постер</string>
+    <string name="mui_disp_quality">Значки качества</string>
+    <string name="mui_disp_sequential">Нумерация 1, 2, 3…</string>
+    <string name="mui_disp_show_info">Показывать инфопанель</string>
+    <string name="mui_disp_smaller_top">Меньший верх</string>
+    <string name="mui_disp_subtitle">Изменения сразу видны позади</string>
+    <string name="mui_disp_title">Вид ТВ</string>
+    <string name="mui_disp_two_line">Названия в две строки</string>
+    <string name="mui_past_loading">Загрузка прошедших передач…</string>
+    <string name="mui_past_pill">Прошедшие передачи · %1$d дн.</string>
+    <string name="mui_set_group_icons">Значки групп</string>
+</resources>

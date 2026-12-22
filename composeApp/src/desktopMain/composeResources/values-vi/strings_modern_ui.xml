@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">Chọn mục yêu thích</string>
+    <string name="iptv_guide_play_from_archive">Phát từ kho lưu trữ</string>
+    <string name="iptv_settings_backdrop_arctic">Xanh Bắc Cực</string>
+    <string name="iptv_settings_backdrop_copper">Đồng</string>
+    <string name="iptv_settings_backdrop_emerald">Ngọc lục bảo</string>
+    <string name="iptv_settings_backdrop_graphite">Than chì</string>
+    <string name="iptv_settings_backdrop_match_theme">Theo chủ đề</string>
+    <string name="iptv_settings_backdrop_onyx">Onyx</string>
+    <string name="iptv_settings_backdrop_original">Nguyên bản</string>
+    <string name="iptv_settings_backdrop_rose">Vàng hồng</string>
+    <string name="iptv_settings_favorites">Yêu thích</string>
+    <string name="mui_disp_24h">Đồng hồ 24 giờ</string>
+    <string name="mui_disp_background">Màu nền</string>
+    <string name="mui_disp_by_playlist">Nhóm theo danh sách</string>
+    <string name="mui_disp_channel_rows">Hàng kênh</string>
+    <string name="mui_disp_counts">Số kênh</string>
+    <string name="mui_disp_detailed">Hàng chi tiết</string>
+    <string name="mui_disp_episodes">Số tập</string>
+    <string name="mui_disp_group_list">Danh sách nhóm</string>
+    <string name="mui_disp_info_panel">Bảng thông tin</string>
+    <string name="mui_disp_logos">Logo kênh</string>
+    <string name="mui_disp_look">Giao diện</string>
+    <string name="mui_disp_names">Tên kênh</string>
+    <string name="mui_disp_numbers">Số kênh</string>
+    <string name="mui_disp_part_category">Thể loại</string>
+    <string name="mui_disp_part_channel">Tên &amp; logo kênh</string>
+    <string name="mui_disp_part_description">Mô tả</string>
+    <string name="mui_disp_part_left">Thời gian còn lại</string>
+    <string name="mui_disp_part_progress">Thanh tiến trình</string>
+    <string name="mui_disp_part_tags">Nhãn</string>
+    <string name="mui_disp_part_time">Giờ bắt đầu – kết thúc</string>
+    <string name="mui_disp_part_title">Tên chương trình</string>
+    <string name="mui_disp_parts">Các phần của bảng thông tin</string>
+    <string name="mui_disp_playlist_name">Tên danh sách</string>
+    <string name="mui_disp_poster">Áp phích</string>
+    <string name="mui_disp_quality">Nhãn chất lượng</string>
+    <string name="mui_disp_sequential">Đánh số 1, 2, 3…</string>
+    <string name="mui_disp_show_info">Hiện bảng thông tin</string>
+    <string name="mui_disp_smaller_top">Phần trên nhỏ hơn</string>
+    <string name="mui_disp_subtitle">Thay đổi hiện ngay phía sau</string>
+    <string name="mui_disp_title">Hiển thị TV trực tiếp</string>
+    <string name="mui_disp_two_line">Tên hai dòng</string>
+    <string name="mui_past_loading">Đang tải chương trình đã phát…</string>
+    <string name="mui_past_pill">Chương trình đã phát · %1$d ngày</string>
+    <string name="mui_set_group_icons">Biểu tượng nhóm</string>
+</resources>

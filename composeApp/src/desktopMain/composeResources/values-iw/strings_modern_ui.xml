@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">בחירת מועדפים</string>
+    <string name="iptv_guide_play_from_archive">הפעלה מהארכיון</string>
+    <string name="iptv_settings_backdrop_arctic">כחול ארקטי</string>
+    <string name="iptv_settings_backdrop_copper">נחושת</string>
+    <string name="iptv_settings_backdrop_emerald">אזמרגד</string>
+    <string name="iptv_settings_backdrop_graphite">גרפיט</string>
+    <string name="iptv_settings_backdrop_match_theme">לפי ערכת הנושא</string>
+    <string name="iptv_settings_backdrop_onyx">אוניקס</string>
+    <string name="iptv_settings_backdrop_original">מקורי</string>
+    <string name="iptv_settings_backdrop_rose">זהב ורוד</string>
+    <string name="iptv_settings_favorites">מועדפים</string>
+    <string name="mui_disp_24h">שעון 24 שעות</string>
+    <string name="mui_disp_background">צבע רקע</string>
+    <string name="mui_disp_by_playlist">קיבוץ לפי רשימה</string>
+    <string name="mui_disp_channel_rows">שורות ערוצים</string>
+    <string name="mui_disp_counts">מספר ערוצים</string>
+    <string name="mui_disp_detailed">שורות מפורטות</string>
+    <string name="mui_disp_episodes">מספרי פרקים</string>
+    <string name="mui_disp_group_list">רשימת קבוצות</string>
+    <string name="mui_disp_info_panel">לוח מידע</string>
+    <string name="mui_disp_logos">לוגואים של ערוצים</string>
+    <string name="mui_disp_look">מראה</string>
+    <string name="mui_disp_names">שמות ערוצים</string>
+    <string name="mui_disp_numbers">מספרי ערוצים</string>
+    <string name="mui_disp_part_category">קטגוריה</string>
+    <string name="mui_disp_part_channel">שם ולוגו הערוץ</string>
+    <string name="mui_disp_part_description">תיאור</string>
+    <string name="mui_disp_part_left">זמן שנותר</string>
+    <string name="mui_disp_part_progress">סרגל התקדמות</string>
+    <string name="mui_disp_part_tags">תגיות</string>
+    <string name="mui_disp_part_time">שעת התחלה – סיום</string>
+    <string name="mui_disp_part_title">שם התוכנית</string>
+    <string name="mui_disp_parts">חלקי לוח המידע</string>
+    <string name="mui_disp_playlist_name">שם הרשימה</string>
+    <string name="mui_disp_poster">פוסטר</string>
+    <string name="mui_disp_quality">תגי איכות</string>
+    <string name="mui_disp_sequential">מספור 1, 2, 3…</string>
+    <string name="mui_disp_show_info">הצג לוח מידע</string>
+    <string name="mui_disp_smaller_top">חלק עליון קטן יותר</string>
+    <string name="mui_disp_subtitle">השינויים נראים מאחור מיד</string>
+    <string name="mui_disp_title">תצוגת טלוויזיה חיה</string>
+    <string name="mui_disp_two_line">שמות בשתי שורות</string>
+    <string name="mui_past_loading">טוען תוכניות קודמות…</string>
+    <string name="mui_past_pill">תוכניות קודמות · %1$d ימים</string>
+    <string name="mui_set_group_icons">סמלי קבוצות</string>
+</resources>

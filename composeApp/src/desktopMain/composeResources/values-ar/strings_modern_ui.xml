@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">اختر المفضلة</string>
+    <string name="iptv_guide_play_from_archive">تشغيل من الأرشيف</string>
+    <string name="iptv_settings_backdrop_arctic">أزرق قطبي</string>
+    <string name="iptv_settings_backdrop_copper">نحاسي</string>
+    <string name="iptv_settings_backdrop_emerald">زمردي</string>
+    <string name="iptv_settings_backdrop_graphite">غرافيت</string>
+    <string name="iptv_settings_backdrop_match_theme">مطابق للسمة</string>
+    <string name="iptv_settings_backdrop_onyx">أونيكس</string>
+    <string name="iptv_settings_backdrop_original">الأصلي</string>
+    <string name="iptv_settings_backdrop_rose">ذهبي وردي</string>
+    <string name="iptv_settings_favorites">المفضلة</string>
+    <string name="mui_disp_24h">ساعة 24</string>
+    <string name="mui_disp_background">لون الخلفية</string>
+    <string name="mui_disp_by_playlist">التجميع حسب قائمة التشغيل</string>
+    <string name="mui_disp_channel_rows">صفوف القنوات</string>
+    <string name="mui_disp_counts">عدد القنوات</string>
+    <string name="mui_disp_detailed">صفوف مفصلة</string>
+    <string name="mui_disp_episodes">أرقام الحلقات</string>
+    <string name="mui_disp_group_list">قائمة المجموعات</string>
+    <string name="mui_disp_info_panel">لوحة المعلومات</string>
+    <string name="mui_disp_logos">شعارات القنوات</string>
+    <string name="mui_disp_look">المظهر</string>
+    <string name="mui_disp_names">أسماء القنوات</string>
+    <string name="mui_disp_numbers">أرقام القنوات</string>
+    <string name="mui_disp_part_category">الفئة</string>
+    <string name="mui_disp_part_channel">اسم القناة وشعارها</string>
+    <string name="mui_disp_part_description">الوصف</string>
+    <string name="mui_disp_part_left">الوقت المتبقي</string>
+    <string name="mui_disp_part_progress">شريط التقدم</string>
+    <string name="mui_disp_part_tags">الوسوم</string>
+    <string name="mui_disp_part_time">وقت البدء – الانتهاء</string>
+    <string name="mui_disp_part_title">عنوان البرنامج</string>
+    <string name="mui_disp_parts">أجزاء لوحة المعلومات</string>
+    <string name="mui_disp_playlist_name">اسم قائمة التشغيل</string>
+    <string name="mui_disp_poster">الملصق</string>
+    <string name="mui_disp_quality">شارات الجودة</string>
+    <string name="mui_disp_sequential">ترقيم 1، 2، 3…</string>
+    <string name="mui_disp_show_info">إظهار لوحة المعلومات</string>
+    <string name="mui_disp_smaller_top">جزء علوي أصغر</string>
+    <string name="mui_disp_subtitle">تظهر التغييرات خلفها مباشرة</string>
+    <string name="mui_disp_title">عرض البث المباشر</string>
+    <string name="mui_disp_two_line">أسماء بسطرين</string>
+    <string name="mui_past_loading">جارٍ تحميل العروض السابقة…</string>
+    <string name="mui_past_pill">العروض السابقة · %1$d أيام</string>
+    <string name="mui_set_group_icons">أيقونات المجموعات</string>
+</resources>

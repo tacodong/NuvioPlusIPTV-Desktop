@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied from Nuvio + IPTV for Android TV. -->
+<resources>
+    <string name="iptv_guide_pick_favorites">விருப்பமானவற்றைத் தேர்ந்தெடு</string>
+    <string name="iptv_guide_play_from_archive">காப்பகத்திலிருந்து இயக்கவும்</string>
+    <string name="iptv_settings_backdrop_arctic">ஆர்க்டிக் நீலம்</string>
+    <string name="iptv_settings_backdrop_copper">செம்பு</string>
+    <string name="iptv_settings_backdrop_emerald">மரகதம்</string>
+    <string name="iptv_settings_backdrop_graphite">கிராஃபைட்</string>
+    <string name="iptv_settings_backdrop_match_theme">தீமைப் பொருத்தவும்</string>
+    <string name="iptv_settings_backdrop_onyx">ஓனிக்ஸ்</string>
+    <string name="iptv_settings_backdrop_original">அசல்</string>
+    <string name="iptv_settings_backdrop_rose">ரோஸ் கோல்ட்</string>
+    <string name="iptv_settings_favorites">பிடித்தவை</string>
+    <string name="mui_disp_24h">24 மணிநேரக் கடிகாரம்</string>
+    <string name="mui_disp_background">பின்னணி நிறம்</string>
+    <string name="mui_disp_by_playlist">பிளேலிஸ்ட் வாரியாக</string>
+    <string name="mui_disp_channel_rows">சேனல் வரிசைகள்</string>
+    <string name="mui_disp_counts">சேனல் எண்ணிக்கை</string>
+    <string name="mui_disp_detailed">விரிவான வரிசைகள்</string>
+    <string name="mui_disp_episodes">எபிசோட் எண்கள்</string>
+    <string name="mui_disp_group_list">குழு பட்டியல்</string>
+    <string name="mui_disp_info_panel">தகவல் பலகை</string>
+    <string name="mui_disp_logos">சேனல் லோகோக்கள்</string>
+    <string name="mui_disp_look">தோற்றம்</string>
+    <string name="mui_disp_names">சேனல் பெயர்கள்</string>
+    <string name="mui_disp_numbers">சேனல் எண்கள்</string>
+    <string name="mui_disp_part_category">வகை</string>
+    <string name="mui_disp_part_channel">சேனல் பெயர் &amp; லோகோ</string>
+    <string name="mui_disp_part_description">விளக்கம்</string>
+    <string name="mui_disp_part_left">மீதமுள்ள நேரம்</string>
+    <string name="mui_disp_part_progress">முன்னேற்றப் பட்டை</string>
+    <string name="mui_disp_part_tags">குறிச்சொற்கள்</string>
+    <string name="mui_disp_part_time">தொடக்கம் – முடிவு நேரம்</string>
+    <string name="mui_disp_part_title">நிகழ்ச்சித் தலைப்பு</string>
+    <string name="mui_disp_parts">தகவல் பலகையின் பகுதிகள்</string>
+    <string name="mui_disp_playlist_name">பிளேலிஸ்ட் பெயர்</string>
+    <string name="mui_disp_poster">போஸ்டர்</string>
+    <string name="mui_disp_quality">தர பேட்ஜ்கள்</string>
+    <string name="mui_disp_sequential">1, 2, 3… எண்ணிடு</string>
+    <string name="mui_disp_show_info">தகவல் பலகையைக் காட்டு</string>
+    <string name="mui_disp_smaller_top">சிறிய மேல்பகுதி</string>
+    <string name="mui_disp_subtitle">மாற்றங்கள் உடனே பின்னால் தெரியும்</string>
+    <string name="mui_disp_title">நேரலை டிவி காட்சி</string>
+    <string name="mui_disp_two_line">இரு வரிப் பெயர்கள்</string>
+    <string name="mui_past_loading">முந்தைய நிகழ்ச்சிகள் ஏற்றப்படுகின்றன…</string>
+    <string name="mui_past_pill">முந்தைய நிகழ்ச்சிகள் · %1$d நாட்கள்</string>
+    <string name="mui_set_group_icons">குழு ஐகான்கள்</string>
+</resources>
