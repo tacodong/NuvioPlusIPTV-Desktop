@@ -55,6 +55,8 @@ internal fun rememberSpotlightTable(
     league: com.nuvio.app.features.livetv.sports.League?, hideScores: Boolean,
 ): Standings? {
     if (hideScores || league == null) return null
+    val fixture = LocalSportsHubFixture.current
+    if (fixture != null) return fixture.standings[league.id]
     return androidx.compose.runtime.key(league.id) {
         produceState<Standings?>(null, league.id) {
             if (SportsRepository.mayHaveTable(league)) {
@@ -72,10 +74,10 @@ private fun SpotlightCard(
     val sport = league?.sport ?: Sport.OTHER
     val sides = ev.ordered(sport)
     val two = sides.size == 2 && sport != Sport.TENNIS
-    val c1 = if (two) rememberTeamPaint(sides[0].team) else officialLeagueColor(league)
-    val c2 = if (two) rememberTeamPaint(sides[1].team) else companion(officialLeagueColor(league))
+    val c1 = if (two) { if (LocalSportsArtwork.current) rememberTeamPaint(sides[0].team) else teamColor(sides[0].team) } else officialLeagueColor(league)
+    val c2 = if (two) { if (LocalSportsArtwork.current) rememberTeamPaint(sides[1].team) else teamColor(sides[1].team) } else companion(officialLeagueColor(league))
     // Scorers: the scoring plays of the game the highlight settled on.
-    val plays = if (hideScores || ev.state == GameState.PRE) emptyList() else key(ev.id) {
+    val plays = if (!LocalSportsArtwork.current || hideScores || ev.state == GameState.PRE) emptyList() else key(ev.id) {
         produceState(emptyList<ScoringPlay>(), ev.state, ev.status) {
             kotlinx.coroutines.delay(250)
             value = SportsRepository.scoringPlays(ev)
@@ -89,9 +91,9 @@ private fun SpotlightCard(
     ) {
         if (two) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                MuiTeamLogo(sides[0].team, 66.dp)
+                if (LocalSportsArtwork.current) MuiTeamLogo(sides[0].team, 66.dp) else LocalSportsCrest.current?.invoke(sides[0].team, 66.dp)
                 MuiText(if (ev.hasScore && !hideScores) "${sides[0].score} – ${sides[1].score}" else "vs", size = 38, weight = FontWeight.Black)
-                MuiTeamLogo(sides[1].team, 66.dp)
+                if (LocalSportsArtwork.current) MuiTeamLogo(sides[1].team, 66.dp) else LocalSportsCrest.current?.invoke(sides[1].team, 66.dp)
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {

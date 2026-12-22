@@ -11,12 +11,12 @@ import nuvio.composeapp.generated.resources.iptv_sports_network_plus_more
 import nuvio.composeapp.generated.resources.iptv_sports_next_game
 import nuvio.composeapp.generated.resources.iptv_sports_pick_channel_for_game
 import nuvio.composeapp.generated.resources.msp_back_to_automatic
-import nuvio.composeapp.generated.resources.msp_hold_ok_networks
+import nuvio.composeapp.generated.resources.modern_sports_network_context
 import nuvio.composeapp.generated.resources.msp_next_at
 import nuvio.composeapp.generated.resources.msp_no_guide
-import nuvio.composeapp.generated.resources.msp_not_in_playlists
+import nuvio.composeapp.generated.resources.modern_sports_network_missing
 import nuvio.composeapp.generated.resources.msp_now
-import nuvio.composeapp.generated.resources.msp_ok_full_screen
+import nuvio.composeapp.generated.resources.modern_sports_network_full
 import nuvio.composeapp.generated.resources.msp_other_copies
 import androidx.compose.foundation.background
 import com.nuvio.app.core.ui.LocalScreenActive
@@ -175,8 +175,8 @@ internal fun MuiLeagueNetworks(
                     MuiText(listOfNotNull(times, next).joinToString(" · "), size = 15, color = Mui.Dim, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
                 }
                 Spacer(Modifier.height(14.dp))
-                Hint(stringResource(Res.string.msp_ok_full_screen))
-                Hint(stringResource(Res.string.msp_hold_ok_networks))
+                Hint(stringResource(Res.string.modern_sports_network_full))
+                Hint(stringResource(Res.string.modern_sports_network_context))
             }
         }
     }
@@ -211,7 +211,7 @@ private fun NetworkRow(
 ) {
     val lead = t.lead
     val line = when {
-        lead == null -> stringResource(Res.string.msp_not_in_playlists)
+        lead == null -> stringResource(Res.string.modern_sports_network_missing)
         p?.first != null -> listOfNotNull(stringResource(Res.string.msp_now, p.first!!.title), p.second?.let { stringResource(Res.string.iptv_sports_next_game, it.title) }).joinToString(" · ")
         p?.second != null -> stringResource(Res.string.msp_next_at, p.second!!.title, formatClock(p.second!!.startMs, use24h))
         else -> stringResource(Res.string.msp_no_guide)

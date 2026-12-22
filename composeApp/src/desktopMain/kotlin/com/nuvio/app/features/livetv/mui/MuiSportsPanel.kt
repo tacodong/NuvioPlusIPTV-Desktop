@@ -35,13 +35,13 @@ internal fun PanelScoreBand(ev: SportsEvent, now: Long, use24h: Boolean, hideSco
     val sport = league?.sport ?: Sport.OTHER
     val sides = ev.ordered(sport)
     val two = sides.size == 2 && sport != Sport.TENNIS
-    val c1 = if (two) rememberTeamPaint(sides[0].team) else officialLeagueColor(league)
-    val c2 = if (two) rememberTeamPaint(sides[1].team) else companion(officialLeagueColor(league))
+    val c1 = if (two) { if (LocalSportsArtwork.current) rememberTeamPaint(sides[0].team) else teamColor(sides[0].team) } else officialLeagueColor(league)
+    val c2 = if (two) { if (LocalSportsArtwork.current) rememberTeamPaint(sides[1].team) else teamColor(sides[1].team) } else companion(officialLeagueColor(league))
     Row(
         Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(16.dp)).matchGradient(c1, c2).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (two) MuiTeamLogo(sides[0].team, 56.dp)
+        if (two) { if (LocalSportsArtwork.current) MuiTeamLogo(sides[0].team, 56.dp) else LocalSportsCrest.current?.invoke(sides[0].team, 56.dp) }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val status = when (ev.state) {
                 GameState.LIVE -> listOf(stringResource(Res.string.mpb_live).uppercase(Locale.getDefault()), ev.status.takeUnless { hideScores }).filter { !it.isNullOrBlank() }.joinToString(" · ")
@@ -60,7 +60,7 @@ internal fun PanelScoreBand(ev: SportsEvent, now: Long, use24h: Boolean, hideSco
             }
             league?.let { SpotlightChip(it.name) }
         }
-        if (two) MuiTeamLogo(sides[1].team, 56.dp)
+        if (two) { if (LocalSportsArtwork.current) MuiTeamLogo(sides[1].team, 56.dp) else LocalSportsCrest.current?.invoke(sides[1].team, 56.dp) }
     }
 }
 
@@ -78,19 +78,20 @@ private fun sameDay(a: Long, b: Long): Boolean {
 @Composable
 internal fun MuiSportsLeague(leagueId: String, onBack: () -> Unit, actions: SportsActions, modifier: Modifier) {
     val repo = SportsRepository
-    val league = SportsCatalog.league(leagueId)
-    SportsViewingEffect(repo::setViewing)
-    val follows by repo.follows.collectAsStateWithLifecycle()
-    val settings by repo.settings.collectAsStateWithLifecycle()
-    val known by repo.listingKnown.collectAsStateWithLifecycle()
+    val fixture = LocalSportsHubFixture.current
+    val league = fixture?.leagues?.firstOrNull { it.id == leagueId } ?: SportsCatalog.league(leagueId)
+    if (fixture == null) SportsViewingEffect(repo::setViewing)
+    val follows = fixture?.follows ?: repo.follows.collectAsStateWithLifecycle().value
+    val settings = fixture?.settings ?: repo.settings.collectAsStateWithLifecycle().value
+    val known = fixture?.events ?: repo.listingKnown.collectAsStateWithLifecycle().value
     val scheduled by repo.scheduledGuideLeagues.collectAsStateWithLifecycle()
-    val matches by repo.matches.collectAsStateWithLifecycle()
-    val tables by repo.standings.collectAsStateWithLifecycle()
+    val matches = fixture?.matches ?: repo.matches.collectAsStateWithLifecycle().value
+    val tables = fixture?.standings ?: repo.standings.collectAsStateWithLifecycle().value
     val screenActive = LocalScreenActive.current
     val use24h = use24h()
-    val now by produceState(com.nuvio.app.features.livetv.model.LiveTvClock.nowMs()) {
+    val now = fixture?.now ?: produceState(com.nuvio.app.features.livetv.model.LiveTvClock.nowMs()) {
         while (true) { value = com.nuvio.app.features.livetv.model.LiveTvClock.nowMs(); kotlinx.coroutines.delay(30_000) }
-    }
+    }.value
     val dates = rememberCardDates(now)
     val badges = remember { LeagueBadgeWindow<coil3.Image>() }
     val showTable = !settings.hideScores && league != null && repo.mayHaveTable(league)
@@ -101,7 +102,7 @@ internal fun MuiSportsLeague(leagueId: String, onBack: () -> Unit, actions: Spor
     var menu by remember { mutableStateOf<SportsEvent?>(null) }
     var loading by remember(leagueId) { mutableStateOf(true) }
     LaunchedEffect(leagueId, showTable) {
-        if (showTable) {
+        if (showTable && fixture == null) {
             loading = true
             repo.standings(leagueId)
             loading = false
@@ -125,7 +126,7 @@ internal fun MuiSportsLeague(leagueId: String, onBack: () -> Unit, actions: Spor
             Column(modifier.fillMaxSize().muiScreenBackground().muiInput().muiPageFrame(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MuiRoundButton(Icons.Filled.ArrowBack, stringResource(Res.string.action_close), onClick = close)
-                    if (league != null) LeagueDisc(league, 42.dp)
+                    if (league != null) LeagueDisc(league.takeIf { LocalSportsArtwork.current }, 42.dp, label = league.short)
                     MuiText(league?.name ?: leagueId, size = 28, strong = true, modifier = Modifier.weight(1f), maxLines = 1)
                     val followed = leagueId in follows.pins || leagueId in follows.leagues
                     MuiPill(stringResource(if (followed) Res.string.livetv_sports_following else Res.string.livetv_sports_follow), followed, onClick = {
@@ -159,7 +160,7 @@ internal fun MuiSportsLeague(leagueId: String, onBack: () -> Unit, actions: Spor
                 }
                 if (showTable && tableMode) {
                     when {
-                        table != null -> TableView(table, view, conference, follows.teams.map { it.teamId }.toSet()) { team = repo.teamFor(leagueId, it) }
+                        table != null -> MuiStandingsTable(table, view, conference, follows.teams.map { it.teamId }.toSet()) { team = repo.teamFor(leagueId, it) }
                         loading -> androidx.compose.material3.CircularProgressIndicator()
                         else -> MuiText(stringResource(Res.string.livetv_sports_no_table), size = 18)
                     }
@@ -179,7 +180,7 @@ internal fun MuiSportsLeague(leagueId: String, onBack: () -> Unit, actions: Spor
             MuiItem(stringResource(Res.string.livetv_sports_games)) { menu = null; actions.onOpenGame(game) },
         )) }
     }
-    if (screenActive) GameAlertsOffer()
+    if (screenActive && fixture == null) GameAlertsOffer()
 }
 
 @Composable
@@ -206,7 +207,7 @@ internal fun MuiSportsSidePanel(
     onOpen: () -> Unit,
 ) {
     val league = remember(event.leagueId) { SportsCatalog.league(event.leagueId) }
-    val table = if (LocalSportsArtwork.current) rememberSpotlightTable(league, hideScores) else null
+    val table = if (LocalSportsArtwork.current || LocalSportsHubFixture.current != null) rememberSpotlightTable(league, hideScores) else null
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         MuiFocusBox(shape = RoundedCornerShape(16.dp), scale = 1f, onClick = onOpen) {
             PanelScoreBand(event, now, use24h, hideScores)
@@ -228,5 +229,41 @@ private fun ChannelsCard(channels: List<ChannelMatch>, onPlay: (ChannelMatch) ->
     Column(Modifier.fillMaxWidth().muiCard(16.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         PanelHeading(stringResource(Res.string.livetv_sports_watch_on))
         ChannelsList(channels, onPlay, onMenu)
+    }
+}
+
+@Composable
+internal fun MuiStandingsTable(table: Standings, view: StandingsView, conference: String?, mine: Set<String>, onTeam: (StandingsRow) -> Unit) {
+    val leagueLabel = stringResource(Res.string.livetv_sports_view_league)
+    val groups = remember(table, view, conference, leagueLabel) { table.view(view, conference, leagueLabel) }
+    val lines = table.playoffLines(view, stringResource(Res.string.livetv_sports_playoff_line),
+        stringResource(Res.string.livetv_sports_playoffs), stringResource(Res.string.livetv_sports_play_in))
+    fun width(key: String) = if (key in setOf("streak", "gamesBehind", "winPercent", "pointDifferential")) 53.dp else 40.dp
+    SportsColumn(spacing = 4.dp) {
+        groups.forEachIndexed { index, group ->
+            item("header:$index") {
+                Row(Modifier.fillMaxWidth().muiCard(12.dp).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MuiText(group.name, size = 17, strong = true, modifier = Modifier.weight(1f), maxLines = 1)
+                    table.columns.forEach { c -> Box(Modifier.width(width(c.key)), contentAlignment = Alignment.CenterEnd) { MuiText(c.label, size = 13, color = Mui.Dim, maxLines = 1) } }
+                }
+            }
+            items(group.rows, key = { "row:$index:${it.id}" }) { row ->
+                MuiFocusBox(Modifier.fillMaxWidth(), scale = 1f, onClick = { onTeam(row) }) { focused ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(when {
+                        focused -> Mui.Focus
+                        row.id in mine -> Mui.accent.copy(alpha = 0.18f)
+                        else -> Mui.Card
+                    }).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        MuiText(row.pos.toString(), size = 14, color = Mui.Dim, modifier = Modifier.width(32.dp))
+                        MuiText(row.shortName.ifBlank { row.name }, size = 15, strong = row.id in mine, modifier = Modifier.weight(1f), maxLines = 1)
+                        table.columns.forEach { c -> Box(Modifier.width(width(c.key)), contentAlignment = Alignment.CenterEnd) {
+                            MuiText(row.values[c.key].orEmpty(), size = 14, strong = c == table.columns.lastOrNull(), maxLines = 1)
+                        } }
+                    }
+                }
+                lines.firstOrNull { it.first == row.pos }?.let { (_, label) -> MuiText(label, 12, color = Mui.Dim) }
+            }
+        }
+        item("source") { MuiText(listOfNotNull(table.season, table.source).joinToString(" · "), size = 13, color = Mui.Dim) }
     }
 }

@@ -12,14 +12,14 @@ import nuvio.composeapp.generated.resources.mfo_following
 import nuvio.composeapp.generated.resources.mfo_following_every_game
 import nuvio.composeapp.generated.resources.mfo_from_your_guide
 import nuvio.composeapp.generated.resources.mfo_leagues_n
-import nuvio.composeapp.generated.resources.mfo_list_hint
+import nuvio.composeapp.generated.resources.modern_sports_edit_hint
 import nuvio.composeapp.generated.resources.mfo_loading_teams
 import nuvio.composeapp.generated.resources.mfo_move_down
 import nuvio.composeapp.generated.resources.mfo_move_up
 import nuvio.composeapp.generated.resources.mfo_names_n
 import nuvio.composeapp.generated.resources.mfo_no_teams
 import nuvio.composeapp.generated.resources.mfo_nothing_yet
-import nuvio.composeapp.generated.resources.mfo_ok_unfollows
+import nuvio.composeapp.generated.resources.modern_sports_unfollow_hint
 import nuvio.composeapp.generated.resources.mfo_on_of
 import nuvio.composeapp.generated.resources.mfo_order_in_sports
 import nuvio.composeapp.generated.resources.mfo_pick_your_teams
@@ -149,7 +149,7 @@ internal fun MuiFollowPage(start: MuiFollowTab, fixture: FollowFixture? = null, 
                         size = 28, strong = true,
                     )
                     MuiText(
-                        if (tab == MuiFollowTab.TEAMS) stringResource(Res.string.mfo_follow_hint) else stringResource(Res.string.mfo_list_hint),
+                        if (tab == MuiFollowTab.TEAMS) stringResource(Res.string.mfo_follow_hint) else stringResource(Res.string.modern_sports_edit_hint),
                         size = 16, color = Mui.Dim, modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -451,11 +451,11 @@ private fun FollowingPane(follows: SportsFollows, addName: (Boolean) -> Unit, ar
             WordCard(phrase, Modifier.fillMaxWidth()) { SportsRepository.removeExcludedGuideTitle(phrase) }
         }
         if (teams.isNotEmpty()) {
-            item(key = "h:teams") { PaneHeading(stringResource(Res.string.mfo_teams_n, teams.size), stringResource(Res.string.mfo_ok_unfollows)) }
+            item(key = "h:teams") { PaneHeading(stringResource(Res.string.mfo_teams_n, teams.size), stringResource(Res.string.modern_sports_unfollow_hint)) }
             teamGrid("f", teams, follows) { SportsRepository.toggleTeam(it) }
         }
         if (leagues.isNotEmpty()) {
-            item(key = "h:leagues") { PaneHeading(stringResource(Res.string.mfo_leagues_n, leagues.size), if (teams.isEmpty()) stringResource(Res.string.mfo_ok_unfollows) else null) }
+            item(key = "h:leagues") { PaneHeading(stringResource(Res.string.mfo_leagues_n, leagues.size), if (teams.isEmpty()) stringResource(Res.string.modern_sports_unfollow_hint) else null) }
             leagues.chunked(TEAM_COLUMNS).forEach { row ->
                 item(key = "fl:${row.first().id}") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

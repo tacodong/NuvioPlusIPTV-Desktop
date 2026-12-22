@@ -4,7 +4,7 @@ package com.nuvio.app.features.livetv.mui
 import nuvio.composeapp.generated.resources.*
 import nuvio.composeapp.generated.resources.home_rows_leagues_heading
 import nuvio.composeapp.generated.resources.mui_cups
-import nuvio.composeapp.generated.resources.mui_league_hold_ok
+import nuvio.composeapp.generated.resources.modern_sports_league_context
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -196,7 +196,7 @@ internal fun MuiLeagueList(
                 Row(Modifier.fillMaxWidth().padding(top = if (si == 0) 2.dp else 22.dp, bottom = 2.dp, end = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     MuiText(title, size = 28, strong = true, modifier = Modifier.weight(1f, fill = false))
                     Spacer(Modifier.weight(1f))
-                    if (si == 0) MuiText(stringResource(Res.string.mui_league_hold_ok), size = 16, color = Mui.Dim)
+                    if (si == 0) MuiText(stringResource(Res.string.modern_sports_league_context), size = 16, color = Mui.Dim)
                 }
             }
             val men = all.filter { !it.women }
