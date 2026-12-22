@@ -367,6 +367,9 @@ fun LiveTvGuideScreen(
     }
     fun pxPerMs(): Float = with(density) { hourWidth.toPx() } / HOUR_MS
     var modernViewport by remember { mutableStateOf(DesktopGuideWindowMs) }
+    // Phones keep the whole time axis for gap/replay calculations, but only for the current page and
+    // adjacent rows; the Modern guide loads only the rows and hours on screen. Never interpret a
+    // pending read as an empty schedule.
     LaunchedEffect(profileId, channels, generation, gridStart, gridEnd) {
         var lastTimeRange: Pair<Long, Long>? = null
         snapshotFlow {
@@ -389,7 +392,7 @@ fun LiveTvGuideScreen(
             val rows = if (missing.isEmpty()) emptyMap() else LiveTvRepository.programsIn(missing, from, to)
             currentCoroutineContext().ensureActive()
             nearby = visible
-            cachedPrograms = keys.associateWith { rows[it] ?: keep[it].orEmpty() }
+            cachedPrograms = if (modernGuide == null) rows else keys.associateWith { rows[it] ?: keep[it].orEmpty() }
             archivePrograms = archivePrograms.filterKeys { it in cachedPrograms }
             lastTimeRange = timeRange
         }
@@ -445,8 +448,10 @@ fun LiveTvGuideScreen(
     LaunchedEffect(scheduledPrograms, programs, cachedPrograms, now) {
         val (channel, open) = detail ?: return@LaunchedEffect
         if (open.eventScheduleEstimatedEnd != null &&
-            (open.stopMs <= now || (channel.key in cachedPrograms && (scheduledPrograms[channel.key] != open ||
-                open !in EventGuidePrograms.merge(channel, programs[channel.key].orEmpty(), open))))
+            (open.stopMs <= now || (channel.key !in cachedPrograms && modernGuide == null) ||
+                // The Modern guide keeps a show open after its row scrolls out of the loaded range.
+                (channel.key in cachedPrograms && (scheduledPrograms[channel.key] != open ||
+                    open !in EventGuidePrograms.merge(channel, programs[channel.key].orEmpty(), open))))
         ) detail = null
     }
 
