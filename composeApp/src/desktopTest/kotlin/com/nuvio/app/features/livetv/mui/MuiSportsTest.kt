@@ -1,6 +1,7 @@
 package com.nuvio.app.features.livetv.mui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -46,7 +47,7 @@ class MuiSportsTest {
             val scene = ImageComposeScene(width, height, Density(1f))
             var frame = 0L
             fun paint(): ByteArray {
-                repeat(8) { frame += 40_000_000; scene.render(frame).close() }
+                repeat(14) { frame += 40_000_000; scene.render(frame).close(); Thread.sleep(4) }
                 return scene.render(frame).use { image -> assertNotNull(image.encodeToData(EncodedImageFormat.PNG)).use { it.bytes } }
             }
             fun key(key: Key) {
@@ -67,11 +68,9 @@ class MuiSportsTest {
                         MuiTheme {
                             var selected by remember { mutableStateOf<SportsEvent?>(null) }
                             val initial = remember { FocusRequester() }
-                            LaunchedEffect(Unit) { initial.requestFocus() }
-                            Column(Modifier.fillMaxSize().muiInput().muiScreenBackground().muiPageFrame().onPreviewKeyEvent {
-                                if (it.key != Key.Escape || it.type != KeyEventType.KeyDown || selected == null) false
-                                else { selected = null; log += "escape"; true }
-                            }) {
+                            LaunchedEffect(selected == null) { if (selected == null) muiTakeFocus(initial, firstDelayMs = 1) }
+                            Box(Modifier.fillMaxSize().muiInput().muiScreenBackground().muiPageFrame()) {
+                            Column(Modifier.fillMaxSize()) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                                     MuiMySpotlight(fixtures[5], SportsFollows(), emptyMap(), true, true, Modifier.weight(1f))
                                     SpotlightTable(fixtures[5], table, SportsFollows(), Modifier.width(360.dp).height(SPOTLIGHT_H))
@@ -79,7 +78,10 @@ class MuiSportsTest {
                                 GameRow("City Cup", fixtures, 5, emptyMap(), SportsCardDates(now, TimeZone.getDefault(), Locale.US),
                                     true, true, remember { LeagueBadgeWindow<coil3.Image>() },
                                     onGame = { log += "open:${it.id}" }, onMenu = { selected = it; log += "menu:${it.id}" }, initialFocus = initial)
-                                selected?.let { MuiText(it.title, size = 18) }
+                            }
+                            selected?.let { event -> SportsDrawer(event.title, { selected = null; log += "escape" }, wide = false) {
+                                MuiText(event.title, size = 18)
+                            } }
                             }
                         }
                     }
@@ -89,6 +91,8 @@ class MuiSportsTest {
                 scene.sendPointerEvent(PointerEventType.Move, point)
                 val hover = paint()
                 assertFalse(before.contentEquals(hover), "Hover must visibly highlight the match card")
+                val dir = System.getProperty("SPORTS_RENDER_DIR") ?: System.getenv("SPORTS_RENDER_DIR")
+                if (!dir.isNullOrBlank()) File(dir, "modern-sports-${width}x$height.png").apply { parentFile.mkdirs(); writeBytes(hover) }
                 click(point, PointerButton.Primary)
                 click(point, PointerButton.Secondary)
                 key(Key.Escape)
@@ -96,8 +100,6 @@ class MuiSportsTest {
                 key(Key.DirectionRight)
                 key(Key.Enter)
                 assertEquals("open:fixture-6", log.last())
-                val dir = System.getProperty("SPORTS_RENDER_DIR") ?: System.getenv("SPORTS_RENDER_DIR")
-                if (!dir.isNullOrBlank()) File(dir, "modern-sports-${width}x$height.png").apply { parentFile.mkdirs(); writeBytes(hover) }
             } finally { scene.close() }
         }
     }

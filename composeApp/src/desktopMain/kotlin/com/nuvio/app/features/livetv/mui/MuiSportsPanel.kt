@@ -185,7 +185,7 @@ internal fun MuiSportsLeague(leagueId: String, onBack: () -> Unit, actions: Spor
 @Composable
 internal fun SportsDrawer(title: String?, onClose: () -> Unit, wide: Boolean, content: @Composable () -> Unit) {
     val opener = remember { FocusRequester() }
-    if (title != null) LaunchedEffect(Unit) { muiTakeFocus(opener) }
+    if (title != null) LaunchedEffect(Unit) { muiTakeFocus(opener, firstDelayMs = 1) }
     MuiReturnFocusOnClose()
     BoxWithConstraints(Modifier.fillMaxSize().background(Mui.Scrim).muiClickOutside(onClose), contentAlignment = Alignment.CenterEnd) {
         val drawerWidth = if (wide) (maxWidth - 44.dp).coerceAtMost(1050.dp) else 370.dp
@@ -211,10 +211,21 @@ internal fun MuiSportsSidePanel(
             PanelScoreBand(event, now, use24h, hideScores)
         }
         table?.let { SpotlightTable(event, it, follows, Modifier.fillMaxWidth().height(SPOTLIGHT_H)) }
-        if (channels.isNotEmpty() && event.state != GameState.POST) {
-            val lead = remember(channels) { channels.maxByOrNull { it.score } }
-            if (lead != null) MuiText(stringResource(Res.string.msp_on_channel, shortChannelName(lead.channel.name)), size = 15, color = Mui.Dim)
-        }
+        if (event.state != GameState.POST) ChannelsCard(channels, onOpen)
         MuiPill(stringResource(Res.string.home_view_details), false, onClick = onOpen)
+    }
+}
+
+@Composable
+private fun PanelHeading(text: String) {
+    MuiText(text, size = 16, strong = true, color = Mui.Dim)
+}
+
+@Composable
+private fun ChannelsCard(channels: List<ChannelMatch>, onOpen: () -> Unit) {
+    if (channels.isEmpty()) return
+    Column(Modifier.fillMaxWidth().muiCard(16.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        PanelHeading(stringResource(Res.string.iptv_sports_league_networks))
+        ChannelsList(channels, onOpen)
     }
 }

@@ -33,3 +33,17 @@ internal fun NextMatchDayNote(text: String, sub: String) {
         if (sub.isNotBlank()) MuiText(sub, size = 15, color = Mui.Dim)
     }
 }
+
+@Composable
+internal fun ChannelsList(channels: List<ChannelMatch>, onOpen: () -> Unit) {
+    val ordered = remember(channels) { channels.sortedByDescending { it.score } }
+    ordered.take(3).forEach { match ->
+        MuiFocusBox(Modifier.fillMaxWidth(), scale = 1f, onClick = onOpen) {
+            Row(Modifier.fillMaxWidth().padding(5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MuiLogo(match.channel.logo, 26.dp, name = match.channel.name)
+                MuiText(shortChannelName(match.channel.name), size = 15, maxLines = 1)
+            }
+        }
+    }
+    if (ordered.size > 3) MuiText(stringResource(Res.string.iptv_sports_network_plus_more, ordered.size - 3), size = 14, color = Mui.Dim)
+}

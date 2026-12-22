@@ -27,6 +27,8 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 import java.util.Locale
+import com.nuvio.app.features.livetv.model.LiveChannel
+import com.nuvio.app.features.livetv.data.NowNext
 
 internal val SPOTLIGHT_H: Dp = 160.dp
 
@@ -146,6 +148,32 @@ internal fun SpotlightTable(ev: SportsEvent, st: Standings, follows: SportsFollo
                 MuiText("${r.pos}", size = 14, color = if (shade) Mui.Text else Mui.Dim, modifier = Modifier.width(26.dp))
                 MuiText(r.shortName.ifBlank { r.name }, size = 14, strong = shade, modifier = Modifier.weight(1f), maxLines = 1)
                 ptsKey?.let { k -> MuiText(r.values[k] ?: "", size = 14, strong = true) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MuiMyNowPlaying(
+    event: SportsEvent, channel: LiveChannel, now: Long, use24h: Boolean, hideScores: Boolean,
+    mayPlay: (LiveChannel) -> Boolean, onFullScreen: () -> Unit, onGamePage: () -> Unit, onStop: () -> Unit,
+) {
+    val programme = key(channel.key) {
+        produceState<NowNext?>(null, now / 60_000L) { value = SportsRepository.nowAndNext(listOf(channel.key))[channel.key] }.value
+    }
+    Row(Modifier.fillMaxWidth().height(SPOTLIGHT_H).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        SportsChannelPreview(event.id, channel, active = true, mayPlayChannel = mayPlay, onFullscreen = onFullScreen,
+            onClose = onStop, modifier = Modifier.width(SPOTLIGHT_H * 16f / 9f).fillMaxHeight())
+        Column(Modifier.weight(1f).fillMaxHeight().muiCard().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            MuiText(stringResource(Res.string.msp_now_playing), size = 13, strong = true, color = Mui.Dim)
+            MuiText(programme?.now?.title ?: event.title, size = 21, strong = true, maxLines = 1)
+            MuiText(channel.name, size = 15, color = Mui.Dim, maxLines = 1)
+            val sides = event.ordered(SportsCatalog.league(event.leagueId)?.sport ?: Sport.OTHER)
+            if (!hideScores && sides.size == 2 && event.hasScore) MuiText("${sides[0].score} – ${sides[1].score}", size = 18, strong = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MuiPill(stringResource(Res.string.iptv_guide_watch_full_screen), false, height = 34.dp, onClick = onFullScreen)
+                MuiPill(stringResource(Res.string.home_view_details), false, height = 34.dp, onClick = onGamePage)
+                MuiPill(stringResource(Res.string.msp_stop), false, height = 34.dp, onClick = onStop)
             }
         }
     }
