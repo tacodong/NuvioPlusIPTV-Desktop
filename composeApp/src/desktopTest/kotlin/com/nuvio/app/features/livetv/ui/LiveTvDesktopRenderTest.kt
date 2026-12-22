@@ -270,9 +270,11 @@ class LiveTvDesktopRenderTest {
             var replay: EpgProgram? = null
             scene(width, height) {
                 MuiLiveTvScreen(guide = true, switchTab = {}) {
-                    MuiArchiveSheet(fixture, now, onClose = {}, onReplay = { replay = it }, load = { _, _, _ -> listOf(archived) + (1..6).map { i ->
-                        archived.copy(title = "Archive show $i", startMs = archived.startMs - i * hour, stopMs = archived.stopMs - i * hour)
-                    } })
+                    MuiLiveTvOverlay {
+                        MuiArchiveSheet(fixture, now, onClose = {}, onReplay = { replay = it }, load = { _, _, _ -> listOf(archived) + (1..6).map { i ->
+                            archived.copy(title = "Archive show $i", startMs = archived.startMs - i * hour, stopMs = archived.stopMs - i * hour)
+                        } })
+                    }
                 }
             }.withScene {
                 val programme = text(archived.title)
