@@ -219,7 +219,13 @@ internal fun MuiGuide(
                                                         onFocus = { selection.value = GuideSelection(channel, program) },
                                                         onClick = { selection.value = GuideSelection(channel, program); preview.release { onProgram(channel, program) } },
                                                         replayable = program.stopMs <= now && LiveTvCatchup.isReplayable(channel, program, now),
-                                                        onEnter = { if (program.stopMs <= now && LiveTvCatchup.isReplayable(channel, program, now)) replay(channel, program) else play(channel) }, onLong = { programMenu = GuideSelection(channel, program) })
+                                                        onEnter = {
+                                                            when {
+                                                                program.isLive(now) -> play(channel)
+                                                                program.stopMs <= now && LiveTvCatchup.isReplayable(channel, program, now) -> replay(channel, program)
+                                                                else -> preview.release { onProgram(channel, program) }
+                                                            }
+                                                        }, onLong = { programMenu = GuideSelection(channel, program) })
                                                 }
                                             }
                                         }
@@ -243,31 +249,34 @@ internal fun MuiGuide(
         LaunchedEffect(chromeCovered, showDates, channelMenu, programMenu, archive) {
             preview.covered = chromeCovered || showDates || channelMenu != null || programMenu != null || archive != null
         }
-        if (showDates) {
-            val zone = ZoneId.systemDefault()
-            val start = archiveDay(gridStart, zone)
-            val days = java.time.temporal.ChronoUnit.DAYS.between(start, archiveDay(gridEnd - 1, zone)).toInt()
-            MuiMenu(stringResource(Res.string.livetv_calendar), items = (0..days).map { i ->
-                val day = start.plusDays(i.toLong())
-                MuiItem(day.format(DateTimeFormatter.ofPattern("EEEE, MMM d"))) {
-                    showDates = false
-                    moveTo(day.atStartOfDay(zone).toInstant().toEpochMilli())
-                }
-            }, onClose = { showDates = false })
+        if (showDates || channelMenu != null || programMenu != null || archive != null) MuiLiveTvOverlay {
+            if (showDates) {
+                val zone = ZoneId.systemDefault()
+                val start = archiveDay(gridStart, zone)
+                val days = java.time.temporal.ChronoUnit.DAYS.between(start, archiveDay(gridEnd - 1, zone)).toInt()
+                MuiMenu(stringResource(Res.string.livetv_calendar), items = (0..days).map { i ->
+                    val day = start.plusDays(i.toLong())
+                    MuiItem(day.format(DateTimeFormatter.ofPattern("EEEE, MMM d"))) {
+                        showDates = false
+                        moveTo(day.atStartOfDay(zone).toInstant().toEpochMilli())
+                    }
+                }, onClose = { showDates = false })
+            }
+            channelMenu?.let { channel ->
+                MuiChannelOptions(channel, onClose = { channelMenu = null }, onMore = { channelMenu = null; preview.release { onOptions(channel) } },
+                    onPast = ({ channelMenu = null; archive = channel }).takeIf { channel.catchup != null },
+                    onRestart = { program -> channelMenu = null; replay(channel, program) },
+                    onPlay = { channelMenu = null; play(channel) })
+            }
+            programMenu?.let { (channel, program) ->
+                if (program != null) MuiGuideShowMenu(channel, program,
+                    onClose = { programMenu = null }, onDetails = { programMenu = null; preview.release { onProgram(channel, program) } },
+                    onReplay = ({ programMenu = null; replay(channel, program) }).takeIf { LiveTvCatchup.isReplayable(channel, program, now) })
+            }
+            archive?.let { channel -> MuiArchiveSheet(channel, now, onClose = { archive = null }, onReplay = {
+                archive = null; replay(channel, it)
+            }) }
         }
-        channelMenu?.let { channel ->
-            MuiChannelOptions(channel, onClose = { channelMenu = null }, onMore = { channelMenu = null; preview.release { onOptions(channel) } },
-                onPast = ({ channelMenu = null; archive = channel }).takeIf { channel.catchup != null },
-                onPlay = { channelMenu = null; play(channel) })
-        }
-        programMenu?.let { (channel, program) ->
-            if (program != null) MuiGuideShowMenu(channel, program,
-                onClose = { programMenu = null }, onDetails = { programMenu = null; preview.release { onProgram(channel, program) } },
-                onReplay = ({ programMenu = null; replay(channel, program) }).takeIf { LiveTvCatchup.isReplayable(channel, program, now) })
-        }
-        archive?.let { channel -> MuiArchiveSheet(channel, now, onClose = { archive = null }, onReplay = {
-            archive = null; replay(channel, it)
-        }) }
     }
 }
 

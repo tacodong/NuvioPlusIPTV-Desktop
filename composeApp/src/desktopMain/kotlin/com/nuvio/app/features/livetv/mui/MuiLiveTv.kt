@@ -41,6 +41,25 @@ import org.jetbrains.compose.resources.stringResource
 
 internal val LocalMuiLiveTvCovered = compositionLocalOf { false }
 
+private class MuiOverlayHost {
+    var render by mutableStateOf<(@Composable () -> Unit)?>(null)
+}
+
+private val LocalMuiOverlayHost = compositionLocalOf<MuiOverlayHost?> { null }
+
+@Composable
+internal fun MuiLiveTvOverlay(content: @Composable () -> Unit) {
+    val host = LocalMuiOverlayHost.current
+    if (host == null) content() else {
+        val latest by rememberUpdatedState(content)
+        val render: @Composable () -> Unit = remember { { latest() } }
+        DisposableEffect(host) {
+            host.render = render
+            onDispose { if (host.render === render) host.render = null }
+        }
+    }
+}
+
 @Composable
 internal fun MuiLiveTvScreen(
     modifier: Modifier = Modifier, guide: Boolean, switchTab: () -> Unit,
@@ -49,7 +68,9 @@ internal fun MuiLiveTvScreen(
 ) {
     var display by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
+    val host = remember { MuiOverlayHost() }
     val close = when {
+        host.render != null -> null
         modalOpen -> null
         display -> ({ display = false })
         more -> ({ more = false })
@@ -78,8 +99,9 @@ internal fun MuiLiveTvScreen(
                     Spacer(Modifier.width(8.dp))
                     MuiTopClock()
                 }
-                CompositionLocalProvider(LocalMuiLiveTvCovered provides (display || more || modalOpen)) { content() }
+                CompositionLocalProvider(LocalMuiLiveTvCovered provides (display || more || modalOpen), LocalMuiOverlayHost provides host) { content() }
             }
+            host.render?.invoke()
             if (display) MuiGuideDisplayPanel(onClose = { display = false })
             if (more) MuiMenu(stringResource(Res.string.mui_options), items = overflow.map { action ->
                 MuiItem(action.label, icon = action.icon) { more = false; action.action() }
@@ -190,17 +212,20 @@ internal fun MuiBrowse(
             if (settings.showProgramDetails) PreviewInfo(selection, byKey, channels.firstOrNull(), now, generation,
                 onPlay, onOpenGuide, { options = it }, Modifier.weight(387f), listingFor)
         }
-        options?.let { ch ->
-            MuiChannelOptions(ch, onClose = { options = null }, onMore = { options = null; onChannelActions(ch) },
-                onPast = { options = null; archive = ch }.takeIf { ch.catchup != null }, onPlay = {
-                    options = null; onPlay(ch, null)
-                })
+        if (options != null || categoryOptions != null || archive != null) MuiLiveTvOverlay {
+            options?.let { ch ->
+                MuiChannelOptions(ch, onClose = { options = null }, onMore = { options = null; onChannelActions(ch) },
+                    onPast = { options = null; archive = ch }.takeIf { ch.catchup != null },
+                onRestart = { program -> options = null; onReplay(ch, program) }, onPlay = {
+                        options = null; onPlay(ch, null)
+                    })
+            }
+            categoryOptions?.let { section ->
+                MuiCategoryOptions(section, onClose = { categoryOptions = null }, onManage = { categoryOptions = null; onGroupActions(section) },
+                    onFavorites = ({ categoryOptions = null; onPickFavorites(section) }).takeIf { section.channels.isNotEmpty() })
+            }
+            archive?.let { channel -> MuiArchiveSheet(channel, now, onClose = { archive = null }, onReplay = { p -> archive = null; onReplay(channel, p) }) }
         }
-        categoryOptions?.let { section ->
-            MuiCategoryOptions(section, onClose = { categoryOptions = null }, onManage = { categoryOptions = null; onGroupActions(section) },
-                onFavorites = ({ categoryOptions = null; onPickFavorites(section) }).takeIf { section.channels.isNotEmpty() })
-        }
-        archive?.let { channel -> MuiArchiveSheet(channel, now, onClose = { archive = null }, onReplay = { p -> archive = null; onReplay(channel, p) }) }
     }
 }
 
@@ -227,7 +252,7 @@ private fun PreviewInfo(selection: State<LiveChannel?>, byKey: Map<String, LiveC
             Row(Modifier.fillMaxWidth().onDesktopHorizontalWheel { horizontal.dispatchRawDelta(it) }.horizontalScroll(horizontal),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MuiTopRound(Icons.Filled.PlayArrow, stringResource(Res.string.livetv_tv_guide_watch_channel)) { onPlay(channel, listing?.now?.title) }
-                MuiTopRound(Icons.Filled.MoreHoriz, stringResource(Res.string.mui_options)) { onOptions(channel) }
+                MuiTopRound(Icons.Filled.MoreHoriz, stringResource(Res.string.mui_options), modifier = Modifier.testTag("modern-browser-options")) { onOptions(channel) }
                 MuiTopRound(Icons.Filled.CalendarViewDay, stringResource(Res.string.mui_guide), onClick = onOpenGuide)
             }
         } else MuiText(stringResource(Res.string.livetv_no_results), size = 18)

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -131,7 +133,7 @@ class LiveTvDesktopRenderTest {
             var menu by mutableStateOf<LiveChannel?>(null)
             var plays = 0
             scene(width, height) {
-                MuiLiveTvScreen(guide = false, switchTab = {}) {
+                MuiLiveTvScreen(guide = false, switchTab = {}, actions = listOf(LiveTvModernAction(Icons.Filled.Search, "Search channels") {})) {
                     val categories = listOf(LiveGroupSection(ChannelGroup(ChannelGroup.ALL, "All channels", channels.size, special = true), channels)) +
                         sections.map { if (it.group.id == news.group.id) it.copy(group = it.group.copy(title = "Canada | News & Local")) else it }
                     MuiBrowse(categories, news, null, setOf(channels.first().key), now, 0, rememberLazyListState(),
@@ -148,6 +150,12 @@ class LiveTvDesktopRenderTest {
                 click(channel.boundsInRoot.center, PointerButton.Secondary)
                 png("channel-context", width, height)
                 assertTrue(text("Hide channel").boundsInWindow.width < 540)
+                key(Key.Escape)
+                click(channel.boundsInRoot.center, PointerButton.Secondary)
+                text("Hide channel")
+                key(Key.Escape)
+                click(tagged("modern-browser-options").boundsInRoot.center)
+                text("Hide channel")
                 click(text("More actions").boundsInRoot.center)
                 assertEquals(channels.first().key, menu?.key)
                 assertEquals(0, plays)
@@ -156,10 +164,30 @@ class LiveTvDesktopRenderTest {
     }
 
     @Test
+    fun guideCategoryOptionsDrawerCoversChrome() {
+        for ((width, height) in wideSizes) {
+            scene(width, height) {
+                MuiLiveTvScreen(guide = false, switchTab = {}) {
+                    MuiBrowse(sections, news, null, emptySet(), now, 0, rememberLazyListState(), mapOf("fixture" to "Sample IPTV"),
+                        onGroup = {}, onGroupActions = {}, onPickFavorites = {}, onPlay = { _, _ -> }, onChannelActions = {},
+                        onOpenGuide = {}, onReplay = { _, _ -> }, onRefresh = null, listingFor = { key, _, _ -> schedule[key] })
+                }
+            }.withScene {
+                click(tagged("modern-category:${news.group.id}").boundsInRoot.center, PointerButton.Secondary)
+                assertTrue(text("Category options").boundsInRoot.top < 110f)
+                text("Sort categories")
+                png("guide-category-options", width, height)
+                key(Key.Escape)
+            }
+        }
+    }
+
+    @Test
     fun guideFocusPlaybackAndScroll() {
         val snappedStart = now - now % LiveTvGuideHalfHourMs
         val snappedOffset = ((snappedStart - start) / LiveTvGuideHalfHourMs).toInt() * 108
-        val firstChannel = channels.first()
+        val firstChannel = channels.first().copy(catchup = CatchupInfo("default", "https://fixture.invalid/archive/{utc}", 3))
+        val guideChannels = listOf(firstChannel) + channels.drop(1)
         val onNow = guide.getValue(firstChannel.key).first { it.isLive(now) }
         val next = guide.getValue(firstChannel.key).first { it.startMs >= onNow.stopMs }
         for ((width, height) in wideSizes) {
@@ -167,10 +195,12 @@ class LiveTvDesktopRenderTest {
             val opened = mutableListOf<Pair<String, EpgProgram>>()
             val menus = mutableListOf<String>()
             val olderStart = start - 24 * hour
+            val earlierShow = EpgProgram(olderStart, olderStart + hour, "Earlier Headline", "An invented archive episode")
+            val archiveGrid = guide + (channels[5].key to emptyList()) + (firstChannel.key to (listOf(earlierShow) + guide.getValue(firstChannel.key)))
             val scroll = ScrollState(snappedOffset + 24 * 216)
             scene(width, height) {
-                MuiLiveTvScreen(guide = true, switchTab = {}) {
-                    MuiGuide(channels, guide + (channels[5].key to emptyList()), setOf(firstChannel.key), olderStart, end, now,
+                MuiLiveTvScreen(guide = true, switchTab = {}, actions = listOf(LiveTvModernAction(Icons.Filled.Search, "Search channels") {})) {
+                    MuiGuide(guideChannels, archiveGrid, setOf(firstChannel.key), olderStart, end, now,
                         scroll, rememberLazyListState(), emptyList(), null, emptyMap(), {},
                         onPlay = { played += it.key }, onProgram = { channel, p -> opened += channel.key to p },
                         onOptions = { menus += it.key }, onReplay = { _, _ -> }, modifier = Modifier.weight(1f),
@@ -198,10 +228,12 @@ class LiveTvDesktopRenderTest {
                 assertTrue(opened.isEmpty(), "Hover previews details without opening a dialog")
                 click(cell.boundsInRoot.center)
                 assertEquals(listOf(firstChannel.key to onNow), opened)
-                key(Key.DirectionRight); key(Key.DirectionRight)
+                key(Key.Enter)
+                assertEquals(listOf(firstChannel.key), played, "Enter tunes a live show")
+                key(Key.DirectionRight)
                 assertEquals(next.title, tagged("modern-show-title").config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text)
                 key(Key.Enter)
-                assertEquals(listOf(firstChannel.key), played)
+                assertEquals(firstChannel.key to next, opened.last(), "Enter opens details on a future show")
                 click(first.boundsInRoot.center, PointerButton.Secondary)
                 assertTrue(text("More actions").boundsInRoot.width > 0)
                 click(text("More actions").boundsInRoot.center)
@@ -224,6 +256,7 @@ class LiveTvDesktopRenderTest {
                 click(text(yesterday).boundsInRoot.center)
                 repeat(3) { renderFrame() }
                 assertTrue(scroll.value < before, "Day picker moves the grid to the preceding day")
+                text("Earlier Headline")
                 png("guide-earlier-day", width, height)
             }
         }
@@ -237,7 +270,9 @@ class LiveTvDesktopRenderTest {
             var replay: EpgProgram? = null
             scene(width, height) {
                 MuiLiveTvScreen(guide = true, switchTab = {}) {
-                    MuiArchiveSheet(fixture, now, onClose = {}, onReplay = { replay = it }, load = { _, _, _ -> listOf(archived) })
+                    MuiArchiveSheet(fixture, now, onClose = {}, onReplay = { replay = it }, load = { _, _, _ -> listOf(archived) + (1..6).map { i ->
+                        archived.copy(title = "Archive show $i", startMs = archived.startMs - i * hour, stopMs = archived.stopMs - i * hour)
+                    } })
                 }
             }.withScene {
                 val programme = text(archived.title)
