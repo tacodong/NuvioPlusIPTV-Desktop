@@ -229,3 +229,16 @@ private fun probeText(status: SportsProbeStatus?): String? = when (status) {
     SportsProbeStatus.CHECKING -> stringResource(Res.string.sports_channel_check_checking)
     else -> null
 }
+
+@Composable
+private fun ChannelCount(title: String, count: Int) {
+    MuiText(if (count > 0) "$title · $count" else title, size = 14, strong = true, color = Mui.Dim)
+}
+
+@Composable
+internal fun GameChannelHeader(title: String, count: Int, controls: @Composable () -> Unit) {
+    GameHorizontalRow {
+        ChannelCount(title, count)
+        controls()
+    }
+}

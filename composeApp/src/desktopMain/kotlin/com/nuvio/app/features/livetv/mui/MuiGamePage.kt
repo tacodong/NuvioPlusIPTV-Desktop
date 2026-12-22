@@ -65,7 +65,8 @@ internal fun MuiGamePage(page: SportsGamePageData) {
                 GameHeader(ev, league, sides, sides.size == 2, page.use24h, page.hideScores,
                     page.onTeam, page.extras, page.table, page.now, compact)
             }
-            val watchRows = SportsGameWatchRows(channel = { GameChannelRow(it) }, replay = { match, label, play -> HighlightsRow(match, label, play) })
+            val watchRows = SportsGameWatchRows(channel = { GameChannelRow(it) }, replay = { match, label, play -> HighlightsRow(match, label, play) },
+                heading = { title, count, controls -> GameChannelHeader(title, count, controls) })
             LaunchedEffect(page.active, page.modalOpen) {
                 if (page.active && !page.modalOpen) {
                     if (!restoreTabFocus || !runCatching { tabFocus[tabs[tabIndex].title]?.requestFocus() ?: false }.getOrDefault(false)) {
@@ -97,7 +98,17 @@ internal fun MuiGamePage(page: SportsGamePageData) {
                         val focus = tabFocus.getOrPut(tab.title) { FocusRequester() }
                         val pick = { tabKey = if (index == 0) "watch" else tab.title }
                         MuiPill(tab.title, tabIndex == index, height = 42.dp, off = Color.Transparent,
-                            requester = focus,
+                            modifier = Modifier.onPreviewKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                val next = when (event.key) {
+                                    Key.DirectionLeft -> index - 1
+                                    Key.DirectionRight -> index + 1
+                                    else -> return@onPreviewKeyEvent false
+                                }
+                                val target = tabs.getOrNull(next) ?: return@onPreviewKeyEvent false
+                                tabKey = if (next == 0) "watch" else target.title
+                                tabFocus[target.title]?.requestFocus() == true
+                            }, requester = focus,
                             vector = gameTabIcon(tab.title, index == 0, ev.state == GameState.POST),
                             onFocusChange = { if (it && MuiInput.keyboard) { restoreTabFocus = true; pick() } }, onClick = { focus.requestFocus(); pick() })
                     }

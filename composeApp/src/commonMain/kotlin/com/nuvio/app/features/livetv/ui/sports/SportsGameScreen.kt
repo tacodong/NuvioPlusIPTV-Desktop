@@ -334,6 +334,7 @@ internal data class SportsGameRecording(
 internal data class SportsGameWatchRows(
     val channel: @Composable (SportsGameChannel) -> Unit,
     val replay: @Composable (ChannelMatch, String?, () -> Unit) -> Unit,
+    val heading: @Composable (String, Int, @Composable () -> Unit) -> Unit,
 )
 
 internal data class SportsGameFixOption(val label: String, val hint: String? = null, val enabled: Boolean = true, val onClick: () -> Unit)
@@ -666,6 +667,9 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
     val plays = rememberScoringPlays(ev, hide)
     val extras = rememberGameExtras(ev, settings.scoreDelaySeconds)
     val tables by repo.standings.collectAsStateWithLifecycle()
+    val gameTable by produceState<Standings?>(null, ev.id, ev.state, ev.home?.score, ev.away?.score, settings.scoreDelaySeconds, hide) {
+        value = if (sportsGameRenderer != null && !hide) repo.matchCenterStandings(ev)?.table else null
+    }
     LaunchedEffect(ev.leagueId, ev.state) {
         if (!hide && league != null && repo.mayHaveTable(league)) runCatching { repo.standings(ev.leagueId) }
     }
@@ -889,8 +893,17 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
         }
     } else null
     // Keep channel keys and listState together: the probe scheduler reads the visible rows.
+    var otherRegions by remember(ev.id, settings.channelRegion) { mutableStateOf(false) }
+    val regionRows = remember(suggestedRows, settings.channelRegion) {
+        suggestedRows.filter { row ->
+            val match = row.match
+            match.score >= 150 || match.channel.sourceId == SportsAddonSource.SOURCE_ID || ChannelRegions.includes(match.channel, settings.channelRegion)
+        }
+    }
     val watchOn: LazyListScope.(SportsGameWatchRows?) -> Unit = { modernRows ->
         val modern = modernRows != null
+        val regionCount = suggestedRows.size - regionRows.size
+        val displayRows = if (modern && !otherRegions && regionRows.isNotEmpty()) regionRows else suggestedRows
         // ---- a finished game: replays and highlights first
         if (ev.state == GameState.POST) {
             if (modern) item("finished-live") { FinishedGameLiveChannelAction(if (hide) ev.copy(title = safeTitle) else ev, now, gameMatches, hasChannels, actions.onPlay) }
@@ -1015,7 +1028,8 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
                         }
                     }
                 }
-                if (sportsDesktopSkin) YourChannels(if (modern) null else watch, controls)
+                if (modernRows != null) modernRows.heading(stringResource(Res.string.livetv_sports_watch_on), displayRows.size, controls)
+                else if (sportsDesktopSkin) YourChannels(watch, controls)
                 else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6)) {
                     SectionHeading(stringResource(Res.string.livetv_sports_watch_on).uppercase(), null, modifier = Modifier.weight(1f))
                     controls()
@@ -1034,7 +1048,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
             if (checkEnabled && suggestedRows.isNotEmpty()) {
                 item(key = "channels-checked") { ChannelCheckSummary(suggestedRows.map { probeResults[it.match.channel.key] }, now) }
             }
-            items(suggestedRows, key = { "c:" + it.match.channel.key }) { row ->
+            items(displayRows, key = { "c:" + it.match.channel.key }) { row ->
                 val m = row.match
                 val guide = if (m.channel.sourceId == SportsAddonSource.SOURCE_ID || ev.state == GameState.POST) null else guideLine(ev, m, guideNow[m.channel.key], now, use24h)
                 if (modernRows != null) {
@@ -1053,6 +1067,13 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
                             }
                         },
                     )
+                }
+            }
+            if (modernRows != null && regionCount > 0 && regionRows.isNotEmpty()) item("channels-other-regions") {
+                val heading = if (otherRegions) stringResource(ChannelRegions.shortName(settings.channelRegion))
+                    else stringResource(Res.string.iptv_sports_region_all)
+                modernRows.heading(heading, regionCount) {
+                    Chip(label = heading, selected = otherRegions, onClick = { otherRegions = !otherRegions })
                 }
             }
         }
@@ -1107,7 +1128,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
             if (!hide && league != null && repo.mayHaveTable(league)) add(SportsGameAction("table", stringResource(Res.string.livetv_sports_match_table)) { actions.onOpenLeague(league) })
             if (gameMatches.size > 1) add(SportsGameAction("region", stringResource(ChannelRegions.shortName(settings.channelRegion)), settings.channelRegion.isNotBlank()) { regionPick = true })
         }
-        renderer.Render(SportsGamePageData(ev, now, use24h, hide, extras, plays, tables[ev.leagueId], strip, onPickGame,
+        renderer.Render(SportsGamePageData(ev, now, use24h, hide, extras, plays, gameTable, strip, onPickGame,
             { teamSheet = it }, modernActions, backLabel, onBack, active,
             askRecord || fixing || regionPick || channelMenu != null || teamSheet != null,
             if (previewKey != null) ({ previewKey = null }) else null, videoSlot, listState, tabs, watchOn,

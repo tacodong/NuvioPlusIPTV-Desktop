@@ -113,15 +113,6 @@ class SportsDesktopGameRenderTest {
             "Stats" to "Shots", "Line-ups" to "Fixture Keeper", "Head to Head" to "Last meeting: Fixture 4–1",
             "Win Chance" to "WIN PROBABILITY", "Table" to "FIXTURE DIVISION", "Match Info" to "Fixture Official",
             "Replays & highlights" to "Spoiler Video: 4–1", "Top Players" to "Fixture Captain")
-        MuiInput.keyboard = true
-        render(Viewport(1440, 900), { Fixture("soccer") }) {
-            frame().close()
-            selectTab("Channels")
-            for ((label, marker) in expected.entries.drop(1)) {
-                key(Key.DirectionRight)
-                assertNotNull(nodes().text(marker), "Keyboard: $label")
-            }
-        }
         for (size in listOf(Viewport(1440, 900), Viewport(1000, 650))) {
             render(size, { Fixture("soccer") }) {
                 frame().close()
@@ -148,6 +139,15 @@ class SportsDesktopGameRenderTest {
         }
         render(Viewport(1440, 900), { EventFixture(false, racing = true) }) {
             selectTab("Results"); assertNotNull(nodes().text("Fixture Driver")); writeTab("racing-1440-900")
+        }
+        MuiInput.keyboard = true
+        render(Viewport(1440, 900), { Fixture("soccer") }) {
+            frame().close()
+            selectTab("Channels")
+            for ((label, marker) in expected.entries.drop(1)) {
+                key(Key.DirectionRight)
+                assertNotNull(nodes().text(marker), "Keyboard: $label")
+            }
         }
     }
 
