@@ -193,7 +193,7 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
                                 onLong = { movingSport = sport }, onClick = { page = "all"; sportName = sport.name; selectedCard = null })
                         }
                         if ("@ufc" !in hiddenSports) item("ufc") {
-                            MuiTopRound(Icons.Filled.SportsMma, "UFC", selected = page == "ufc", showName = page == "ufc",
+                            MuiTopRound(Icons.Filled.SportsMma, "UFC", selected = page == "ufc", showName = true,
                                 onLong = { manageBar = true }) { page = "ufc"; sportName = null; selectedCard = null }
                         }
                     }
@@ -350,6 +350,12 @@ private fun MyRows(
     val badges = remember { LeagueBadgeWindow<coil3.Image>() }
     var highlighted by remember { mutableStateOf<SportsEvent?>(null) }
     val hero = highlighted?.let { ev -> known.firstOrNull { it.id == ev.id } } ?: page.heroes.firstOrNull()
+    val combined = remember(page) { page.rows.firstOrNull { it.kind == SportsRow.Kind.UPCOMING } }
+    val upcoming = remember(page, dates) {
+        page.rows.asSequence().flatMap { it.events.asSequence() }
+            .filter { it.state == GameState.PRE && it.startMs >= dates.tomorrow }
+            .distinctBy { it.id }.sortedBy { it.startMs }.take(24).toList()
+    }
     SportsColumn(spacing = 19.dp) {
         if (hero != null && !showingPreview) item("spotlight") {
             MuiFocusBox(shape = RoundedCornerShape(20.dp), scale = 1f, onLong = { onMenu(hero) }, onClick = { onGame(hero) }) {
@@ -357,13 +363,12 @@ private fun MyRows(
             }
         }
         if (follows.isEmpty) item("pick") { MuiPill(stringResource(Res.string.mfo_pick_your_teams), false, onClick = onPick) }
-        val combined = page.rows.firstOrNull { it.kind == SportsRow.Kind.UPCOMING }
         if (combined != null) {
             val live = combined.events.filter { it.state == GameState.LIVE || it.startMs < dates.tomorrow }
-            val upcoming = combined.events.filterNot { it.state == GameState.LIVE || it.startMs < dates.tomorrow }
             if (live.isNotEmpty()) item("today") { LiveTodayRow(live, matches, dates, use24h, settings.hideScores, badges, onGame, onMenu, { highlighted = it }, focus) }
-            if (upcoming.isNotEmpty()) item("upcoming") { GameRow(stringResource(Res.string.livetv_sports_upcoming), upcoming, 0, matches, dates, use24h, settings.hideScores, badges, onGame, onMenu, onHighlight = { highlighted = it }, focus = focus, rowKey = "upcoming") }
+
         }
+        if (upcoming.isNotEmpty()) item("upcoming") { GameRow(stringResource(Res.string.livetv_sports_upcoming), upcoming, 0, matches, dates, use24h, settings.hideScores, badges, onGame, onMenu, onHighlight = { highlighted = it }, focus = focus, rowKey = "upcoming") }
         items(page.rows.filter { it.kind != SportsRow.Kind.UPCOMING }, key = { it.key }) { row ->
             val last = row.events.lastOrNull { it.state == GameState.POST }
             GameRow(row.title, row.events, row.startAt(now), matches, dates, use24h, settings.hideScores, badges, onGame, onMenu, last,

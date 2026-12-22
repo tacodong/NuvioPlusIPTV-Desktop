@@ -179,6 +179,10 @@ class MuiSportsTest {
                 }
                 var frame = 0L
                 repeat(32) { frame += 30_000_000; scene.render(frame).close(); Thread.sleep(5) }
+                if (name == "my-sports") {
+                    scene.sendPointerEvent(PointerEventType.Move, Offset(width * .12f, if (width == 1440) 392f else 307f))
+                    repeat(8) { frame += 30_000_000; scene.render(frame).close(); Thread.sleep(4) }
+                }
                 scene.render(frame).use { image ->
                     assertNotNull(image.encodeToData(EncodedImageFormat.PNG)).use { encoded ->
                         File(output, "modern-$name-${width}x$height.png").writeBytes(encoded.bytes)
