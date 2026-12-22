@@ -135,6 +135,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.livetv_guide_all
 import nuvio.composeapp.generated.resources.mobile_videos_enabled
 import nuvio.composeapp.generated.resources.mobile_music_enabled
 import nuvio.composeapp.generated.resources.livetv_add_playlist
@@ -425,18 +426,27 @@ fun LiveTvScreen(
 
     if (wide) {
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val channelSections = if (modern != null && settings.showAllChannelsGroup) {
+            val allTitle = stringResource(Res.string.livetv_guide_all)
+            remember(sections, state.visible, playlistId, allTitle) {
+                val all = state.visible.filter { playlistId == null || it.sourceId == playlistId }
+                val section = LiveGroupSection(ChannelGroup(ChannelGroup.ALL, allTitle, all.size, special = true), all)
+                val builtIns = sections.takeWhile { it.group.special }
+                builtIns + section + sections.drop(builtIns.size)
+            }
+        } else sections
         val content: @Composable ColumnScope.() -> Unit = {
             header()
             if (!state.hasSources) {
                 EmptyLiveTv(onOpenSettings, wide = true)
             } else {
-                val selected = sections.firstOrNull { it.group.id == selectedGroupId && !it.group.locked }
-                    ?: sections.firstOrNull { !it.group.locked && it.channels.isNotEmpty() }
-                    ?: sections.firstOrNull { !it.group.locked }
+                val selected = channelSections.firstOrNull { it.group.id == selectedGroupId && !it.group.locked }
+                    ?: channelSections.firstOrNull { !it.group.locked && it.channels.isNotEmpty() }
+                    ?: channelSections.firstOrNull { !it.group.locked }
                 val isSearching = searching && query.isNotBlank()
                 val renderer = platformLiveTvModernChannels
                 if (renderer != null) renderer.Render(
-                    sections, selected, searchResults.takeIf { isSearching }, state.favoriteKeys, now, generation,
+                    channelSections, selected, searchResults.takeIf { isSearching }, state.favoriteKeys, now, generation,
                     wideChannelScroll, playlistNames, onGroup = { section ->
                         if (section.group.locked) unlockGroup = section.group else {
                             selectedGroupId = section.group.id
@@ -494,7 +504,7 @@ fun LiveTvScreen(
                 if (isMultiviewSupported) add(LiveTvModernAction(Icons.Filled.Dashboard, stringResource(Res.string.livetv_ui_multiview), onOpenMultiview))
                 if (!menuInUse) {
                     if (sportsOn) add(LiveTvModernAction(Icons.Filled.EmojiEvents, stringResource(Res.string.livetv_sports), onOpenSports))
-                    if (showRecordings) add(LiveTvModernAction(Icons.Filled.FiberManualRecord, stringResource(Res.string.livetv_recordings), onOpenRecordings))
+                    add(LiveTvModernAction(Icons.Filled.FiberManualRecord, stringResource(Res.string.livetv_recordings), onOpenRecordings))
                 }
             }
             val more = buildList {

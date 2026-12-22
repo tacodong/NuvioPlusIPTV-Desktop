@@ -49,20 +49,23 @@ internal fun MuiShowText(channel: LiveChannel, program: EpgProgram?, now: Long, 
     val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
     val hidden = remember(settings.guideInfoHidden) { settings.guideInfoHidden.split(',').toSet() }
     if ("channel" !in hidden) MuiText(listOfNotNull(channel.name, channel.sourceName.takeIf { settings.showPlaylistInInfo && it.isNotBlank() }).joinToString(" · "), size = 16, color = Mui.Dim)
-    if ("title" !in hidden) MuiText(program?.title ?: channel.name, modifier = Modifier.testTag("modern-show-title"), size = 26, strong = true, maxLines = 2)
+    val airing = program?.isLive(now) == true
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if ("title" !in hidden) MuiText(program?.title ?: channel.name, modifier = Modifier.weight(1f, fill = false).testTag("modern-show-title"),
+            size = 26, strong = true, maxLines = 2)
+        if (airing && "tags" !in hidden) MuiLiveTag(text = stringResource(Res.string.livetv_tv_guide_live_tag))
+    }
     if (program == null) {
         MuiText(stringResource(Res.string.mui_no_guide_for_this_channel), size = 15, color = Mui.Dim)
         return
     }
-    val airing = program.isLive(now)
-    if (airing && "tags" !in hidden) MuiLiveTag(text = stringResource(Res.string.livetv_tv_guide_live_tag))
     val meta = listOfNotNull(
         if ("time" !in hidden) "${formatClock(program.startMs, Mui.use24h)} – ${formatClock(program.stopMs, Mui.use24h)}" else null,
         if (airing && "left" !in hidden) stringResource(Res.string.livetv_tv_guide_minutes_left, ((program.stopMs - now + 59_999) / 60_000).toInt()) else null,
         program.category.takeUnless { "category" in hidden },
     ).joinToString(" · ")
     if (meta.isNotBlank()) MuiText(meta, size = 15, color = Mui.Dim)
-    if (airing && "progress" !in hidden) MuiProgress(program.progress(now), Modifier.fillMaxWidth().widthIn(max = 320.dp).padding(vertical = 7.dp))
+    if (airing && "progress" !in hidden) MuiProgress(program.progress(now), Modifier.widthIn(max = 320.dp).fillMaxWidth().padding(vertical = 7.dp))
     if ("description" !in hidden) program.descriptionText?.takeIf { it.isNotBlank() }?.let {
         MuiText(it, Modifier.padding(top = 4.dp), size = 15, color = Mui.Dim, maxLines = detailsLines)
     }

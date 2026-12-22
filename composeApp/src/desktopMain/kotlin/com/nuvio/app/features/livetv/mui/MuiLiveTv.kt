@@ -74,6 +74,8 @@ internal fun MuiLiveTvScreen(
                     actions.forEach { MuiTopRound(it.icon, it.label, onClick = it.action) }
                     MuiTopRound(Icons.Filled.Settings, stringResource(Res.string.mui_disp_title), modifier = Modifier.testTag("modern-display-button")) { display = true }
                     if (overflow.isNotEmpty()) MuiTopRound(Icons.Filled.MoreHoriz, stringResource(Res.string.mui_options)) { more = true }
+                    Spacer(Modifier.width(8.dp))
+                    MuiTopClock()
                 }
                 CompositionLocalProvider(LocalMuiLiveTvCovered provides (display || more || modalOpen)) { content() }
             }
@@ -149,38 +151,40 @@ internal fun MuiBrowse(
         if (lastGroup != selected?.group?.id || results != null) listState.scrollToItem(0)
         lastGroup = selected?.group?.id
     }
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(17.dp)) {
-        if (sections.isNotEmpty()) MuiCategoryList(sections.map { it.group }, selected?.group?.id.takeUnless { results != null }, names,
-            Modifier.weight(260f), onGroup = { sectionById[it]?.let(onGroup) }, onActions = { categoryOptions = sectionById[it] })
-        Box(Modifier.weight(458f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(Mui.Card)) {
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(end = 9.dp), contentPadding = PaddingValues(7.dp)) {
-                if (channels.isEmpty()) item {
-                    MuiText(stringResource(Res.string.livetv_no_results), size = 17, modifier = Modifier.padding(12.dp))
-                    onRefresh?.let { MuiPill(stringResource(Res.string.livetv_update_now), false, onClick = it) }
+    Box(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(17.dp)) {
+            if (sections.isNotEmpty()) MuiCategoryList(sections.map { it.group }, selected?.group?.id.takeUnless { results != null }, names,
+                Modifier.weight(260f), onGroup = { sectionById[it]?.let(onGroup) }, onActions = { categoryOptions = sectionById[it] })
+            Box(Modifier.weight(458f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(Mui.Card)) {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(end = 9.dp), contentPadding = PaddingValues(7.dp)) {
+                    if (channels.isEmpty()) item {
+                        MuiText(stringResource(Res.string.livetv_no_results), size = 17, modifier = Modifier.padding(12.dp))
+                        onRefresh?.let { MuiPill(stringResource(Res.string.livetv_update_now), false, onClick = it) }
+                    }
+                    items(channels, key = { it.key }) { channel ->
+                        val listing = listingFor(channel.key, now, generation)
+                        ChannelRow(channel, listOfNotNull(listing?.now), now, playing = false, favorite = channel.key in favorites,
+                            requester = null, settings = settings, modifier = Modifier.testTag("modern-browser-channel:${channel.key}"), onOk = { onPlay(channel, listing?.now?.title) },
+                            onLong = { options = channel }, onFocus = { selection.value = channel })
+                    }
                 }
-                items(channels, key = { it.key }) { channel ->
-                    val listing = listingFor(channel.key, now, generation)
-                    ChannelRow(channel, listOfNotNull(listing?.now), now, playing = false, favorite = channel.key in favorites,
-                        requester = null, settings = settings, modifier = Modifier.testTag("modern-browser-channel:${channel.key}"), onOk = { onPlay(channel, listing?.now?.title) },
-                        onLong = { options = channel }, onFocus = { selection.value = channel })
-                }
+                NuvioDesktopVerticalScrollbar(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
             }
-            NuvioDesktopVerticalScrollbar(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+            if (settings.showProgramDetails) MuiBrowseInfo(selection, byKey, channels.firstOrNull(), now, generation,
+                onPlay, onOpenGuide, { options = it }, Modifier.weight(387f), listingFor)
         }
-        if (settings.showProgramDetails) MuiBrowseInfo(selection, byKey, channels.firstOrNull(), now, generation,
-            onPlay, onOpenGuide, { options = it }, Modifier.weight(387f), listingFor)
+        options?.let { ch ->
+            MuiChannelOptions(ch, onClose = { options = null }, onMore = { options = null; onChannelActions(ch) },
+                onPast = { options = null; archive = ch }.takeIf { ch.catchup != null }, onPlay = {
+                    options = null; onPlay(ch, null)
+                })
+        }
+        categoryOptions?.let { section ->
+            MuiCategoryOptions(section.group, onClose = { categoryOptions = null }, onManage = { categoryOptions = null; onGroupActions(section) },
+                onFavorites = { categoryOptions = null; onPickFavorites(section) })
+        }
+        archive?.let { channel -> MuiArchiveSheet(channel, now, onClose = { archive = null }, onReplay = { p -> archive = null; onReplay(channel, p) }) }
     }
-    options?.let { ch ->
-        MuiChannelOptions(ch, onClose = { options = null }, onMore = { options = null; onChannelActions(ch) },
-            onPast = { options = null; archive = ch }.takeIf { ch.catchup != null }, onPlay = {
-                options = null; onPlay(ch, null)
-            })
-    }
-    categoryOptions?.let { section ->
-        MuiCategoryOptions(section.group, onClose = { categoryOptions = null }, onManage = { categoryOptions = null; onGroupActions(section) },
-            onFavorites = { categoryOptions = null; onPickFavorites(section) })
-    }
-    archive?.let { channel -> MuiArchiveSheet(channel, now, onClose = { archive = null }, onReplay = { p -> archive = null; onReplay(channel, p) }) }
 }
 
 @Composable

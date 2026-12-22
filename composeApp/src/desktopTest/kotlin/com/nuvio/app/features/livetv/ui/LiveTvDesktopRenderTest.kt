@@ -49,6 +49,7 @@ import com.nuvio.app.features.livetv.mui.*
 import com.nuvio.app.features.livetv.data.M3uParser
 import com.nuvio.app.features.livetv.data.NowNext
 import com.nuvio.app.features.livetv.data.XmltvParser
+import com.nuvio.app.features.livetv.model.CatchupInfo
 import com.nuvio.app.features.livetv.model.ChannelGroup
 import com.nuvio.app.features.livetv.model.EpgProgram
 import com.nuvio.app.features.livetv.model.LiveChannel
@@ -75,6 +76,7 @@ import kotlin.test.assertTrue
 import org.jetbrains.skia.EncodedImageFormat
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.ZoneId
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -130,7 +132,9 @@ class LiveTvDesktopRenderTest {
             var plays = 0
             scene(width, height) {
                 MuiLiveTvScreen(guide = false, switchTab = {}) {
-                    MuiBrowse(sections, news, null, setOf(channels.first().key), now, 0, rememberLazyListState(),
+                    val categories = listOf(LiveGroupSection(ChannelGroup(ChannelGroup.ALL, "All channels", channels.size, special = true), channels)) +
+                        sections.map { if (it.group.id == news.group.id) it.copy(group = it.group.copy(title = "Canada | News & Local")) else it }
+                    MuiBrowse(categories, news, null, setOf(channels.first().key), now, 0, rememberLazyListState(),
                         mapOf("fixture" to "Sample IPTV"), onGroup = {}, onGroupActions = {}, onPickFavorites = {},
                         onPlay = { _, _ -> plays++ }, onChannelActions = { menu = it }, onOpenGuide = {},
                         onReplay = { _, _ -> }, onRefresh = null, listingFor = { key, _, _ -> schedule[key] })
@@ -138,8 +142,8 @@ class LiveTvDesktopRenderTest {
                 menu?.let { ChannelActionsSheet(it, true, emptyList(), onDismiss = { menu = null }, onPlay = {}, onOpenGuide = {}) }
             }.withScene {
                 val channel = tagged("modern-browser-channel:${channels.first().key}")
-                text("Channels")
-                assertTrue(channel.boundsInRoot.left > text("News & Local").boundsInRoot.left)
+                text("Channels"); text("All channels")
+                assertTrue(channel.boundsInRoot.left > text("Canada | News & Local").boundsInRoot.left)
                 png("livetv", width, height)
                 click(channel.boundsInRoot.center, PointerButton.Secondary)
                 png("channel-context", width, height)
@@ -162,14 +166,15 @@ class LiveTvDesktopRenderTest {
             val played = mutableListOf<String>()
             val opened = mutableListOf<Pair<String, EpgProgram>>()
             val menus = mutableListOf<String>()
-            val scroll = ScrollState(snappedOffset)
+            val olderStart = start - 24 * hour
+            val scroll = ScrollState(snappedOffset + 24 * 216)
             scene(width, height) {
                 MuiLiveTvScreen(guide = true, switchTab = {}) {
-                    MuiGuide(channels, guide + (channels[5].key to emptyList()), setOf(firstChannel.key), start, end, now,
+                    MuiGuide(channels, guide + (channels[5].key to emptyList()), setOf(firstChannel.key), olderStart, end, now,
                         scroll, rememberLazyListState(), emptyList(), null, emptyMap(), {},
                         onPlay = { played += it.key }, onProgram = { channel, p -> opened += channel.key to p },
                         onOptions = { menus += it.key }, onReplay = { _, _ -> }, modifier = Modifier.weight(1f),
-                        corner = { Text("Sample playlists") }, loadDetails = { _, _ -> null })
+                        corner = { MuiText("Sample playlists") }, loadDetails = { _, _ -> null })
                 }
             }.withScene {
                 val title = tagged("modern-show-title")
@@ -186,6 +191,7 @@ class LiveTvDesktopRenderTest {
                 assertTrue(cell.boundsInRoot.width > 40)
                 png("guide-tv", width, height)
 
+                sendPointerEvent(PointerEventType.Move, cell.boundsInRoot.center, type = PointerType.Mouse)
                 sendPointerEvent(PointerEventType.Move, nextCell.boundsInRoot.center, type = PointerType.Mouse)
                 renderFrame()
                 assertEquals(next.title, tagged("modern-show-title").config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text)
@@ -204,7 +210,7 @@ class LiveTvDesktopRenderTest {
 
                 sendPointerEvent(PointerEventType.Scroll, nextCell.boundsInRoot.center, type = PointerType.Mouse, scrollDelta = Offset(3f, 0f))
                 renderFrame()
-                assertTrue(scroll.value > snappedOffset, "Trackpad/wheel input moves the shared time axis")
+                assertTrue(scroll.value > snappedOffset + 24 * 216, "Trackpad/wheel input moves the shared time axis")
                 assertEquals(first.boundsInRoot.left, tagged("modern-guide-channel:${firstChannel.key}").boundsInRoot.left)
 
                 click(tagged("modern-display-button").boundsInRoot.center)
@@ -213,6 +219,32 @@ class LiveTvDesktopRenderTest {
                 key(Key.Escape)
                 assertTrue(semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                     .none { it.config.getOrNull(SemanticsProperties.TestTag) == "modern-display-size" })
+                val before = scroll.value
+                click(description("Calendar").boundsInRoot.center)
+                val yesterday = archiveDay(olderStart, ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEEE, MMM d"))
+                click(text(yesterday).boundsInRoot.center)
+                repeat(3) { renderFrame() }
+                assertTrue(scroll.value < before, "Day picker moves the grid to the preceding day")
+                png("guide-earlier-day", width, height)
+            }
+        }
+    }
+
+    @Test
+    fun guidePastShowsUsesCatchup() {
+        val fixture = channels.first().copy(catchup = CatchupInfo("default", "https://fixture.invalid/archive/{utc}", 3))
+        val archived = EpgProgram(now - 2 * hour, now - hour, "Yesterday's Replay", "An invented programme")
+        for ((width, height) in wideSizes) {
+            var replay: EpgProgram? = null
+            scene(width, height) {
+                MuiLiveTvScreen(guide = true, switchTab = {}) {
+                    MuiArchiveSheet(fixture, now, onClose = {}, onReplay = { replay = it }, load = { _, _, _ -> listOf(archived) })
+                }
+            }.withScene {
+                val programme = text(archived.title)
+                png("guide-past-shows", width, height)
+                click(programme.boundsInRoot.center)
+                assertEquals(archived, replay)
             }
         }
     }
@@ -480,6 +512,12 @@ class LiveTvDesktopRenderTest {
         semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
             .firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == tag },
         "Visible node: $tag",
+    )
+
+    private fun ImageComposeScene.description(value: String): SemanticsNode = assertNotNull(
+        semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+            .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(value) == true },
+        "Visible description: $value",
     )
 
     private fun ImageComposeScene.text(value: String, last: Boolean = false, below: Float = 0f): SemanticsNode {

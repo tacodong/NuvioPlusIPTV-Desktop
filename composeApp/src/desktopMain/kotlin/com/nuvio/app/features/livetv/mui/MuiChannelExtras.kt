@@ -23,7 +23,9 @@ import java.time.format.DateTimeFormatter
 internal fun archiveDay(ms: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
 @Composable
-internal fun MuiArchiveSheet(channel: LiveChannel, now: Long, onClose: () -> Unit, onReplay: (EpgProgram) -> Unit) {
+internal fun MuiArchiveSheet(channel: LiveChannel, now: Long, onClose: () -> Unit, onReplay: (EpgProgram) -> Unit,
+    load: suspend (String, Long, Long) -> List<EpgProgram> = LiveTvRepository::channelSchedule,
+) {
     val zone = ZoneId.systemDefault()
     val today = archiveDay(now, zone)
     val days = channel.catchup?.days?.coerceIn(1, 30) ?: 1
@@ -34,7 +36,7 @@ internal fun MuiArchiveSheet(channel: LiveChannel, now: Long, onClose: () -> Uni
         val from = day.atStartOfDay(zone).toInstant().toEpochMilli()
         val to = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         value = try {
-            LiveTvRepository.channelSchedule(channel.key, from, to)
+            load(channel.key, from, to)
                 .filter { LiveTvCatchup.isReplayable(channel, it, now) && it.startMs < now }
                 .sortedByDescending { it.startMs }
         } catch (e: CancellationException) {
