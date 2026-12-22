@@ -302,7 +302,12 @@ const ModernLiveTv = (() => {
             el("span", "modern-live-now", row.now || label("empty")));
           b.append(image(row), c);
           if (view === "guide" && row.next) c.append(el("span", "modern-live-now", [row.nextTime, row.next].filter(Boolean).join("  ")));
-          if (row.heading || row.quality) b.append(el("span", "modern-live-row-tag", [row.heading, row.quality].filter(Boolean).join(" · ")));
+          if (row.heading) {
+            const provider = el("span", "modern-live-row-tag", row.heading);
+            provider.title = row.heading;
+            b.append(provider);
+          }
+          if (row.quality) b.append(el("span", "modern-live-row-quality", row.quality));
           const show = () => { detail = row; drawPanel(); focusFirst(); };
           b.addEventListener("contextmenu", e => { e.preventDefault(); show(); });
           line.append(b, bind(label("details"), show, "modern-live-pill", icons.details));

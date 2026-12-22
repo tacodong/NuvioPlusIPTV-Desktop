@@ -71,7 +71,8 @@
 .modern-live-list { flex:1 1 auto; }
 .modern-live-virtual-rows { position:relative; }
 .modern-live-list-line { position:absolute; inset-inline:0; height:59px; }
-.modern-live-row-tag { font-size:11px; color:var(--ml-accent); flex:0 1 auto; max-width:27%; min-width:0; text-align:end; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.modern-live-row-tag { font-size:11px; color:var(--ml-accent); flex:0 1 auto; max-width:21%; min-width:0; text-align:end; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.modern-live-row-quality { flex:0 0 auto; color:var(--ml-accent); font-size:11px; }
 .modern-live-menu { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 .modern-live-menu-item { display:flex; align-items:center; gap:8px; min-height:45px; }
 .modern-live-menu-item svg { flex:0 0 22px; }
