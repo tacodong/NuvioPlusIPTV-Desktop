@@ -29,6 +29,9 @@ const ModernLiveTv = (() => {
     try { const u = new URL(value); return u.hostname && !u.username && !u.password ? u.href : ""; }
     catch { return ""; }
   }
+  function encodeEdit(value) {
+    return Array.from(new TextEncoder().encode(value), b => b.toString(16).padStart(2, "0")).join("");
+  }
   function create(root, api) {
     const doc = root.ownerDocument;
     const el = (tag, cls, value) => {
@@ -97,7 +100,8 @@ const ModernLiveTv = (() => {
     }
     function close() {
       if (!view) return false;
-      if (subMenu) { subMenu = null; drawPanel(); focusFirst(); return true; }
+      if (subMenu) { subMenu = subMenu === "newGroup" ? "groups" : null; drawPanel(); focusFirst(); return true; }
+      if (view === "options") { open("more"); return true; }
       if (detail) {
         const token = detail.token;
         detail = null;
@@ -216,6 +220,59 @@ const ModernLiveTv = (() => {
       if (more) h.append(bind(label("nextPage"), () => post(verb, index + 1), "modern-live-pill"));
       return h;
     }
+    function submenu(name) {
+      subMenu = name;
+      drawPanel();
+      (panel.querySelector("input") || panel.querySelector("button"))?.focus({ preventScroll: true });
+    }
+    function optionContent() {
+      const list = el("div", "modern-live-menu");
+      if (subMenu === "groups") {
+        for (const group of data.optionGroups || []) {
+          const entry = bind(group.name, () => post("optionGroup", group.token), "modern-live-menu-item");
+          entry.setAttribute("aria-pressed", group.selected);
+          list.append(entry);
+        }
+        list.append(bind(label("newGroup"), () => submenu("newGroup"), "modern-live-menu-item"),
+          pager("optionGroupPage", data.optionGroupPage, data.moreOptionGroups));
+        return list;
+      }
+      if (["rename", "number", "newGroup"].includes(subMenu)) {
+        const verb = subMenu;
+        const revision = data.revision;
+        const form = el("form", "modern-live-edit");
+        const input = el("input");
+        input.setAttribute("aria-label", label(verb));
+        input.maxLength = verb === "number" ? 10 : 128;
+        if (verb === "number") input.inputMode = "numeric";
+        input.value = verb === "rename" ? data.channel.name : verb === "number" && data.channel.number > 0 ? String(data.channel.number) : "";
+        const save = bind(label("save"), () => form.requestSubmit(), "modern-live-menu-item");
+        const cancel = bind(label("cancel"), close, "modern-live-menu-item");
+        const normalize = () => {
+          const value = input.value.trim();
+          save.disabled = /[\x00-\x1f\x7f-\x9f]/.test(value) || (verb === "newGroup" && !value) ||
+            (verb === "number" && value !== "" && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 2147483647));
+          return value;
+        };
+        input.addEventListener("input", normalize);
+        form.addEventListener("submit", e => {
+          e.preventDefault();
+          const value = normalize();
+          if (!save.disabled) { api.send(`liveTv:${verb}:${encodeEdit(value)}`, revision); close(); }
+        });
+        form.append(input, save, cancel);
+        normalize();
+        return form;
+      }
+      for (const action of ["favorite", "groups", "rename", "number", "hide", "record", "startOver"]) {
+        if (!["groups", "rename", "number"].includes(action) && !data.actions.includes(action)) continue;
+        list.append(bind(label(action), () => {
+          if (["groups", "rename", "number"].includes(action)) submenu(action);
+          else { post(action); if (action === "hide" || action === "startOver") close(); }
+        }, "modern-live-menu-item", icons[action] || (action === "groups" ? icons.guide : "#icon-build")));
+      }
+      return list;
+    }
     function drawPanel() {
       if (!view) { panel.replaceChildren(); return; }
       const oldList = panel.querySelector(".modern-live-list");
@@ -227,7 +284,12 @@ const ModernLiveTv = (() => {
       const items = [heading];
       panel.classList.toggle("modern-live-backups", view === "backups");
       panel.setAttribute("aria-label", title);
-      if (subMenu) {
+      if (view === "options") {
+        if (data.openPanel === "options" && data.actions.includes("options") && data.channel) {
+          if (!subMenu) items.push(el("div", "modern-live-option-channel", data.channel.name));
+          items.push(optionContent());
+        }
+      } else if (subMenu) {
         const list = el("div", "modern-live-menu");
         const options = subMenu === "sync" ? [[0, label("syncEarlier")], [1, label("syncLater")], [2, label("syncReset")]] :
           [[0, label(subMenu === "sleep" ? "off" : "untilEnd")], ...[15, 30, 60, 120].map(n => [n, label("minutes").replace("{n}", n)])];
@@ -237,7 +299,8 @@ const ModernLiveTv = (() => {
         const list = el("div", "modern-live-menu");
         for (const action of ["record", "audio", "subtitles", "favorite", "startOver", "multiview", "recordUntil", "sleep", "sync", "reload", "hide", "options"]) {
           if (!data.actions.includes(action)) continue;
-          list.append(bind(label(action), () => {
+          list.append(bind(action === "sleep" && data.sleepOn ? `${label(action)} · ${label("on")}` : label(action), () => {
+            if (action === "options") { open("options"); return; }
             if (["sleep", "sync", "recordUntil"].includes(action)) { subMenu = action; drawPanel(); focusFirst(); return; }
             close();
             if (action === "audio" || action === "subtitles") api.existing(action);
@@ -354,12 +417,14 @@ const ModernLiveTv = (() => {
       const key = data;
       if (key !== lastStateKey || lastTimeshift !== !!state.liveTimeshiftTimeline) {
         if (detail) detail = data.rows.find(row => row.token === detail.token);
+        if (view === "options" && !data.actions.includes("options")) { view = ""; subMenu = null; post("close"); }
+        const preserveEdit = view === "options" && panel.querySelector("form") && key.revision === lastStateKey?.revision;
         surface.style.setProperty("--ml-accent", data.accent);
         surface.style.setProperty("--ml-card", data.card);
         surface.style.setProperty("--ml-bg", data.background);
         drawBar(state.isPlaying, !!state.liveTimeshiftTimeline);
         lastTimeshift = !!state.liveTimeshiftTimeline;
-        drawPanel();
+        if (!preserveEdit) drawPanel();
         score.textContent = data.score || "";
         const goalKey = JSON.stringify(data.goal);
         if (goalKey !== lastGoal) {
@@ -396,11 +461,12 @@ const ModernLiveTv = (() => {
       if (!data || surface.hidden) return false;
       if (e.key === "Escape" && view) return close();
       if (view && e.key === "Tab") {
-        const items = Array.from(panel.querySelectorAll("button"));
+        const items = Array.from(panel.querySelectorAll("input:not([disabled]), button:not([disabled])"));
         const i = items.indexOf(doc.activeElement);
         if (items.length) items[(i + (e.shiftKey ? -1 : 1) + items.length) % items.length].focus();
         return true;
       }
+      if (e.target?.matches?.("input, textarea")) return false;
       if (view && e.key === " ") {
         if (doc.activeElement?.tagName === "BUTTON") doc.activeElement.click();
         return true;
@@ -416,6 +482,6 @@ const ModernLiveTv = (() => {
     }
     return { render, key, panelOpen: () => !!view };
   }
-  return { create, safeImageUrl };
+  return { create, safeImageUrl, encodeEdit };
 })();
 if (typeof module !== "undefined") module.exports = ModernLiveTv;

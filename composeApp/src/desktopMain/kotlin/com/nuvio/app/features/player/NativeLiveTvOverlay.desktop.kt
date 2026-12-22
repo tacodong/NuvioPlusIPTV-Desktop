@@ -17,8 +17,6 @@ import com.nuvio.app.features.livetv.player.LiveTvCatchup
 import com.nuvio.app.features.livetv.player.LiveTvPlayback
 import com.nuvio.app.features.livetv.record.LiveTvRecorder
 import com.nuvio.app.features.livetv.reminders.LiveTvReminders
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import com.nuvio.app.features.livetv.sports.SportsAddonSource
 import com.nuvio.app.features.livetv.sports.SportsCatalog
 import com.nuvio.app.features.livetv.sports.SportsEvent
@@ -43,9 +41,14 @@ private fun Color.css() = "#%06x".format(toArgb() and 0xffffff)
 @Composable
 private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverlayContent, enabled: Boolean,
     multiview: (() -> Unit)?, goLive: (() -> Unit)?) {
+    val owner by LiveTvPreferences.activeProfileGenerationFlow.collectAsStateWithLifecycle()
+    val overlayScope = rememberCoroutineScope()
+    val sleepTimer = remember(runtime, owner) {
+        ModernLiveTvSleepTimer(overlayScope, owner, { LiveTvPreferences.activeProfileGeneration }) { runtime.shouldPlay = false }
+    }
+    DisposableEffect(sleepTimer) { onDispose { sleepTimer.stop() } }
     val controller = runtime.playerController as? NativePlayerController ?: return
     MuiSyncColors()
-    val owner by LiveTvPreferences.activeProfileGenerationFlow.collectAsStateWithLifecycle()
     val user by LiveTvPreferences.userState.collectAsStateWithLifecycle()
     val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
     val unlocked by ParentalControls.unlocked.collectAsStateWithLifecycle()
@@ -75,9 +78,15 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
     var page by remember(owner) { mutableIntStateOf(0) }
     var categoryPage by remember(owner) { mutableIntStateOf(0) }
     LaunchedEffect(enabled) { if (!enabled) panel = "" }
-    var showOptions by remember(owner, key) { mutableStateOf(false) }
-    var sleepTimer by remember(controller, owner) { mutableStateOf<Job?>(null) }
-    val overlayScope = rememberCoroutineScope()
+    var optionGroupPage by remember(owner, key) { mutableIntStateOf(0) }
+    val mayShowOptions = current != null && visible.sections.any { section -> section.channels.any { it.key == key } }
+    val optionGroups = if (panel == "options" && mayShowOptions) visible.customGroups.filter { g ->
+        !ParentalControls.isLocked(g.id, g.name, settings, user.lockedGroups)
+    } else emptyList()
+    val optionPage = optionGroupPage.coerceAtMost(((optionGroups.size - 1) / LIVE_TV_PAGE_SIZE).coerceAtLeast(0))
+    val groupTokens = remember(owner, key, panel, optionPage, optionGroups.map { it.id }) {
+        optionGroups.modernLiveTvPage(optionPage).associateBy { wireToken() }
+    }
     val recent = sectionById[ChannelGroup.RECENT]?.channels ?: remember(user.recent, all, user, settings, unlocked) {
         val byKey = all.associateBy { it.key }
         user.recent.mapNotNull { byKey[it] }.filter { it.key !in user.hiddenChannels && safeModernLiveTvChannel(it, user, settings, unlocked) != null }
@@ -106,7 +115,7 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
         val quicks = shortcuts.take(12).associateBy { wireToken() }
         Triple(channels, groups, quicks)
     }
-    val revision = remember(identity) { wireToken() }
+    val revision = remember(identity, source) { wireToken() }
     val channelTokens = identity.first.entries.associate { (token, row) -> row.key to token }
     val listings by produceState(emptyMap<String, NowNext>(), owner, key, identity, data.now, data.generation) {
         value = emptyMap()
@@ -131,7 +140,8 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
         if (categories.isNotEmpty()) { add("channels"); add("guide") }
         if (recent.isNotEmpty()) add("recent")
         if (upcoming != null && current != null) add("remind")
-        if (current != null) { add("reload"); add("hide"); add("sleep"); add("options") }
+        if (current != null) { add("reload"); add("hide"); add("sleep") }
+        if (mayShowOptions) add("options")
         if (controller.supportsAudioDelay) add("sync")
         if (backupRows.isNotEmpty()) add("backups")
         if (runtime.subtitleTracks.isNotEmpty() || runtime.addonSubtitles.isNotEmpty()) add("subtitles")
@@ -155,7 +165,12 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
         "guide" to stringResource(Res.string.livetv_player_guide), "recent" to stringResource(Res.string.home_rows_recent_title),
         "remind" to stringResource(if (upcoming != null && user.reminders.any { it.channelKey == key && it.startMs == upcoming.startMs }) Res.string.livetv_calendar_reminder_cancelled else Res.string.livetv_remind_me),
         "seekBack" to stringResource(Res.string.livetv_player_web_back30), "seekForward" to stringResource(Res.string.livetv_player_web_forward30),
-        "options" to stringResource(Res.string.details_actions_menu_label), "reload" to stringResource(Res.string.livetv_player_web_reload), "hide" to stringResource(if (key in user.hiddenChannels) Res.string.livetv_player_web_show else Res.string.livetv_player_web_hide),
+        "options" to stringResource(Res.string.livetv_player_web_options),
+        "rename" to stringResource(Res.string.livetv_action_rename), "number" to stringResource(Res.string.livetv_action_renumber),
+        "groups" to stringResource(Res.string.livetv_player_web_groups), "newGroup" to stringResource(Res.string.livetv_group_new),
+        "save" to stringResource(Res.string.action_save), "cancel" to stringResource(Res.string.action_cancel),
+        "on" to stringResource(Res.string.compose_action_on),
+        "reload" to stringResource(Res.string.livetv_player_web_reload), "hide" to stringResource(if (key in user.hiddenChannels) Res.string.livetv_player_web_show else Res.string.livetv_player_web_hide),
         "sleep" to stringResource(Res.string.livetv_player_web_sleep), "sync" to stringResource(Res.string.compose_player_audio_delay),
         "recordUntil" to stringResource(Res.string.livetv_player_web_record_until), "off" to stringResource(Res.string.livetv_ui_off),
         "minutes" to stringResource(Res.string.livetv_player_web_minutes, "{n}"), "untilEnd" to stringResource(Res.string.livetv_player_web_until_end),
@@ -185,17 +200,21 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
         program?.takeUnless { caughtUp }?.let {
             stringResource(Res.string.home_hero_min_left, ((it.stopMs - data.now) / 60_000L).coerceAtLeast(0).toInt())
         },
+        sleepTimer.isOn,
+        groupTokens.map { (token, group) -> ModernLiveTvGroup(token, group.name,
+            key != null && (key in group.channelKeys || ChannelPlacement.keyFor(key, group.id) in group.channelKeys)) },
+        optionGroups.size > (optionPage + 1) * LIVE_TV_PAGE_SIZE, optionPage,
     )
-    if (showOptions && enabled && current != null) {
-        ChannelActionsSheet(current, current.key in visible.favoriteKeys, visible.customGroups,
-            onDismiss = { showOptions = false }, onPlay = { runtime.shouldPlay = true },
-            onWatchFromStart = if (canStart && program != null) ({ runtime.modernStartOver(current, program) }) else null)
-    }
     SideEffect {
-        controller.updateModernLiveTv(state) onCommand@{ (verb, arg) ->
+        controller.updateModernLiveTv(state) onCommand@{ (verb, arg, text) ->
             if (LiveTvPreferences.activeProfileGeneration != owner || runtime.activeVideoId != key || runtime.activeSourceUrl != source || runtime.playerControlsLocked) return@onCommand
             fun admits(c: LiveChannel) = safeModernLiveTvChannel(c, LiveTvPreferences.currentUserState(),
                 LiveTvPreferences.currentSettings(), ParentalControls.unlocked.value) != null
+            fun mayEdit(c: LiveChannel): Boolean = mayEditModernLiveTvChannel(c, owner, LiveTvPreferences.activeProfileGeneration,
+                LiveTvViewState.list.value.sections.any { section -> section.channels.any { it.key == c.key } },
+                LiveTvPreferences.currentUserState(), LiveTvPreferences.currentSettings(), ParentalControls.unlocked.value)
+            if (panel == "options" && verb in setOf(ModernLiveTvVerb.Favorite, ModernLiveTvVerb.Record,
+                    ModernLiveTvVerb.StartOver, ModernLiveTvVerb.Hide) && current?.let(::mayEdit) != true) return@onCommand
             fun tune(c: LiveChannel) {
                 if (!admits(c)) return
                 if (!settings.overlayKeepOpen) panel = ""
@@ -242,14 +261,39 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
                 ModernLiveTvVerb.Remind -> if (upcoming != null && current != null && admits(current) && upcoming.startMs > LiveTvClock.nowMs()) {
                     LiveTvReminders.toggle(Reminder(current.key, current.name, upcoming.title, upcoming.startMs))
                 }
-                ModernLiveTvVerb.Options -> if (current?.let(::admits) == true) { panel = ""; showOptions = true }
+                ModernLiveTvVerb.Options -> if (current?.let(::mayEdit) == true) { panel = "options"; optionGroupPage = 0 }
+                ModernLiveTvVerb.OptionGroupPage -> if (panel == "options" && current?.let(::mayEdit) == true && arg <= (optionGroups.size - 1) / LIVE_TV_PAGE_SIZE) optionGroupPage = arg
+                ModernLiveTvVerb.OptionGroup -> if (panel == "options" && current != null && mayEdit(current)) {
+                    val id = groupTokens[arg]?.id ?: return@onCommand
+                    val freshUser = LiveTvPreferences.currentUserState()
+                    val group = LiveTvViewState.list.value.customGroups.firstOrNull { it.id == id } ?: return@onCommand
+                    if (ParentalControls.isLocked(id, group.name, LiveTvPreferences.currentSettings(), freshUser.lockedGroups)) return@onCommand
+                    if (current.key in group.channelKeys || ChannelPlacement.keyFor(current.key, id) in group.channelKeys) {
+                        LiveTvPreferences.removeFromCustomGroup(id, current.key)
+                    } else LiveTvPreferences.addToCustomGroup(id, current.key)
+                }
+                ModernLiveTvVerb.Rename, ModernLiveTvVerb.Number, ModernLiveTvVerb.NewGroup -> {
+                    if (panel != "options" || arg != revision || text == null || current == null || !mayEdit(current)) return@onCommand
+                    when (verb) {
+                        ModernLiveTvVerb.Rename -> LiveTvPreferences.setChannelName(current.key, text.takeIf { it.isNotBlank() && it != current.name })
+                        ModernLiveTvVerb.Number -> {
+                            val base = ChannelPlacement.baseKeyOf(current.key)
+                            val original = LiveTvRepository.channels.value.firstOrNull { it.key == base }?.number
+                            LiveTvPreferences.setChannelNumber(current.key, text.toIntOrNull()?.takeIf { it != original })
+                        }
+                        ModernLiveTvVerb.NewGroup -> {
+                            if (ParentalControls.isLocked("", text, LiveTvPreferences.currentSettings(), LiveTvPreferences.currentUserState().lockedGroups)) return@onCommand
+                            LiveTvPreferences.addToCustomGroup(LiveTvPreferences.createCustomGroup(text), current.key)
+                        }
+                        else -> Unit
+                    }
+                }
                 ModernLiveTvVerb.Reload -> if (current?.let(::admits) == true) runtime.reopenLiveSource()
                 ModernLiveTvVerb.Hide -> current?.takeIf(::admits)?.let {
                     LiveTvPreferences.setChannelHidden(it.key, it.key !in LiveTvPreferences.currentUserState().hiddenChannels)
                 }
                 ModernLiveTvVerb.Sleep -> if (arg in setOf(0, 15, 30, 60, 120)) {
-                    sleepTimer?.cancel()
-                    sleepTimer = if (arg == 0) null else overlayScope.launch { delay(arg * 60_000L); runtime.shouldPlay = false }
+                    sleepTimer.set(arg * 60_000L)
                 }
                 ModernLiveTvVerb.Sync -> if (controller.supportsAudioDelay && arg in 0..2) {
                     runtime.setAudioDelay(if (arg == 2) 0 else runtime.audioDelayMs + if (arg == 0) -50 else 50)

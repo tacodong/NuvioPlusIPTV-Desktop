@@ -12,7 +12,9 @@ const labels = {
   play: 'Play', pause: 'Pause', goLive: 'Back to live', startOver: 'Start over', record: 'Record now', subtitles: 'Captions',
   audio: 'Audio', backups: 'Backups', multiview: 'Multiview', favorite: 'Add to favorites', channels: 'Channels',
   more: 'More controls', close: 'Close', nextPage: 'Next', previousPage: 'Previous', next: 'Next', live: 'Live', guide: 'Guide', recent: 'Recent channels', remind: 'Remind me', seekBack: 'Back 30 seconds', seekForward: 'Forward 30 seconds',
-  recordUntil: 'Record until', sleep: 'Sleep timer', reload: 'Reload stream', hide: 'Hide channel', empty: 'No listings',
+  recordUntil: 'Record until', sleep: 'Sleep timer', reload: 'Reload stream', hide: 'Hide channel',
+  options: 'Channel options', rename: 'Rename channel', number: 'Change channel number', groups: 'Custom groups', newGroup: 'New group',
+  save: 'Save', cancel: 'Cancel', on: 'On', off: 'Off', minutes: '{n} min', untilEnd: 'Until the end of the show', empty: 'No listings',
   details: 'Show details', style: 'Playback bar style', panel: 'Panel', fade: 'Fade',
 };
 const row = {
@@ -23,7 +25,7 @@ const row = {
 const rows = [row, ...['Northbank News', 'Bluewater Cinema', 'Coastal Sports', 'Evening Arts', 'Marina Music', 'Windward Docs', 'River Radio']
   .map((name, i) => ({ ...row, token: i + 53, number: i + 43, name, now: i === 0 ? '<b>Northbank at Night</b>' : ['The Late Edition', 'Tidal Stories', 'Evening Match', 'Film Hour'][i % 4], playing: false }))];
 const model = { enabled: true, revision: 1, style: 'fade', accent: '#89c5fb', card: '#242733', background: '#111218', channel: row,
-  labels, actions: ['goLive', 'startOver', 'record', 'subtitles', 'audio', 'backups', 'favorite', 'multiview', 'channels', 'guide', 'recent', 'remind', 'sleep', 'reload', 'recordUntil', 'hide'],
+  labels, actions: ['goLive', 'startOver', 'record', 'subtitles', 'audio', 'backups', 'favorite', 'multiview', 'channels', 'guide', 'recent', 'remind', 'sleep', 'reload', 'recordUntil', 'hide', 'options'],
   quick: rows, quickTabs: [{ token: 4, title: 'Recently watched' }, { token: 5, title: 'Favorites' }], selectedQuick: 4,
   timeLeft: '32 min left', openPanel: '', rows: [], tabs: [], categoryPage: 0, page: 0, keepOpen: true, score: 'NTH 2  –  CST 1' };
 const start = {
@@ -39,7 +41,7 @@ async function main() {
   fs.cpSync(resources, tmp, { recursive: true });
   fs.writeFileSync(path.join(tmp, 'still.svg'), still);
   const html = fs.readFileSync(path.join(tmp, 'controls.html'), 'utf8');
-  for (const scenario of ['fade', 'panel', 'channels', 'backups', 'more']) {
+  for (const scenario of ['fade', 'panel', 'channels', 'backups', 'more', 'options']) {
     const script = `
       const errors = [];
       window.onerror = message => errors.push(message);
@@ -51,7 +53,14 @@ async function main() {
       const messages = [];
       window.webkit = { messageHandlers: { player: { postMessage(m) {
         messages.push(m);
-        if (m.type === 'liveTv:channels' || m.type === 'liveTv:backups') {
+        if (m.type === 'liveTv:options' || m.type === 'liveTv:more') {
+          fixture.openPanel = m.type.split(':')[1];
+          fixture.optionGroups = [{ token: 91, name: 'Local channels', selected: false }, { token: 92, name: 'Weather & Coast', selected: true }];
+          queueMicrotask(sendState);
+        } else if (m.type === 'liveTv:sleep') {
+          fixture.sleepOn = m.value > 0;
+          queueMicrotask(sendState);
+        } else if (m.type === 'liveTv:channels' || m.type === 'liveTv:backups') {
           fixture.openPanel = m.type.split(':')[1];
           fixture.tabs = [{ token: 1, title: 'Favorites' }, { token: 2, title: 'Regional' }, { token: 3, title: 'News & culture' }];
           fixture.selectedCategory = 2;
@@ -70,7 +79,8 @@ async function main() {
         fixture.style = scenario === 'panel' ? 'panel' : 'fade';
         window.playerUpdate({ paused: false, loading: false, duration: 764, position: 460 });
         sendState();
-        document.querySelector('[data-modern-action="' + scenario + '"]')?.click();
+        document.querySelector('[data-modern-action="' + (scenario === 'options' ? 'more' : scenario) + '"]')?.click();
+        if (scenario === 'options') document.querySelector('button[aria-label="Channel options"]')?.click();
         setTimeout(() => {
           if (scenario === 'channels' && location.hash === '#behaviour') {
             document.getElementById('externalPlayerButton').click();
@@ -107,7 +117,7 @@ async function main() {
         await page.screenshot({ path: path.join(output, `${scenario}-${size}.png`), animations: 'disabled' });
       } finally { await page.close(); }
     }
-    if (scenario === 'channels' || scenario === 'fade') {
+    if (scenario === 'channels' || scenario === 'fade' || scenario === 'options') {
       const page = await browser.newPage({ viewport: { width: 1000, height: 650 } });
       try {
         await page.clock.install();
@@ -123,6 +133,28 @@ async function main() {
           await page.clock.runFor(100);
           assert.ok(await page.locator('.modern-live-list-row').count() < 24);
           assert.ok(await page.locator('.modern-live-list-row[data-row-token="138"]').isVisible(), JSON.stringify(await list.evaluate(el => ({ scroll:el.scrollTop, h:el.scrollHeight, page:fixture.page, tokens:[...el.querySelectorAll('[data-row-token]')].map(n=>n.dataset.rowToken), messages }))));
+        }
+        if (scenario === 'options') {
+          await page.getByRole('button', { name: labels.rename }).click();
+          const input = page.getByRole('textbox', { name: labels.rename });
+          await input.fill('Étoile & TV');
+          await input.press('Space');
+          assert.equal(await input.inputValue(), 'Étoile & TV ');
+          await page.getByRole('button', { name: labels.save }).click();
+          assert.ok(await page.evaluate(() => messages.some(m => m.type === 'liveTv:rename:c389746f696c652026205456' && m.value === 1)));
+          await page.getByRole('button', { name: labels.groups }).click();
+          await page.getByRole('button', { name: 'Weather & Coast' }).click();
+          assert.ok(await page.evaluate(() => messages.some(m => m.type === 'liveTv:optionGroup' && m.value === 92)));
+          await page.keyboard.press('Escape');
+          await page.keyboard.press('Escape');
+          await page.getByRole('button', { name: labels.sleep }).click();
+          await page.getByRole('button', { name: '15 min', exact: true }).click();
+          assert.ok(await page.getByRole('button', { name: 'Sleep timer · On' }).isVisible());
+          await page.evaluate(() => { fixture.channel = { ...fixture.channel, name: 'Regional', number: 43 }; fixture.revision++; sendState(); });
+          await page.getByRole('button', { name: 'Sleep timer · On' }).click();
+          await page.getByRole('button', { name: labels.off, exact: true }).click();
+          assert.ok(await page.getByRole('button', { name: labels.sleep, exact: true }).isVisible());
+          assert.ok(await page.evaluate(() => messages.some(m => m.type === 'liveTv:sleep' && m.value === 0)));
         }
         if (scenario === 'fade') {
           const play = page.locator('[data-modern-action="play"]');

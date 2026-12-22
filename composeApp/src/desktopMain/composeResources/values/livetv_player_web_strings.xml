@@ -14,4 +14,6 @@
     <string name="livetv_player_web_earlier">50 ms earlier</string>
     <string name="livetv_player_web_later">50 ms later</string>
     <string name="livetv_player_web_reset">Reset audio delay</string>
+    <string name="livetv_player_web_options">Channel options</string>
+    <string name="livetv_player_web_groups">Custom groups</string>
 </resources>

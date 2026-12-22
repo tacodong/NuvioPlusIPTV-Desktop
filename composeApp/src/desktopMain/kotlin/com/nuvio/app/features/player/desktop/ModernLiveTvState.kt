@@ -5,6 +5,7 @@ import com.nuvio.app.features.livetv.model.LiveTvSettings
 import com.nuvio.app.features.livetv.model.LiveUserState
 import com.nuvio.app.features.livetv.ui.lockedAway
 import kotlinx.serialization.Serializable
+import java.nio.charset.CharacterCodingException
 
 @Serializable
 internal data class ModernLiveTvState(
@@ -33,7 +34,14 @@ internal data class ModernLiveTvState(
     val selectedQuick: Int,
     val rowCount: Int,
     val timeLeft: String?,
+    val sleepOn: Boolean,
+    val optionGroups: List<ModernLiveTvGroup>,
+    val moreOptionGroups: Boolean,
+    val optionGroupPage: Int,
 )
+
+@Serializable
+internal data class ModernLiveTvGroup(val token: Int, val name: String, val selected: Boolean)
 
 @Serializable
 internal data class ModernLiveTvTab(val title: String, val token: Int)
@@ -74,15 +82,33 @@ internal enum class ModernLiveTvVerb(val wire: String, val payload: Boolean = fa
     Category("category", true), Page("page", true), CategoryPage("categoryPage", true), Tune("tune", true),
     Favorite("favorite"), Record("record"), StartOver("startOver"), GoLive("goLive"), Multiview("multiview"), Style("style"),
     Quick("quick", true), Guide("guide"), Recent("recent"), Remind("remind"), Reload("reload"), Hide("hide"),
-    Options("options"), Sleep("sleep", true), RecordUntil("recordUntil", true), Sync("sync", true),
+    Options("options"), OptionGroup("optionGroup", true), OptionGroupPage("optionGroupPage", true),
+    Rename("rename", true), Number("number", true), NewGroup("newGroup", true), Sleep("sleep", true), RecordUntil("recordUntil", true), Sync("sync", true),
 }
 
-internal data class ModernLiveTvCommand(val verb: ModernLiveTvVerb, val argument: Int)
+internal data class ModernLiveTvCommand(val verb: ModernLiveTvVerb, val argument: Int, val text: String? = null)
 
 internal fun parseModernLiveTvCommand(type: String, value: Double): ModernLiveTvCommand? {
     if (!type.startsWith("liveTv:")) return null
-    val verb = ModernLiveTvVerb.entries.firstOrNull { it.wire == type.removePrefix("liveTv:") } ?: return null
+    val wire = type.removePrefix("liveTv:")
+    val verb = ModernLiveTvVerb.entries.firstOrNull { it.wire == wire.substringBefore(':') } ?: return null
+    val textEdit = verb in setOf(ModernLiveTvVerb.Rename, ModernLiveTvVerb.Number, ModernLiveTvVerb.NewGroup)
+    if (textEdit != (':' in wire)) return null
     if (!value.isFinite() || value !in 0.0..Int.MAX_VALUE.toDouble() || value != value.toInt().toDouble()) return null
     if (!verb.payload && value != 0.0) return null
-    return ModernLiveTvCommand(verb, value.toInt())
+    val text = if (textEdit) {
+        val hex = wire.substringAfter(':')
+        if (hex.length > 768 || hex.length % 2 != 0 || hex.any { it !in '0'..'9' && it !in 'a'..'f' }) return null
+        val decoded = try { hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray().decodeToString(throwOnInvalidSequence = true) }
+        catch (_: CharacterCodingException) { return null }
+        if (decoded.length > 128 || decoded.any(Char::isISOControl)) return null
+        decoded.trim()
+    } else null
+    if (verb == ModernLiveTvVerb.Number && !text.isNullOrEmpty() && (text.toIntOrNull() ?: 0) <= 0) return null
+    if (verb == ModernLiveTvVerb.NewGroup && text.isNullOrEmpty()) return null
+    return ModernLiveTvCommand(verb, value.toInt(), text)
 }
+
+internal fun mayEditModernLiveTvChannel(channel: LiveChannel, owner: Long, activeOwner: Long, present: Boolean,
+    user: LiveUserState, settings: LiveTvSettings, unlocked: Set<String>): Boolean =
+    owner == activeOwner && present && safeModernLiveTvChannel(channel, user, settings, unlocked) != null

@@ -78,3 +78,9 @@
 .modern-live-menu-item svg { flex:0 0 22px; }
 .modern-live-menu-item.modern-live-gear-tile { min-height:70px; align-items:flex-start; flex-direction:column; }
 .modern-live-menu-item.modern-live-menu-style { grid-column:1 / -1; }
+.modern-live-edit { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.modern-live-edit input { grid-column:1 / -1; min-width:0; border:1px solid #ffffff26; border-radius:8px; color:inherit; background:var(--ml-bg); padding:10px; font:inherit; }
+.modern-live-edit input:focus { outline:1px solid var(--ml-accent); }
+.modern-live-edit button:disabled { opacity:.45; cursor:default; }
+.modern-live-option-channel { color:#ffffffbd; }
+.modern-live-goal { pointer-events:none; cursor:inherit; }
