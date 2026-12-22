@@ -139,7 +139,7 @@ internal fun SpotlightTable(ev: SportsEvent, st: Standings, follows: SportsFollo
         rows.forEach { r ->
             val shade = isGame(r) || isMine(r)
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (shade) Mui.accent.copy(alpha = 0.16f) else Color.Transparent).padding(horizontal = 8.dp, vertical = 2.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (shade) Mui.accent.copy(alpha = 0.16f) else Color.Transparent).height(23.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MuiText("${r.pos}", size = 14, color = if (shade) Mui.Text else Mui.Dim, modifier = Modifier.width(26.dp))
