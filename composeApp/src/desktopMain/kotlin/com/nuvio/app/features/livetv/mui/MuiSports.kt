@@ -589,7 +589,7 @@ internal fun MuiMatchCard(
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         // Measure the caption and badges first. Only the artwork gives up space.
         val artwork = if (fitPair) Modifier.weight(1f, fill = false) else Modifier
-        MuiFocusBox(artwork.fillMaxWidth().height(CARD_H), shape = gameCardShape, scale = 1f, glow = true, requester = requester, onFocusChange = { if (it) onHighlight() }, onLong = onLong, onClick = onClick) { _ ->
+        MuiFocusBox(artwork.fillMaxWidth().height(CARD_H), shape = gameCardShape, scale = 1f, glow = true, requester = requester, onFocusChange = { if (it) onHighlight() }, onLong = onLong, onClick = onClick) { focused ->
             BoxWithConstraints(Modifier.fillMaxSize().clip(gameCardShape).background(Mui.Raised)
                 .let { if (!crests) it.matchGradient(c1, c2) else it }) {
                 if (crests) MatchCardArt(style, c1, c2, sides[0].team.takeIf { LocalSportsArtwork.current }, sides[1].team.takeIf { LocalSportsArtwork.current }, Modifier.fillMaxSize())
@@ -615,14 +615,10 @@ internal fun MuiMatchCard(
                     val crest = ch * look.crest.toFloat()
                     val spread = look.cgap.toFloat() * 0.5f
                     val shade = look.halo.toFloat()
-                        Box(Modifier.align(Alignment.TopStart).offset(x = cw * (0.5f - spread) - crest / 2f, y = ch * 0.555f - crest / 2f)) {
-                            if (LocalSportsArtwork.current) MuiTeamLogo(sides[0].team, crest, halo = true, haloAlpha = shade)
-                            else MuiText(sides[0].team.abbr, size = 18, strong = true)
-                        }
-                        Box(Modifier.align(Alignment.TopStart).offset(x = cw * (0.5f + spread) - crest / 2f, y = ch * 0.555f - crest / 2f)) {
-                            if (LocalSportsArtwork.current) MuiTeamLogo(sides[1].team, crest, halo = true, haloAlpha = shade)
-                            else MuiText(sides[1].team.abbr, size = 18, strong = true)
-                        }
+                    val movement = if (ModernPrefs.animationsOn) {
+                        androidx.compose.animation.core.animateDpAsState(if (focused) 3.dp else 0.dp, label = "crest spread").value
+                    } else 0.dp
+                    MovingCrests(sides, cw, ch, crest, spread, shade, movement)
                 } else {
                     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 28.dp), verticalArrangement = Arrangement.Center) {
                         if (two) {
@@ -750,6 +746,19 @@ private fun ReadAheadSportsArtwork(state: LazyListState, games: List<SportsEvent
                     loader.execute(SportsImages.request(context, data, crestPx))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.MovingCrests(sides: List<Side>, width: Dp, height: Dp, crest: Dp, spread: Float, shade: Float, movement: Dp) {
+    for (index in 0..1) {
+        val direction = if (index == 0) -1 else 1
+        val team = sides[index].team
+        Box(Modifier.align(Alignment.TopStart).offset(x = width * (0.5f + direction * spread) - crest / 2f + movement * direction.toFloat(),
+            y = height * 0.555f - crest / 2f)) {
+            if (LocalSportsArtwork.current) MuiTeamLogo(team, crest, halo = true, haloAlpha = shade)
+            else MuiText(team.abbr, size = 18, strong = true)
         }
     }
 }
