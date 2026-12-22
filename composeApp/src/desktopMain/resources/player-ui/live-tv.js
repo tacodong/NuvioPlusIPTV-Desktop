@@ -287,7 +287,7 @@ const ModernLiveTv = (() => {
           b.dataset.rowToken = row.token;
           b.setAttribute("aria-current", row.playing);
           const c = el("span", "modern-live-copy");
-          c.append(el("strong", "", [row.number > 0 ? row.number : "", row.name].filter(Boolean).join("  ·  ")),
+          c.append(el("strong", "", [safeImageUrl(row.logo) && row.number > 0 ? row.number : "", row.name].filter(Boolean).join("  ·  ")),
             el("span", "modern-live-now", row.now || label("empty")));
           b.append(image(row), c);
           if (view === "guide" && row.next) c.append(el("span", "modern-live-now", [row.nextTime, row.next].filter(Boolean).join("  ")));

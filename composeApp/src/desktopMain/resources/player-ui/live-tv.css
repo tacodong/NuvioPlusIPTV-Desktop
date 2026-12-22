@@ -67,6 +67,7 @@
 .modern-live-panel { inset:0 0 0 auto; width:min(420px, 93vw); border:0; border-radius:0; background:var(--ml-card); padding:22px 16px; }
 .modern-live-panel.modern-live-backups { width:min(380px, 93vw); }
 .modern-live-panel button { background:var(--ml-bg); }
+.modern-live-panel .modern-live-tabs { flex:0 0 auto; }
 .modern-live-list { flex:1 1 auto; }
 .modern-live-virtual-rows { position:relative; }
 .modern-live-list-line { position:absolute; inset-inline:0; height:59px; }
