@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
@@ -101,6 +102,73 @@ class MuiSportsTest {
                 key(Key.Enter)
                 assertEquals("open:fixture-6", log.last())
             } finally { scene.close() }
+        }
+    }
+
+    @Test
+    fun renderModernSportsSurfaces() {
+        val dir = System.getProperty("SPORTS_RENDER_DIR") ?: System.getenv("SPORTS_RENDER_DIR") ?: return
+        val league = League("fixture/cup", Sport.FOOTBALL, "City Cup", "CUP")
+        val rivals = League("fixture/league", Sport.FOOTBALL, "Valley League", "VLY")
+        val teams = (1..9).map { i -> TeamInfo(league.id, "t$i", "City Club $i", "City Club $i", "C$i", null, null, null, null) }
+        val games = (0..8).map { i -> fixture(i, if (i == 2) GameState.LIVE else GameState.PRE) }
+        val net = (1..5).map { i -> NetworkTile(LeagueNetwork("net-$i", "FOOTBALL", "City Sports $i", "CS$i", 0xFF465887, emptyList()), null, emptyList(), false) }
+        val standings = Standings(league.id, "2026", StandingsKind.TABLE, listOf(StandingsColumn("pts", "PTS")),
+            listOf(StandingsGroup(league.name, null, teams.mapIndexed { index, team ->
+                StandingsRow(team.id, team.name, team.name, team.abbr, null, index + 1, mapOf("pts" to (25 - index).toString()), athlete = true)
+            })), "Fixture", now)
+        val output = File(dir).apply { mkdirs() }
+        val scenes = listOf("all-events", "league", "tables", "networks", "follow", "edit-league-list", "ufc", "hidden-scores")
+        for ((width, height) in listOf(1440 to 900, 1000 to 650)) for (name in scenes) {
+            ImageComposeScene(width, height, Density(1f)).use { scene ->
+                scene.setContent {
+                    NuvioTheme(darkTheme = true) {
+                        CompositionLocalProvider(LocalSportsArtwork provides false) {
+                            MuiTheme { MuiScale {
+                                Column(Modifier.fillMaxSize().muiInput().muiScreenBackground().muiPageFrame(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    val badges = remember { LeagueBadgeWindow<coil3.Image>() }
+                                    val dates = SportsCardDates(now, TimeZone.getDefault(), Locale.US)
+                                    val fixture = FollowFixture(listOf(league, rivals), teams)
+                                    when (name) {
+                                        "follow" -> MuiFollowPage(MuiFollowTab.TEAMS, fixture) {}
+                                        "edit-league-list" -> MuiFollowPage(MuiFollowTab.LEAGUES, fixture) {}
+                                        "tables" -> com.nuvio.app.features.livetv.ui.sports.TableView(standings, StandingsView.LEAGUE, null, emptySet()) {}
+                                        "networks" -> MuiLeagueNetworks(SportsSettings(videoWindow = false), now, true, {}, {}, {}, fixtureTiles = net)
+                                        "all-events" -> {
+                                            DayPills(0) {}
+                                            Row(horizontalArrangement = Arrangement.spacedBy(15.dp)) {
+                                                Column(Modifier.weight(1f)) { GameRow(league.name, games, 0, emptyMap(), dates, true, false, badges, {}, {}) }
+                                                MuiSportsSidePanel(games[2], now, true, true, SportsFollows(), emptyList(), Modifier.width(350.dp)) {}
+                                            }
+                                        }
+                                        "league" -> {
+                                            MuiText(league.name, size = 28, strong = true)
+                                            GameRow(league.name, games, 2, emptyMap(), dates, true, false, badges, {}, {})
+                                        }
+                                        "ufc" -> {
+                                            DayPills(0) {}
+                                            GameRow("UFC", games.mapIndexed { index, game -> game.copy(title = "Fight Night ${index + 1}") },
+                                                0, emptyMap(), dates, true, true, badges, {}, {})
+                                        }
+                                        else -> {
+                                            val finished = games[0].copy(state = GameState.POST, away = Side(teams[0], "12", null, true, false),
+                                                home = Side(teams[1], "9", null, false, true))
+                                            GameRow(league.name, listOf(finished) + games, 0, emptyMap(), dates, true, true, badges, {}, {}, last = finished)
+                                        }
+                                    }
+                                }
+                            } }
+                        }
+                    }
+                }
+                var frame = 0L
+                repeat(14) { frame += 30_000_000; scene.render(frame).close(); Thread.sleep(4) }
+                scene.render(frame).use { image ->
+                    assertNotNull(image.encodeToData(EncodedImageFormat.PNG)).use { encoded ->
+                        File(output, "modern-$name-${width}x$height.png").writeBytes(encoded.bytes)
+                    }
+                }
+            }
         }
     }
 

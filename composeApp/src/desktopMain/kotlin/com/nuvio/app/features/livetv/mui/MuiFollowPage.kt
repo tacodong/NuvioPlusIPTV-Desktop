@@ -107,8 +107,10 @@ internal enum class MuiFollowTab { TEAMS, LEAGUES }
 private const val FOLLOWING_KEY = "following"
 private const val TEAM_COLUMNS = 4
 
+internal class FollowFixture(val leagues: List<League>, val teams: List<TeamInfo>)
+
 @Composable
-internal fun MuiFollowPage(start: MuiFollowTab, onClose: () -> Unit) {
+internal fun MuiFollowPage(start: MuiFollowTab, fixture: FollowFixture? = null, onClose: () -> Unit) {
     val follows by SportsRepository.follows.collectAsStateWithLifecycle()
     val settings by SportsRepository.settings.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
@@ -119,9 +121,9 @@ internal fun MuiFollowPage(start: MuiFollowTab, onClose: () -> Unit) {
 
     // The sports on the left: those with leagues to pick teams from (Pick Your Teams), or every sport with a league (the list).
     val order = remember(settings) { SportsCatalog.sportsOrder(settings) }
-    val teamLeagues = remember(settings, follows) { teamLeaguesBySport(settings, follows, order) }
+    val teamLeagues = remember(settings, follows, fixture) { fixture?.leagues?.groupBy { it.sport }?.toList() ?: teamLeaguesBySport(settings, follows, order) }
     val listLeagues = remember(settings) {
-        SportsCatalog.ordered(settings).groupBy { it.sport }.toList()
+        (fixture?.leagues ?: SportsCatalog.ordered(settings)).groupBy { it.sport }.toList()
             .sortedBy { order.indexOf(it.first).let { i -> if (i < 0) 99 else i } }
     }
     val startSport = remember { if (start == MuiFollowTab.TEAMS && !follows.isEmpty) FOLLOWING_KEY else (teamLeagues.firstOrNull()?.first?.name ?: FOLLOWING_KEY) }
@@ -203,7 +205,7 @@ internal fun MuiFollowPage(start: MuiFollowTab, onClose: () -> Unit) {
                         railKey == FOLLOWING_KEY -> FollowingPane(follows, { namePrompt = it }, { orderPrompt = true })
                         else -> {
                             val pair = teamLeagues.firstOrNull { it.first.name == railKey }
-                            if (pair != null) TeamsPane(pair.first, pair.second, follows)
+                            if (pair != null) TeamsPane(pair.first, pair.second, follows, fixture?.teams)
                         }
                     }
                 }
@@ -290,7 +292,7 @@ private fun RailItem(icon: ImageVector, label: String, count: String?, selected:
 // ------------------------------------------------------------------ Pick Your Teams
 
 @Composable
-private fun TeamsPane(sport: Sport, leagues: List<League>, follows: SportsFollows) {
+private fun TeamsPane(sport: Sport, leagues: List<League>, follows: SportsFollows, fixtureTeams: List<TeamInfo>?) {
     var leagueId by remember(sport) { mutableStateOf(leagues.firstOrNull()?.id) }
     val league = leagues.firstOrNull { it.id == leagueId } ?: leagues.firstOrNull() ?: return
     val pillReq = remember(sport) { FocusRequester() }
@@ -330,7 +332,8 @@ private fun TeamsPane(sport: Sport, leagues: List<League>, follows: SportsFollow
         }
         Spacer(Modifier.height(12.dp))
         // ---- its teams
-        val teams by produceState<List<TeamInfo>?>(null, league.id) {
+        val teams by produceState<List<TeamInfo>?>(fixtureTeams, league.id) {
+            if (fixtureTeams != null) return@produceState
             value = null
             // A short wait, so moving along the leagues doesn't fetch every one passed.
             delay(300)
@@ -376,7 +379,8 @@ private fun TeamCard(team: TeamInfo, followed: Boolean, outlined: Boolean, modif
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MuiTeamLogo(team, 40.dp)
+            if (LocalSportsArtwork.current) MuiTeamLogo(team, 40.dp)
+            else Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { MuiText(team.abbr, size = 14, strong = true) }
             Spacer(Modifier.width(12.dp))
             MuiText(team.name, size = 16, weight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.weight(1f))
             when {
@@ -398,7 +402,7 @@ private fun LeaguePill(league: League, selected: Boolean, followed: Boolean, req
             Modifier.height(44.dp).clip(RoundedCornerShape(50)).background(if (selected) Mui.accent else Mui.Card).padding(start = 8.dp, end = 15.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val logo = rememberLeagueLogo(league)
+            val logo = if (LocalSportsArtwork.current) rememberLeagueLogo(league) else null
             Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                 if (logo != null) MuiLeagueMark(logo, 24.dp, tint = fg, fallbackText = league.short)
                 else MuiText(league.short.take(3), size = 11, weight = FontWeight.Black, color = fg)
@@ -502,7 +506,7 @@ private fun FollowedLeagueCard(league: League, modifier: Modifier, onClick: () -
             Modifier.fillMaxWidth().height(64.dp).clip(shape).background(if (focused) Mui.Focus else Mui.accent.copy(alpha = 0.16f)).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val logo = rememberLeagueLogo(league)
+            val logo = if (LocalSportsArtwork.current) rememberLeagueLogo(league) else null
             Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                 if (logo != null) MuiLeagueMark(logo, 34.dp, fallbackText = league.short)
                 else MuiText(league.short.take(4), size = 13, weight = FontWeight.Black)
@@ -580,7 +584,7 @@ private fun LeagueSwitchRow(league: League, on: Boolean, following: Boolean, onL
             Modifier.fillMaxWidth().height(58.dp).clip(shape).background(if (focused) Mui.Focus else Color.Transparent).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val logo = rememberLeagueLogo(league)
+            val logo = if (LocalSportsArtwork.current) rememberLeagueLogo(league) else null
             Box(
                 Modifier.size(34.dp).clip(CircleShape).background(if (on) Color(0xFFE6E8EC) else Mui.Raised),
                 contentAlignment = Alignment.Center,

@@ -44,6 +44,8 @@ import com.nuvio.app.features.livetv.parental.ParentalControls
 import com.nuvio.app.features.livetv.sports.probe.SportsChannelChecks
 import com.nuvio.app.features.livetv.modern.ModernPrefs
 
+internal val LocalSportsArtwork = staticCompositionLocalOf { true }
+
 private data class LeagueDay(val rows: List<Pair<String, List<SportsEvent>>>, val nextDay: Int?)
 
 private val gameCardShape = RoundedCornerShape(15.dp)
@@ -428,7 +430,7 @@ internal fun GameRow(
         if (events.isEmpty()) return@Column
         val initialIndex = start.coerceIn(events.indices)
         val state = rememberLazyListState(initialIndex)
-        if (ModernPrefs.animationsOn) ReadAheadSportsArtwork(state, events)
+        if (ModernPrefs.animationsOn && LocalSportsArtwork.current) ReadAheadSportsArtwork(state, events)
         val opening = events[initialIndex]
         var awaitingCurrent by remember { mutableStateOf(opening.state == GameState.POST) }
         LaunchedEffect(opening.id, opening.state) {
@@ -568,8 +570,8 @@ internal fun MuiMatchCard(
     val official = officialLeagueColor(league)
     // Tennis players have no crests (the feed gives a flag at best): the card is drawn as the tournament's, with both names.
     val crests = two && sport != Sport.TENNIS
-    val c1 = if (crests) rememberTeamPaint(sides[0].team) else official
-    val c2 = if (crests) rememberTeamPaint(sides[1].team) else companion(official)
+    val c1 = if (crests && LocalSportsArtwork.current) rememberTeamPaint(sides[0].team) else official
+    val c2 = if (crests && LocalSportsArtwork.current) rememberTeamPaint(sides[1].team) else companion(official)
     val caption = if (two) "${sides[0].team.name} ${if (sport.homeFirst) "vs" else "at"} ${sides[1].team.name}" else ev.title
     // Games on another day than today say which day ("Sat 6 Dec · 8:00 PM"), so a card is never just a bare time
     // that could belong to any date. Fight cards at midnight have no real time: they show the date alone.
@@ -590,7 +592,7 @@ internal fun MuiMatchCard(
         MuiFocusBox(artwork.fillMaxWidth().height(CARD_H), shape = gameCardShape, scale = 1f, glow = true, requester = requester, onFocusChange = { if (it) onHighlight() }, onLong = onLong, onClick = onClick) { _ ->
             BoxWithConstraints(Modifier.fillMaxSize().clip(gameCardShape).background(Mui.Raised)
                 .let { if (!crests) it.matchGradient(c1, c2) else it }) {
-                if (crests) MatchCardArt(style, c1, c2, sides[0].team, sides[1].team, Modifier.fillMaxSize())
+                if (crests) MatchCardArt(style, c1, c2, sides[0].team.takeIf { LocalSportsArtwork.current }, sides[1].team.takeIf { LocalSportsArtwork.current }, Modifier.fillMaxSize())
                 val cw = maxWidth
                 val ch = maxHeight
                 if (playing) MuiText(stringResource(Res.string.iptv_sports_playing_badge), size = 12, weight = FontWeight.Black, color = Mui.onAccent, maxLines = 1,
@@ -606,15 +608,21 @@ internal fun MuiMatchCard(
                 else if (badge != null) MuiText(badge, size = 12, weight = FontWeight.Bold, color = Color.White, maxLines = 1,
                     modifier = Modifier.align(Alignment.TopStart).padding(ch * 0.07f).clip(RoundedCornerShape(50)).background(Color(0xAD000000)).padding(horizontal = 8.dp, vertical = 2.dp))
                 if (reminded) Icon(Icons.Filled.NotificationsActive, null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(ch * 0.07f).size(ch * 0.14f))
-                if (league != null) MatchCardLeagueMark(league, badges, ch)
+                if (league != null && LocalSportsArtwork.current) MatchCardLeagueMark(league, badges, ch)
                 if (crests) {
                     // Both crests: centres at 25% and 75% of the width, 54% down, 52% of the height (over the darker half).
                     // The design's own placement: centres at 50% -/+ (crest spread x 50%) of the width (24% and 76%), 55.5% down.
                     val crest = ch * look.crest.toFloat()
                     val spread = look.cgap.toFloat() * 0.5f
                     val shade = look.halo.toFloat()
-                        Box(Modifier.align(Alignment.TopStart).offset(x = cw * (0.5f - spread) - crest / 2f, y = ch * 0.555f - crest / 2f)) { MuiTeamLogo(sides[0].team, crest, halo = true, haloAlpha = shade) }
-                        Box(Modifier.align(Alignment.TopStart).offset(x = cw * (0.5f + spread) - crest / 2f, y = ch * 0.555f - crest / 2f)) { MuiTeamLogo(sides[1].team, crest, halo = true, haloAlpha = shade) }
+                        Box(Modifier.align(Alignment.TopStart).offset(x = cw * (0.5f - spread) - crest / 2f, y = ch * 0.555f - crest / 2f)) {
+                            if (LocalSportsArtwork.current) MuiTeamLogo(sides[0].team, crest, halo = true, haloAlpha = shade)
+                            else MuiText(sides[0].team.abbr, size = 18, strong = true)
+                        }
+                        Box(Modifier.align(Alignment.TopStart).offset(x = cw * (0.5f + spread) - crest / 2f, y = ch * 0.555f - crest / 2f)) {
+                            if (LocalSportsArtwork.current) MuiTeamLogo(sides[1].team, crest, halo = true, haloAlpha = shade)
+                            else MuiText(sides[1].team.abbr, size = 18, strong = true)
+                        }
                 } else {
                     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 28.dp), verticalArrangement = Arrangement.Center) {
                         if (two) {
@@ -658,7 +666,7 @@ private fun BoxScope.MatchCardLeagueMark(league: League, badges: LeagueBadgeWind
 }
 
 @Composable
-private fun DayPills(day: Int, onDay: (Int) -> Unit) {
+internal fun DayPills(day: Int, onDay: (Int) -> Unit) {
         val days = rememberLazyListState(SportsRepository.DAYS_BACK)
         LazyRow(Modifier.fillMaxWidth().onDesktopHorizontalWheel { days.dispatchRawDelta(it) }, state = days,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -700,7 +708,7 @@ private fun LeagueBubble(league: League, selected: Boolean, onMenu: () -> Unit, 
 private fun LeagueHeader(league: League, onOpen: () -> Unit) {
     MuiFocusBox(scale = 1f, onClick = onOpen) {
         Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            LeagueDisc(league, 33.dp)
+            LeagueDisc(league.takeIf { LocalSportsArtwork.current }, 33.dp, label = league.short)
             SectionTitle(league.name)
         }
     }

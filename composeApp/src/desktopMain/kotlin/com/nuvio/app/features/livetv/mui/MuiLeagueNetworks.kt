@@ -97,16 +97,17 @@ internal fun MuiLeagueNetworks(
     onWatchFull: (LiveChannel) -> Unit,
     onMenu: (NetworkTile) -> Unit,
     onPick: (LeagueNetwork) -> Unit,
+    fixtureTiles: List<NetworkTile>? = null,
 ) {
     val found by SportsRepository.leagueNetworks.collectAsStateWithLifecycle()
     val byKey = remember(found, settings.leagueNetworkChannels) {
         val wanted = settings.leagueNetworkChannels.values.toSet()
         if (wanted.isEmpty()) emptyMap() else SportsRepository.channelsForPicker().filter { it.key in wanted }.associateBy { it.key }
     }
-    val tiles = remember(found, settings, byKey) { LeagueNetworks.tiles(found, settings, byKey) }
+    val tiles = remember(found, settings, byKey, fixtureTiles) { fixtureTiles ?: LeagueNetworks.tiles(found, settings, byKey) }
     val leadKeys = remember(tiles) { tiles.mapNotNull { it.lead?.key }.toSet() }
     var guide by remember { mutableStateOf<Map<String, com.nuvio.app.features.livetv.data.NowNext>>(emptyMap()) }
-    LaunchedEffect(leadKeys, now / 300_000L) { guide = runCatching { SportsRepository.nowAndNext(leadKeys) }.getOrDefault(guide) }
+    LaunchedEffect(leadKeys, now / 300_000L) { if (fixtureTiles == null) guide = runCatching { SportsRepository.nowAndNext(leadKeys) }.getOrDefault(guide) }
 
     val screenActive = LocalScreenActive.current
     val videoOn = settings.videoWindow && isMultiviewSupported

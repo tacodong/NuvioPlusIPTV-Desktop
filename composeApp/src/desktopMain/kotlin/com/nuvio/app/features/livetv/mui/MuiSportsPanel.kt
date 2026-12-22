@@ -205,7 +205,7 @@ internal fun MuiSportsSidePanel(
     modifier: Modifier = Modifier, onOpen: () -> Unit,
 ) {
     val league = remember(event.leagueId) { SportsCatalog.league(event.leagueId) }
-    val table = rememberSpotlightTable(league, hideScores)
+    val table = if (LocalSportsArtwork.current) rememberSpotlightTable(league, hideScores) else null
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         MuiFocusBox(shape = RoundedCornerShape(16.dp), scale = 1f, onClick = onOpen) {
             PanelScoreBand(event, now, use24h, hideScores)
