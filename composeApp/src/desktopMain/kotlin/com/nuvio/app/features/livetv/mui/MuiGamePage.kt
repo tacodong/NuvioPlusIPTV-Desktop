@@ -3,6 +3,8 @@ package com.nuvio.app.features.livetv.mui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
@@ -96,9 +98,11 @@ internal fun MuiGamePage(page: SportsGamePageData) {
                 GameHorizontalRow(Modifier.testTag("desktop-game-tabs"), 8.dp) {
                     tabs.forEachIndexed { index, tab ->
                         val focus = tabFocus.getOrPut(tab.title) { FocusRequester() }
+                        val bring = remember(tab.title) { BringIntoViewRequester() }
+                        LaunchedEffect(tabIndex) { if (index == tabIndex) bring.bringIntoView() }
                         val pick = { tabKey = if (index == 0) "watch" else tab.title }
                         MuiPill(tab.title, tabIndex == index, height = 42.dp, off = Color.Transparent,
-                            modifier = Modifier.onPreviewKeyEvent { event ->
+                            modifier = Modifier.bringIntoViewRequester(bring).onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                 val next = when (event.key) {
                                     Key.DirectionLeft -> index - 1
@@ -244,7 +248,7 @@ private fun GameHeader(
         else if (art != null) EventHero(art)
         else Box(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(22.dp))
             .sportsGradient(officialLeagueColor(league), companion(officialLeagueColor(league))), contentAlignment = Alignment.Center) {
-            LeagueDisc(league, 72.dp)
+            LeagueDisc(league, 72.dp, label = league?.short.orEmpty())
         }
         return
     }

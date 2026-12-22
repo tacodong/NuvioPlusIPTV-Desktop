@@ -109,7 +109,7 @@ class SportsDesktopGameRenderTest {
 
     @Test
     fun tabsRenderAndSwitchWithMouseAndKeyboard() {
-        val expected = linkedMapOf("Channels" to "Fixture Sports", "Overview" to "Fixture Grounds", "Events" to "Late equaliser · Harbour Owls",
+        val expected = linkedMapOf("Channels" to "Fixture Sports", "Overview" to "Fixture Grounds", "Events" to "Late goal · Harbour Owls",
             "Stats" to "Shots", "Line-ups" to "Fixture Keeper", "Head to Head" to "Last meeting: Fixture 4–1",
             "Win Chance" to "WIN PROBABILITY", "Table" to "FIXTURE DIVISION", "Match Info" to "Fixture Official",
             "Replays & highlights" to "Spoiler Video: 4–1", "Top Players" to "Fixture Captain")
@@ -128,7 +128,7 @@ class SportsDesktopGameRenderTest {
                 frame().close()
                 for (label in listOf("Channels", "Overview", "Line-ups", "Match Info", "Replays & highlights")) {
                     selectTab(label)
-                    assertTrue(nodes().none { node -> node.labels().any { "4–1" in it || "Late equaliser" in it || "FIXTURE DIVISION" in it } }, label)
+                    assertTrue(nodes().none { node -> node.labels().any { "4–1" in it || "Late goal" in it || "FIXTURE DIVISION" in it } }, label)
                     assertNull(nodes().text("Table"))
                 }
                 writeTab("tabs-hidden-${size.fileSuffix}")
@@ -272,9 +272,9 @@ class SportsDesktopGameRenderTest {
         val pre = mode == "pregame"
         val game = SportsEvent("fixture", league, now + 9 * 3600000L, true,
             when (mode) { "pregame" -> GameState.PRE; "final" -> GameState.POST; else -> GameState.LIVE },
-            "Harbour Owls at Summit Bears", if (soccer) "Spoiler: 4–1" else "Spoiler: 27–14", if (mode == "final") "Final" else if (pre) null else "3rd · 4:12",
-            Side(away, "27".takeUnless { pre }, away.record, false, home = false),
-            Side(home, "14".takeUnless { pre }, home.record, false, home = true), listOf("Fixture Network"))
+            "Harbour Owls at Summit Bears", if (soccer) "Spoiler: 4–1" else "Spoiler: 27–14", if (mode == "final") "Final" else if (pre) null else if (soccer) "67′" else "3rd · 4:12",
+            Side(away, (if (soccer) "1" else "27").takeUnless { pre }, away.record, false, home = false),
+            Side(home, (if (soccer) "4" else "14").takeUnless { pre }, home.record, false, home = true), listOf("Fixture Network"))
         val matchExtras = GameExtras(venue = "Fixture Grounds", referee = "Fixture Official", homeWin = 54.0, awayWin = 35.0, draw = 11.0,
             winHistory = listOf(0.22f, 0.6f, 0.35f, 0.54f),
             form = listOf(FormRow(away.id, away.name, listOf("W", "L", "D", "W", "W"))),
@@ -284,7 +284,7 @@ class SportsDesktopGameRenderTest {
             performers = listOf(Performer("Shots", "Fixture Captain", "3 shots", home.id)),
             incidents = listOf(MatchIncident("1", MatchIncidentKind.YELLOW_CARD, "31'", home.id, home.abbr, "Late challenge", MatchIncidentSource.ESPN),
                 MatchIncident("2", MatchIncidentKind.RED_CARD, "52'", away.id, away.abbr, "Second booking", MatchIncidentSource.ESPN),
-                MatchIncident("3", MatchIncidentKind.SCORE, "67'", away.id, away.abbr, "Late equaliser", MatchIncidentSource.ESPN, "4", "1")))
+                MatchIncident("3", MatchIncidentKind.SCORE, "67'", away.id, away.abbr, "Late goal", MatchIncidentSource.ESPN, "4", "1")))
         val extras = if (soccer) matchExtras else GameExtras(venue = "Fixture Grounds", homeWin = 67.0, awayWin = 33.0,
             form = listOf(FormRow(away.id, away.name, listOf("W", "L", "W"))))
         val hide = mode == "hidden" || mode == "soccer-hidden"
