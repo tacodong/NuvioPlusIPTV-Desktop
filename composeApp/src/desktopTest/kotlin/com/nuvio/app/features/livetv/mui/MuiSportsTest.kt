@@ -120,7 +120,8 @@ class MuiSportsTest {
         val output = File(dir).apply { mkdirs() }
         val scenes = listOf("all-events", "league", "tables", "networks", "follow", "edit-league-list", "ufc", "hidden-scores")
         for ((width, height) in listOf(1440 to 900, 1000 to 650)) for (name in scenes) {
-            ImageComposeScene(width, height, Density(1f)).use { scene ->
+            val scene = ImageComposeScene(width, height, Density(1f))
+            try {
                 scene.setContent {
                     NuvioTheme(darkTheme = true) {
                         CompositionLocalProvider(LocalSportsArtwork provides false) {
@@ -153,7 +154,7 @@ class MuiSportsTest {
                                         else -> {
                                             val finished = games[0].copy(state = GameState.POST, away = Side(teams[0], "12", null, true, false),
                                                 home = Side(teams[1], "9", null, false, true))
-                                            GameRow(league.name, listOf(finished) + games, 0, emptyMap(), dates, true, true, badges, {}, {}, last = finished)
+                                            GameRow(league.name, listOf(finished) + games.drop(1), 0, emptyMap(), dates, true, true, badges, {}, {}, last = finished)
                                         }
                                     }
                                 }
@@ -168,7 +169,7 @@ class MuiSportsTest {
                         File(output, "modern-$name-${width}x$height.png").writeBytes(encoded.bytes)
                     }
                 }
-            }
+            } finally { scene.close() }
         }
     }
 
