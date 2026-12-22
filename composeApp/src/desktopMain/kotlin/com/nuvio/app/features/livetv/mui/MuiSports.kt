@@ -284,7 +284,7 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
                     },
                 ))
         }
-        if (manageBar) MuiMenu(stringResource(Res.string.mui_top_bar), subtitle = stringResource(Res.string.mui_top_bar_hint), onClose = { manageBar = false },
+        if (manageBar) MuiMenu(stringResource(Res.string.mui_top_bar), subtitle = stringResource(Res.string.modern_sports_top_bar_hint), onClose = { manageBar = false },
             items = listOf(MuiItem("UFC", selected = "@ufc" !in hiddenSports, icon = Icons.Filled.SportsMma) {
                 setHidden("@ufc"); if ("@ufc" in hiddenSports && page == "ufc") page = "mine"
             }) + sports.map { sport ->

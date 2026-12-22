@@ -1,5 +1,10 @@
 package com.nuvio.app.features.livetv.ui.sports
 
+import com.nuvio.app.draw
+import com.nuvio.app.UiThreadRule
+import com.nuvio.app.oneThreadScene
+import com.nuvio.app.pointerInput
+import com.nuvio.app.keyInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -42,6 +47,8 @@ import kotlin.test.assertTrue
 /** Exercise the real page slots without starting the repository, player or a window. */
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class SportsDesktopGameRenderTest {
+    @get:org.junit.Rule val uiThread = UiThreadRule()
+
     private data class Viewport(val width: Int, val height: Int, val scale: Float = 1f) {
         val fileSuffix = "$width-$height" + if (scale == 2f) "-2x" else ""
     }
@@ -161,7 +168,7 @@ class SportsDesktopGameRenderTest {
             frame().close()
             assertNotNull(nodes().text("Record"))
             writeTab("actions-${size.fileSuffix}")
-            sendPointerEvent(PointerEventType.Scroll, actions.center, scrollDelta = Offset(20f, 0f), type = PointerType.Mouse)
+            pointerInput(PointerEventType.Scroll, actions.center, scrollDelta = Offset(20f, 0f), type = PointerType.Mouse)
             frame().close()
             val last = assertNotNull(nodes().tag("game-action:delay")).boundsInRoot
             assertTrue(last.width > 5f)
@@ -173,9 +180,9 @@ class SportsDesktopGameRenderTest {
     }
 
     private fun ImageComposeScene.hover(at: Offset) {
-        sendPointerEvent(PointerEventType.Move, Offset(5f, 5f), type = PointerType.Mouse)
+        pointerInput(PointerEventType.Move, Offset(5f, 5f), type = PointerType.Mouse)
         frame().close()
-        sendPointerEvent(PointerEventType.Move, at, type = PointerType.Mouse)
+        pointerInput(PointerEventType.Move, at, type = PointerType.Mouse)
         repeat(12) { frame().close(); Thread.sleep(4) }
     }
 
@@ -188,7 +195,7 @@ class SportsDesktopGameRenderTest {
                 click(bounds.center, PointerButton.Primary)
                 return
             }
-            sendPointerEvent(PointerEventType.Scroll, rail.center, scrollDelta = Offset(4f, 0f), type = PointerType.Mouse)
+            pointerInput(PointerEventType.Scroll, rail.center, scrollDelta = Offset(4f, 0f), type = PointerType.Mouse)
             frame().close()
         }
         error("Could not reach $label")
@@ -218,7 +225,7 @@ class SportsDesktopGameRenderTest {
             assertEquals(listOf("close preview"), log)
             val watch = assertNotNull(nodes().text("Fixture Sports")).boundsInRoot.center
             val content = assertNotNull(nodes().tag("desktop-game-content")).boundsInRoot
-            sendPointerEvent(PointerEventType.Move, watch, type = PointerType.Mouse)
+            pointerInput(PointerEventType.Move, watch, type = PointerType.Mouse)
             frame().close()
             assertFalse(MuiInput.keyboard)
             assertEquals(listOf("close preview"), log, "Hover must not activate a channel")
@@ -238,16 +245,16 @@ class SportsDesktopGameRenderTest {
     }
 
     private fun ImageComposeScene.key(key: Key) {
-        sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
-        sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+        keyInput(KeyEvent(key, KeyEventType.KeyDown))
+        keyInput(KeyEvent(key, KeyEventType.KeyUp))
         frame().close()
     }
 
     private fun ImageComposeScene.click(at: Offset, button: PointerButton) {
-        sendPointerEvent(PointerEventType.Move, at)
-        sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(
+        pointerInput(PointerEventType.Move, at)
+        pointerInput(PointerEventType.Press, at, buttons = PointerButtons(
             isPrimaryPressed = button == PointerButton.Primary, isSecondaryPressed = button == PointerButton.Secondary), button = button)
-        sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons(), button = button)
+        pointerInput(PointerEventType.Release, at, buttons = PointerButtons(), button = button)
         frame().close()
     }
 
@@ -257,7 +264,7 @@ class SportsDesktopGameRenderTest {
             override val containerSize = IntSize(viewport.width, viewport.height)
             override val containerDpSize = DpSize((viewport.width / viewport.scale).dp, (viewport.height / viewport.scale).dp)
         }
-        val scene = ImageComposeScene(viewport.width, viewport.height, Density(viewport.scale)) {
+        val scene = oneThreadScene(viewport.width, viewport.height, Density(viewport.scale)) {
             CompositionLocalProvider(LocalWindowInfo provides info, LocalScreenActive provides false, LocalGameArtwork provides false) {
                 NuvioTheme(darkTheme = true) {
                     Column(Modifier.fillMaxSize().background(MaterialTheme.nuvio.colors.background)) { content() }
@@ -268,8 +275,8 @@ class SportsDesktopGameRenderTest {
     }
 
     private fun ImageComposeScene.frame(): org.jetbrains.skia.Image {
-        repeat(12) { render(System.nanoTime()).close() }
-        return render(System.nanoTime())
+        repeat(12) { draw(System.nanoTime()).close() }
+        return draw(System.nanoTime())
     }
 
     private fun ImageComposeScene.nodes() = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }

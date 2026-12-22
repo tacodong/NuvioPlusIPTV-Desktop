@@ -374,8 +374,9 @@ internal fun MuiReturnFocusOnClose() {
                 // Another panel took it over: the highlight stays there.
                 if (MuiFocusMemory.handoff !== r) return@launch
                 MuiFocusMemory.handoff = null
-                runCatching { r.requestFocus() }
-                // Twice: the screen underneath may still be laying out the first time.
+                // Once more if it didn't land (the screen underneath may still be laying out), but never after it
+                // did: a quick arrow key may have moved on by then.
+                if (runCatching { r.requestFocus() }.getOrDefault(false)) return@launch
                 delay(90L)
                 if (MuiInput.keyboard && MuiFocusMemory.last !== r) runCatching { r.requestFocus() }
             }

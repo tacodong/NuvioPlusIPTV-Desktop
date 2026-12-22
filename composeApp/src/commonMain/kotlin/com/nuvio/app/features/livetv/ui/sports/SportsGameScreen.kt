@@ -1681,9 +1681,9 @@ internal fun FixChannelDialog(
     ev: SportsEvent,
     matches: List<ChannelMatch>,
     onDismiss: () -> Unit,
-    findChannels: suspend (SportsEvent) -> Int = { SportsRepository.findChannelsForGame(it) },
     titleOverride: String = ev.title,
     render: SportsGameFixRenderer? = null,
+    findChannels: suspend (SportsEvent) -> Int = { SportsRepository.findChannelsForGame(it) },
 ) {
     var picking by remember(ev.id) { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<LiveChannel?>(null) }

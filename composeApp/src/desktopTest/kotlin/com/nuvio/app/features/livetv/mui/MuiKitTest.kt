@@ -16,6 +16,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import com.nuvio.app.UiThreadRule
+import com.nuvio.app.oneThreadScene
+import com.nuvio.app.pointerInput
+import com.nuvio.app.keyInput
+import com.nuvio.app.draw
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -41,10 +46,12 @@ import kotlin.test.assertTrue
 /** The Modern kit offscreen: one highlight shared by the mouse and the keys. PNGs are written when SPORTS_RENDER_DIR is set. */
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class MuiKitTest {
+    @get:org.junit.Rule val uiThread = UiThreadRule()
+
     private val log = mutableStateListOf<String>()
     private var frame = 0L
 
-    private fun scene() = ImageComposeScene(1200, 675, Density(1f)).apply {
+    private fun scene() = oneThreadScene(1200, 675, Density(1f)).apply {
         setContent {
             NuvioTheme(appTheme = AppTheme.ARCTIC_BLUE) {
                 MuiTheme {
@@ -84,22 +91,22 @@ class MuiKitTest {
     }
 
     private fun ImageComposeScene.settle(name: String? = null) {
-        repeat(20) { frame += 40_000_000L; render(frame); Thread.sleep(4) }
+        repeat(20) { frame += 40_000_000L; draw(frame); Thread.sleep(4) }
         val dir = System.getProperty("SPORTS_RENDER_DIR") ?: System.getenv("SPORTS_RENDER_DIR")
         if (name != null && !dir.isNullOrBlank()) {
             File(dir).mkdirs()
-            File(dir, "$name.png").writeBytes(assertNotNull(render(frame).encodeToData(EncodedImageFormat.PNG)).bytes)
+            File(dir, "$name.png").writeBytes(assertNotNull(draw(frame).encodeToData(EncodedImageFormat.PNG)).bytes)
         }
     }
 
     private fun ImageComposeScene.key(key: Key) {
-        sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp)); settle()
+        keyInput(KeyEvent(key, KeyEventType.KeyDown)); keyInput(KeyEvent(key, KeyEventType.KeyUp)); settle()
     }
 
     private fun ImageComposeScene.click(at: Offset, button: PointerButton) {
-        sendPointerEvent(PointerEventType.Move, at)
-        sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = button == PointerButton.Primary, isSecondaryPressed = button == PointerButton.Secondary), button = button)
-        sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons(), button = button)
+        pointerInput(PointerEventType.Move, at)
+        pointerInput(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = button == PointerButton.Primary, isSecondaryPressed = button == PointerButton.Secondary), button = button)
+        pointerInput(PointerEventType.Release, at, buttons = PointerButtons(), button = button)
         settle()
     }
 
@@ -119,7 +126,7 @@ class MuiKitTest {
             assertEquals(listOf("click guide", "long guide"), log.toList(), "a click is OK, a right click is a long press")
             log.clear()
 
-            s.sendPointerEvent(PointerEventType.Move, Offset(350f, 150f)); s.settle("kit-hover")
+            s.pointerInput(PointerEventType.Move, Offset(350f, 150f)); s.settle("kit-hover")
             assertEquals(listOf("on card 1"), log.toList(), "hovering highlights the card under the pointer")
             assertTrue(!MuiInput.keyboard)
             // The first arrow takes over where the pointer is, the next one moves on from there.

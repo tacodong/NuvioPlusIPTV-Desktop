@@ -19,6 +19,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import com.nuvio.app.UiThreadRule
+import com.nuvio.app.oneThreadScene
+import com.nuvio.app.pointerInput
+import com.nuvio.app.keyInput
+import com.nuvio.app.draw
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
@@ -86,6 +91,8 @@ import java.time.format.DateTimeFormatter
 /** Offscreen, no video, downloads, credentials or provider network needed. Set NUVIO_LAYOUT_RENDER_DIR to also write PNGs. */
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class LiveTvDesktopRenderTest {
+    @get:org.junit.Rule val uiThread = UiThreadRule()
+
     private val output = (System.getenv("SPORTS_RENDER_DIR") ?: System.getenv("NUVIO_LAYOUT_RENDER_DIR"))?.let(Path::of)
     private val now = Instant.parse("2026-02-14T16:20:00Z").toEpochMilli()
     private val hour = 3_600_000L
@@ -157,7 +164,7 @@ class LiveTvDesktopRenderTest {
                 text("Add to favorites")
                 text("Hide channel")
                 key(Key.Escape)
-                sendPointerEvent(PointerEventType.Move, channel.boundsInRoot.center, type = PointerType.Mouse)
+                pointerInput(PointerEventType.Move, channel.boundsInRoot.center, type = PointerType.Mouse)
                 renderFrame()
                 click(tagged("modern-browser-options").boundsInRoot.center)
                 text("Hide channel")
@@ -226,8 +233,8 @@ class LiveTvDesktopRenderTest {
                 assertTrue(cell.boundsInRoot.width > 40)
                 png("guide-tv", width, height)
 
-                sendPointerEvent(PointerEventType.Move, cell.boundsInRoot.center, type = PointerType.Mouse)
-                sendPointerEvent(PointerEventType.Move, nextCell.boundsInRoot.center, type = PointerType.Mouse)
+                pointerInput(PointerEventType.Move, cell.boundsInRoot.center, type = PointerType.Mouse)
+                pointerInput(PointerEventType.Move, nextCell.boundsInRoot.center, type = PointerType.Mouse)
                 renderFrame()
                 assertEquals(next.title, tagged("modern-show-title").config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text)
                 assertTrue(opened.isEmpty(), "Hover previews details without opening a dialog")
@@ -244,7 +251,7 @@ class LiveTvDesktopRenderTest {
                 click(text("More actions").boundsInRoot.center)
                 assertEquals(listOf(firstChannel.key), menus)
 
-                sendPointerEvent(PointerEventType.Scroll, nextCell.boundsInRoot.center, type = PointerType.Mouse, scrollDelta = Offset(3f, 0f))
+                pointerInput(PointerEventType.Scroll, nextCell.boundsInRoot.center, type = PointerType.Mouse, scrollDelta = Offset(3f, 0f))
                 renderFrame()
                 assertTrue(scroll.value > snappedOffset + 24 * 216, "Trackpad/wheel input moves the shared time axis")
                 assertEquals(first.boundsInRoot.left, tagged("modern-guide-channel:${firstChannel.key}").boundsInRoot.left)
@@ -511,7 +518,7 @@ class LiveTvDesktopRenderTest {
             override val containerSize = IntSize(width * pixelScale, height * pixelScale)
             override val containerDpSize = DpSize(width.dp, height.dp)
         }
-        return ImageComposeScene(window.containerSize.width, window.containerSize.height, Density(pixelScale.toFloat())) {
+        return oneThreadScene(window.containerSize.width, window.containerSize.height, Density(pixelScale.toFloat())) {
             CompositionLocalProvider(LocalWindowInfo provides window, LocalScreenActive provides false) {
                 NuvioTheme(darkTheme = true, desktopUiScale = desktopUiScale) {
                     Column(Modifier.fillMaxSize().background(MaterialTheme.nuvio.colors.background)) { content() }
@@ -532,9 +539,10 @@ class LiveTvDesktopRenderTest {
     private var frameTime = System.nanoTime()
 
     private fun ImageComposeScene.renderFrame() {
-        repeat(8) {
+        // Long enough for an opened panel to take the keyboard (40 ms) and a closed one to finish leaving.
+        repeat(24) {
             frameTime += 32_000_000L
-            render(frameTime).close()
+            draw(frameTime).close()
             Thread.sleep(5)
         }
     }
@@ -543,7 +551,7 @@ class LiveTvDesktopRenderTest {
         renderFrame()
         val dir = output ?: return
         Files.createDirectories(dir)
-        render(frameTime).use { image ->
+        draw(frameTime).use { image ->
             assertEquals(width, image.width)
             assertEquals(height, image.height)
             assertNotNull(image.encodeToData(EncodedImageFormat.PNG)).use { data ->
@@ -572,16 +580,16 @@ class LiveTvDesktopRenderTest {
     }
 
     private fun ImageComposeScene.click(position: Offset, button: PointerButton = PointerButton.Primary) {
-        sendPointerEvent(PointerEventType.Move, position, type = PointerType.Mouse)
-        sendPointerEvent(PointerEventType.Press, position, type = PointerType.Mouse, button = button,
+        pointerInput(PointerEventType.Move, position, type = PointerType.Mouse)
+        pointerInput(PointerEventType.Press, position, type = PointerType.Mouse, button = button,
             buttons = PointerButtons(isPrimaryPressed = button == PointerButton.Primary, isSecondaryPressed = button == PointerButton.Secondary))
-        sendPointerEvent(PointerEventType.Release, position, type = PointerType.Mouse, button = button)
+        pointerInput(PointerEventType.Release, position, type = PointerType.Mouse, button = button)
         renderFrame()
     }
 
     private fun ImageComposeScene.key(key: Key) {
-        sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
-        sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+        keyInput(KeyEvent(key, KeyEventType.KeyDown))
+        keyInput(KeyEvent(key, KeyEventType.KeyUp))
         renderFrame()
     }
 

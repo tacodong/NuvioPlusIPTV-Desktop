@@ -4,7 +4,10 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
+import com.nuvio.app.UiThreadRule
+import com.nuvio.app.oneThreadScene
+import com.nuvio.app.pointerInput
+import com.nuvio.app.draw
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -22,6 +25,8 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class MuiGuideTest {
+    @get:org.junit.Rule val uiThread = UiThreadRule()
+
     @Test
     fun guideOnlyLooksUpVisibleRowsAndHoverDoesNotRecomposeTheGrid() {
         val start = 1_800_000_000_000L
@@ -37,10 +42,10 @@ class MuiGuideTest {
                 return sample
             }
         }
-        val scene = ImageComposeScene(1000, 650, Density(1f))
+        val scene = oneThreadScene(1000, 650, Density(1f))
         try {
             var frame = System.nanoTime()
-            fun settle() { repeat(10) { frame += 32_000_000L; scene.render(frame).close(); Thread.sleep(5) } }
+            fun settle() { repeat(10) { frame += 32_000_000L; scene.draw(frame).close(); Thread.sleep(5) } }
             scene.setContent {
                 NuvioTheme {
                     MuiLiveTvScreen(guide = true, switchTab = {}) {
@@ -56,7 +61,7 @@ class MuiGuideTest {
             val cell = assertNotNull(scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                 .firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "modern-guide-cell:test-1:$start" })
             reads.clear()
-            scene.sendPointerEvent(PointerEventType.Move, cell.boundsInRoot.center)
+            scene.pointerInput(PointerEventType.Move, cell.boundsInRoot.center)
             settle()
             // GuideInfoPanel may resolve the selected row again; the lazy rows do not read again.
             assertTrue(reads.all { it == "test-1" }, "Hover only updates the info panel: $reads")

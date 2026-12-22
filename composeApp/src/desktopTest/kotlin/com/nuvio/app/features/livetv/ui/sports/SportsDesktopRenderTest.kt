@@ -29,6 +29,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import com.nuvio.app.UiThreadRule
+import com.nuvio.app.oneThreadScene
+import com.nuvio.app.pointerInput
+import com.nuvio.app.keyInput
+import com.nuvio.app.draw
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -67,6 +72,8 @@ import kotlin.test.assertNotNull
 /** Optional visual review, not a golden-image comparison. No window, app startup, or feeds. */
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class SportsDesktopRenderTest {
+    @get:org.junit.Rule val uiThread = UiThreadRule()
+
     @Test
     fun renderSportsHub() {
         val output = System.getProperty("SPORTS_RENDER_DIR")?.takeIf { it.isNotBlank() }
@@ -78,10 +85,10 @@ class SportsDesktopRenderTest {
         fun ImageComposeScene.advance() {
             repeat(8) {
                 frame += 16_000_000L
-                render(frame).close()
+                draw(frame).close()
             }
         }
-        fun ImageComposeScene.pngBytes(): ByteArray = render(frame).use { image ->
+        fun ImageComposeScene.pngBytes(): ByteArray = draw(frame).use { image ->
             assertNotNull(image.encodeToData(EncodedImageFormat.PNG)).use { it.bytes }
         }
         fun ImageComposeScene.png(name: String): ByteArray = pngBytes().also {
@@ -94,7 +101,7 @@ class SportsDesktopRenderTest {
                 override val containerSize = IntSize(width * scale, height * scale)
                 override val containerDpSize = DpSize(width.dp, height.dp)
             }
-            val scene = ImageComposeScene(width * scale, height * scale, Density(scale.toFloat())) {
+            val scene = oneThreadScene(width * scale, height * scale, Density(scale.toFloat())) {
                 CompositionLocalProvider(LocalWindowInfo provides windowInfo, LocalScreenActive provides false) {
                     NuvioTheme(darkTheme = true) {
                         Column(Modifier.fillMaxSize().background(MaterialTheme.nuvio.colors.background)) { content() }
@@ -148,7 +155,7 @@ class SportsDesktopRenderTest {
                 .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
             val before = texts()
             repeat(8) {
-                sendPointerEvent(PointerEventType.Scroll, Offset(300f, 390f), scrollDelta = Offset(0f, 8f), type = PointerType.Mouse)
+                pointerInput(PointerEventType.Scroll, Offset(300f, 390f), scrollDelta = Offset(0f, 8f), type = PointerType.Mouse)
                 advance()
             }
             assertFalse(before == texts(), "The Modern Sports column did not scroll")
@@ -156,7 +163,7 @@ class SportsDesktopRenderTest {
         capture(width = 1000, content = { HubChrome(data, mine = true); MySports(data, false) }) { png("07-my-sports-narrow") }
         capture(width = 738, height = 172, content = { SampleRow(data, data.nflLive) }) {
             val before = pngBytes()
-            sendPointerEvent(PointerEventType.Move, Offset(126f, 70f), type = PointerType.Mouse)
+            pointerInput(PointerEventType.Move, Offset(126f, 70f), type = PointerType.Mouse)
             advance()
             assertFalse(before.contentEquals(png("03-card-hover")), "The offscreen pointer did not highlight the card")
         }
@@ -181,17 +188,17 @@ class SportsDesktopRenderTest {
             }
         }) {
             val before = pngBytes()
-            sendPointerEvent(PointerEventType.Move, Offset(126f, 97f), type = PointerType.Mouse)
+            pointerInput(PointerEventType.Move, Offset(126f, 97f), type = PointerType.Mouse)
             advance()
             fun detailsChip() = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                 .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Game details" } == true }
             val chipPosition = assertNotNull(detailsChip(), "Mouse hover should reveal Game details").boundsInRoot.center
             assertFalse(before.contentEquals(png("06-card-details-hover")), "The watch card did not highlight")
             fun click(at: Offset) {
-                sendPointerEvent(PointerEventType.Move, at, type = PointerType.Mouse)
-                sendPointerEvent(PointerEventType.Press, at, type = PointerType.Mouse,
+                pointerInput(PointerEventType.Move, at, type = PointerType.Mouse)
+                pointerInput(PointerEventType.Press, at, type = PointerType.Mouse,
                     button = PointerButton.Primary, buttons = PointerButtons(isPrimaryPressed = true))
-                sendPointerEvent(PointerEventType.Release, at, type = PointerType.Mouse, button = PointerButton.Primary)
+                pointerInput(PointerEventType.Release, at, type = PointerType.Mouse, button = PointerButton.Primary)
                 advance()
             }
             click(Offset(126f, 97f))
@@ -205,8 +212,8 @@ class SportsDesktopRenderTest {
                 Modifier.width(222.dp), channelName = "FOX Sports", onOpenGame = { details++ }) { watches++ }
         }) {
             fun key(key: Key) {
-                sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
-                sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+                keyInput(KeyEvent(key, KeyEventType.KeyDown))
+                keyInput(KeyEvent(key, KeyEventType.KeyUp))
                 advance()
             }
             key(Key.Tab)

@@ -11,7 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
+import com.nuvio.app.UiThreadRule
+import com.nuvio.app.oneThreadScene
+import com.nuvio.app.pointerInput
+import com.nuvio.app.keyInput
+import com.nuvio.app.draw
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -32,6 +36,8 @@ import org.jetbrains.skia.EncodedImageFormat
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class MuiSportsTest {
+    @get:org.junit.Rule val uiThread = UiThreadRule()
+
     private val now = 1_761_000_000_000L
     private fun fixture(i: Int, state: GameState = GameState.PRE) = SportsEvent(
         "fixture-$i", "fixture/indoor", now + i * 3_600_000L, true, state,
@@ -48,22 +54,22 @@ class MuiSportsTest {
         val fixtures = (0..30).map { fixture(it, if (it < 5) GameState.POST else if (it == 5) GameState.LIVE else GameState.PRE) }
         for ((width, height) in listOf(1440 to 900, 1000 to 650)) {
             MuiInput.keyboard = true
-            val scene = ImageComposeScene(width, height, Density(1f))
+            val scene = oneThreadScene(width, height, Density(1f))
             var frame = 0L
             fun paint(): ByteArray {
-                repeat(14) { frame += 40_000_000; scene.render(frame).close(); Thread.sleep(4) }
-                return scene.render(frame).use { image -> assertNotNull(image.encodeToData(EncodedImageFormat.PNG)).use { it.bytes } }
+                repeat(14) { frame += 40_000_000; scene.draw(frame).close(); Thread.sleep(4) }
+                return scene.draw(frame).use { image -> assertNotNull(image.encodeToData(EncodedImageFormat.PNG)).use { it.bytes } }
             }
             fun key(key: Key) {
-                scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
-                scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+                scene.keyInput(KeyEvent(key, KeyEventType.KeyDown))
+                scene.keyInput(KeyEvent(key, KeyEventType.KeyUp))
                 paint()
             }
             fun click(point: Offset, button: PointerButton) {
-                scene.sendPointerEvent(PointerEventType.Move, point)
-                scene.sendPointerEvent(PointerEventType.Press, point,
+                scene.pointerInput(PointerEventType.Move, point)
+                scene.pointerInput(PointerEventType.Press, point,
                     buttons = PointerButtons(isPrimaryPressed = button == PointerButton.Primary, isSecondaryPressed = button == PointerButton.Secondary), button = button)
-                scene.sendPointerEvent(PointerEventType.Release, point, buttons = PointerButtons(), button = button)
+                scene.pointerInput(PointerEventType.Release, point, buttons = PointerButtons(), button = button)
                 paint()
             }
             try {
@@ -92,7 +98,7 @@ class MuiSportsTest {
                 }
                 val before = paint()
                 val point = Offset(120f, 265f)
-                scene.sendPointerEvent(PointerEventType.Move, point)
+                scene.pointerInput(PointerEventType.Move, point)
                 val hover = paint()
                 assertFalse(before.contentEquals(hover), "Hover must visibly highlight the match card")
                 val dir = System.getProperty("SPORTS_RENDER_DIR") ?: System.getenv("SPORTS_RENDER_DIR")
@@ -169,7 +175,7 @@ class MuiSportsTest {
         }
         for ((width, height) in listOf(1440 to 900, 1000 to 650)) for (name in scenes) {
             MuiInput.keyboard = name != "my-sports"
-            val scene = ImageComposeScene(width, height, Density(1f))
+            val scene = oneThreadScene(width, height, Density(1f))
             try {
                 val data = SportsHubFixture(if (name == "all-events") "all" else name, day + 14 * 3_600_000, games, follows,
                     SportsSettings(videoWindow = false, hideScores = name == "hidden-scores"), matches, leagues, teams, net, standings)
@@ -182,12 +188,12 @@ class MuiSportsTest {
                     }
                 }
                 var frame = 0L
-                repeat(32) { frame += 30_000_000; scene.render(frame).close(); Thread.sleep(5) }
+                repeat(32) { frame += 30_000_000; scene.draw(frame).close(); Thread.sleep(5) }
                 if (name == "my-sports") {
-                    scene.sendPointerEvent(PointerEventType.Move, Offset(width * .12f, if (width == 1440) 392f else 307f))
-                    repeat(8) { frame += 30_000_000; scene.render(frame).close(); Thread.sleep(4) }
+                    scene.pointerInput(PointerEventType.Move, Offset(width * .12f, if (width == 1440) 392f else 307f))
+                    repeat(8) { frame += 30_000_000; scene.draw(frame).close(); Thread.sleep(4) }
                 }
-                scene.render(frame).use { image ->
+                scene.draw(frame).use { image ->
                     assertNotNull(image.encodeToData(EncodedImageFormat.PNG)).use { encoded ->
                         File(output, "modern-$name-${width}x$height.png").writeBytes(encoded.bytes)
                     }
@@ -210,7 +216,7 @@ class MuiSportsTest {
         val home = TeamInfo("fixture/indoor", "h", "Rooks", "Rooks", "ROK", null, null, null, null)
         val away = TeamInfo("fixture/indoor", "a", "Gales", "Gales", "GAL", null, null, null, null)
         val result = fixture(0, GameState.POST).copy(away = Side(away, "37", null, true, false), home = Side(home, "19", null, false, true))
-        val scene = ImageComposeScene(720, 260, Density(1f))
+        val scene = oneThreadScene(720, 260, Density(1f))
         var hide by mutableStateOf(false)
         try {
             scene.setContent {
@@ -225,11 +231,11 @@ class MuiSportsTest {
             }
             fun text() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                 .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
-            scene.render(50_000_000).close()
+            scene.draw(50_000_000).close()
             assertTrue(text().any { it == "37 – 19" })
             assertTrue(text().any { it == "GAL 37 – 19 ROK" })
             hide = true
-            scene.render(100_000_000).close()
+            scene.draw(100_000_000).close()
             assertFalse(text().any { it == "37 – 19" || it.contains("GAL") && it.contains("ROK") })
         } finally { scene.close() }
     }

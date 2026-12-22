@@ -24,4 +24,5 @@
     <string name="modern_sports_league_context">Right-click for league options</string>
     <string name="modern_sports_edit_hint">Leagues that are on show up in Sports. Right-click a league to move it.</string>
     <string name="modern_sports_unfollow_hint">Click to unfollow</string>
+    <string name="modern_sports_top_bar_hint">Click a button to show or hide it. Right-click a sport in the bar to move it.</string>
 </resources>
