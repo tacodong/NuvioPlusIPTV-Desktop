@@ -16,6 +16,7 @@ headings as changes land on dev. Typing in the box uses the box instead and leav
 
 
 ## Sports
+- Fixed: the Sports settings button closed the app in English and French, and so did the Sports list in Profiles & Sync › Choices for each setting. Please open both.
 
 ## Other
 
