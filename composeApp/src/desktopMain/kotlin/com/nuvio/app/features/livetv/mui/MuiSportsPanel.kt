@@ -202,7 +202,8 @@ internal fun SportsDrawer(title: String?, onClose: () -> Unit, wide: Boolean, co
 @Composable
 internal fun MuiSportsSidePanel(
     event: SportsEvent, now: Long, use24h: Boolean, hideScores: Boolean, follows: SportsFollows, channels: List<ChannelMatch>,
-    modifier: Modifier = Modifier, onOpen: () -> Unit,
+    modifier: Modifier = Modifier, onChannel: (ChannelMatch) -> Unit = {}, onChannelMenu: (ChannelMatch) -> Unit = {},
+    onOpen: () -> Unit,
 ) {
     val league = remember(event.leagueId) { SportsCatalog.league(event.leagueId) }
     val table = if (LocalSportsArtwork.current) rememberSpotlightTable(league, hideScores) else null
@@ -211,7 +212,7 @@ internal fun MuiSportsSidePanel(
             PanelScoreBand(event, now, use24h, hideScores)
         }
         table?.let { SpotlightTable(event, it, follows, Modifier.fillMaxWidth().height(SPOTLIGHT_H)) }
-        if (event.state != GameState.POST) ChannelsCard(channels, onOpen)
+        if (event.state != GameState.POST) ChannelsCard(channels, onChannel, onChannelMenu)
         MuiPill(stringResource(Res.string.home_view_details), false, onClick = onOpen)
     }
 }
@@ -222,10 +223,10 @@ private fun PanelHeading(text: String) {
 }
 
 @Composable
-private fun ChannelsCard(channels: List<ChannelMatch>, onOpen: () -> Unit) {
+private fun ChannelsCard(channels: List<ChannelMatch>, onPlay: (ChannelMatch) -> Unit, onMenu: (ChannelMatch) -> Unit) {
     if (channels.isEmpty()) return
     Column(Modifier.fillMaxWidth().muiCard(16.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        PanelHeading(stringResource(Res.string.iptv_sports_league_networks))
-        ChannelsList(channels, onOpen)
+        PanelHeading(stringResource(Res.string.livetv_sports_watch_on))
+        ChannelsList(channels, onPlay, onMenu)
     }
 }

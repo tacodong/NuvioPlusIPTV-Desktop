@@ -174,6 +174,15 @@ class MuiSportsTest {
     }
 
     @Test
+    fun compactTableKeepsBothOpponentsWhenTheyAreFarApart() {
+        val table = (1..30).toList()
+        val rows = spotlightWindow(table, listOf(8, 27))
+        assertEquals(5, rows.size)
+        assertTrue(9 in rows && 28 in rows)
+        assertEquals(rows.sorted(), rows)
+    }
+
+    @Test
     fun hiddenScoresNeverEnterFinishedBadge() {
         val home = TeamInfo("fixture/indoor", "h", "Rooks", "Rooks", "ROK", null, null, null, null)
         val away = TeamInfo("fixture/indoor", "a", "Gales", "Gales", "GAL", null, null, null, null)

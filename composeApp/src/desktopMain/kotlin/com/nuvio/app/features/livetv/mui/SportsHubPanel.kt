@@ -35,10 +35,10 @@ internal fun NextMatchDayNote(text: String, sub: String) {
 }
 
 @Composable
-internal fun ChannelsList(channels: List<ChannelMatch>, onOpen: () -> Unit) {
+internal fun ChannelsList(channels: List<ChannelMatch>, onPlay: (ChannelMatch) -> Unit, onMenu: (ChannelMatch) -> Unit) {
     val ordered = remember(channels) { channels.sortedByDescending { it.score } }
     ordered.take(3).forEach { match ->
-        MuiFocusBox(Modifier.fillMaxWidth(), scale = 1f, onClick = onOpen) {
+        MuiFocusBox(Modifier.fillMaxWidth(), scale = 1f, onClick = { onPlay(match) }, onLong = { onMenu(match) }) {
             Row(Modifier.fillMaxWidth().padding(5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MuiLogo(match.channel.logo, 26.dp, name = match.channel.name)
                 MuiText(shortChannelName(match.channel.name), size = 15, maxLines = 1)

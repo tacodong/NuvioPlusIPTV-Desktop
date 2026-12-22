@@ -108,6 +108,7 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
     val liveSettings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
     val unlocked by ParentalControls.unlocked.collectAsStateWithLifecycle()
     val rules = remember(user, liveSettings, settings, unlocked) { SportsWatchRules(user, liveSettings, settings, emptySet(), unlocked) }
+    var channelMenu by remember { mutableStateOf<Pair<SportsEvent, ChannelMatch>?>(null) }
     var gameMenu by remember { mutableStateOf<SportsEvent?>(null) }
     var editMenu by remember { mutableStateOf(false) }
     val close = {
@@ -118,6 +119,7 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
             movingSport != null -> movingSport = null
             manageBar -> manageBar = false
             editMenu -> editMenu = false
+            channelMenu != null -> channelMenu = null
             gameMenu != null -> gameMenu = null
             leagueMenu != null -> leagueMenu = null
             follow != null -> follow = null
@@ -141,6 +143,20 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
     }
     val highlight: (String) -> Unit = { selectedCard = it; restoreFocus = false }
     val rememberFocus = RowFocus(selectedCard.takeIf { restoreFocus }, restored, highlight)
+    fun playChannel(event: SportsEvent, match: ChannelMatch) {
+        if (!rules.permits(match.channel)) return
+        preview = null
+        scope.launch {
+            SportsChannelChecks.stopAndJoin(event.id)
+            stopSportsChannelPreview()
+            if (!screenActive || ProfileRepository.activeProfileId != profile) return@launch
+            val target = if (SportsVideos.needsResolving(match.channel)) repo.playableVideo(match.channel) else match.channel
+            if (target != null) {
+                SportsLive.picked.value = if (event.state == GameState.POST) null else target.key to event.id
+                actions.onPlay(target, event.title.takeUnless { event.state == GameState.POST })
+            }
+        }
+    }
     val finding = stringResource(Res.string.livetv_sports_finding_highlights)
     val noHighlights = stringResource(Res.string.livetv_sports_no_highlights_yet)
     val cantPlay = stringResource(Res.string.livetv_sports_video_cant_play_now)
@@ -200,7 +216,7 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
                             MyRows(known, follows, settings, matches, now, use24h, openGame, openLeague, { gameMenu = it }, { follow = MuiFollowTab.TEAMS }, rememberFocus, playing != null)
                         }
                         "ufc" -> Sections(events, known, follows, settings, matches, now, use24h, Sport.FIGHTING.name, loading,
-                            openGame, openLeague, { gameMenu = it }, { leagueMenu = it }, rememberFocus, fixedLeague = "mma/ufc")
+                            openGame, openLeague, { gameMenu = it }, { leagueMenu = it }, rememberFocus, fixedLeague = "mma/ufc", onChannel = ::playChannel, onChannelMenu = { event, channel -> channelMenu = event to channel })
                         "leagues" -> {
                             val leagues = remember(settings, follows) { repo.activeLeagues(settings, follows).groupBy { it.sport }.toList() }
                             MuiLeagues(leagues, { leagueMenu = it }, openLeague)
@@ -212,7 +228,8 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
                                 MuiTables(leagues, { leagueMenu = it }, openLeague)
                             }
                         }
-                        else -> Sections(events, known, follows, settings, matches, now, use24h, sportName, loading, openGame, openLeague, { gameMenu = it }, { leagueMenu = it }, rememberFocus)
+                        else -> Sections(events, known, follows, settings, matches, now, use24h, sportName, loading, openGame, openLeague, { gameMenu = it }, { leagueMenu = it }, rememberFocus,
+                            onChannel = ::playChannel, onChannelMenu = { event, channel -> channelMenu = event to channel })
                     } }
                 }
             }
@@ -267,6 +284,15 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
             })
             if (isMultiviewSupported) add(MuiItem(stringResource(Res.string.livetv_sports_open_multiview)) { editMenu = false; actions.onOpenMultiview() })
         })
+        channelMenu?.let { (event, match) ->
+            MuiMenu(match.channel.name, subtitle = event.title, onClose = { channelMenu = null }, items = buildList {
+                add(MuiItem(stringResource(Res.string.iptv_guide_watch_full_screen)) { channelMenu = null; playChannel(event, match) })
+                if (settings.videoWindow && isMultiviewSupported && rules.permits(match.channel) && SportsChannelChecks.mayPreview(event.id, profile, match.channel)) {
+                    add(MuiItem(stringResource(Res.string.modern_sports_preview_game)) { channelMenu = null; page = "mine"; preview = event to match })
+                }
+                add(MuiItem(stringResource(Res.string.home_view_details)) { channelMenu = null; actions.onOpenGame(event) })
+            })
+        }
         gameMenu?.let { game -> MuiMenu(game.title, onClose = { gameMenu = null }, items = buildList {
             add(MuiItem(stringResource(Res.string.home_view_details)) { gameMenu = null; actions.onOpenGame(game) })
             if (game.state == GameState.LIVE && matches[game.id].orEmpty().isNotEmpty()) {
@@ -338,6 +364,7 @@ private fun Sections(
     now: Long, use24h: Boolean, sport: String?, loading: Boolean, onGame: (SportsEvent) -> Unit,
     onLeague: (League) -> Unit, onMenu: (SportsEvent) -> Unit, onLeagueMenu: (League) -> Unit,
     focus: RowFocus, fixedLeague: String? = null,
+    onChannel: (SportsEvent, ChannelMatch) -> Unit, onChannelMenu: (SportsEvent, ChannelMatch) -> Unit,
 ) {
     val repo = SportsRepository
     var day by rememberSaveable { mutableIntStateOf(0) }
@@ -395,7 +422,7 @@ private fun Sections(
     val featured = highlighted?.let { id -> rows.firstNotNullOfOrNull { (_, games) -> games.firstOrNull { it.id == id } } }
         ?: rows.firstOrNull()?.second?.firstOrNull()
     if (featured != null) MuiSportsSidePanel(featured, now, use24h, settings.hideScores, follows, matches[featured.id].orEmpty(),
-        Modifier.width(350.dp)) { onGame(featured) }
+        Modifier.width(350.dp), onChannel = { onChannel(featured, it) }, onChannelMenu = { onChannelMenu(featured, it) }) { onGame(featured) }
     }
 }
 

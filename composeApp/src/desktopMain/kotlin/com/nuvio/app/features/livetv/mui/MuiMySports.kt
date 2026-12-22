@@ -132,10 +132,7 @@ internal fun SpotlightTable(ev: SportsEvent, st: Standings, follows: SportsFollo
     fun isMine(r: StandingsRow) = follows.teams.any { it.leagueId == ev.leagueId && (it.teamId == r.id) }
     val group = st.groups.firstOrNull { g -> g.rows.any { isGame(it) } } ?: st.groups.firstOrNull() ?: return
     val ptsKey = st.columns.lastOrNull()?.key
-    val idx = group.rows.indices.filter { isGame(group.rows[it]) }
-    // Five rows around the game's teams (seven before the top of My Sports was made shorter).
-    val from = if (idx.isEmpty()) 0 else (idx.min() - 1).coerceIn(0, (group.rows.size - 5).coerceAtLeast(0))
-    val rows = group.rows.drop(from).take(5)
+    val rows = spotlightWindow(group.rows, group.rows.indices.filter { isGame(group.rows[it]) })
     Column(modifier.clip(RoundedCornerShape(20.dp)).background(Mui.Card).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
         MuiText(stringResource(Res.string.msp_league_table, (if (st.groups.size > 1) group.name else league?.name ?: "")).uppercase(Locale.getDefault()),
             size = 12, strong = true, color = Color(0xFF8F98A8), modifier = Modifier.padding(bottom = 2.dp), maxLines = 1)
@@ -177,4 +174,19 @@ internal fun MuiMyNowPlaying(
             }
         }
     }
+}
+
+/** Keep both opponents visible even when there are more places between them than fit in the panel. */
+internal fun <T> spotlightWindow(rows: List<T>, marked: List<Int>, count: Int = 5): List<T> {
+    if (rows.size <= count) return rows
+    val required = marked.distinct().filter { it in rows.indices }.sorted().take(count)
+    if (required.isEmpty()) return rows.take(count)
+    val first = required.first()
+    val last = required.last()
+    if (last - first < count) {
+        val start = (first - 1).coerceAtLeast(last - count + 1).coerceIn(0, rows.size - count)
+        return rows.subList(start, start + count)
+    }
+    return rows.indices.sortedWith(compareBy<Int> { i -> required.minOf { kotlin.math.abs(it - i) } }.thenBy { it })
+        .take(count).sorted().map(rows::get)
 }
