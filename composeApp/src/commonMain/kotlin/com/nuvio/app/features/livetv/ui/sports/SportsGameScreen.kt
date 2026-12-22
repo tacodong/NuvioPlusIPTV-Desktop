@@ -336,12 +336,16 @@ internal data class SportsGameWatchRows(
     val replay: @Composable (ChannelMatch, String?, () -> Unit) -> Unit,
 )
 
+internal data class SportsGameFixOption(val label: String, val hint: String? = null, val enabled: Boolean = true, val onClick: () -> Unit)
+internal typealias SportsGameFixRenderer = @Composable (String, String?, List<SportsGameFixOption>, () -> Unit) -> Unit
+
 internal data class SportsGamePageData(
     val event: SportsEvent,
     val now: Long,
     val use24h: Boolean,
     val hideScores: Boolean,
     val extras: GameExtras?,
+    val plays: List<ScoringPlay> = emptyList(),
     val table: Standings?,
     val games: List<SportsEvent>,
     val onPickGame: (SportsEvent) -> Unit,
@@ -359,6 +363,7 @@ internal data class SportsGamePageData(
     val recording: SportsGameRecording? = null,
     val scoreDelaySeconds: Int = 0,
     val onScoreDelay: ((Int) -> Unit)? = null,
+    val fixMatch: (@Composable (SportsGameFixRenderer) -> Unit)? = null,
     val details: LazyListScope.(GameTab, SportsGameWatchRows) -> Unit,
 )
 
@@ -1102,7 +1107,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
             if (!hide && league != null && repo.mayHaveTable(league)) add(SportsGameAction("table", stringResource(Res.string.livetv_sports_match_table)) { actions.onOpenLeague(league) })
             if (gameMatches.size > 1) add(SportsGameAction("region", stringResource(ChannelRegions.shortName(settings.channelRegion)), settings.channelRegion.isNotBlank()) { regionPick = true })
         }
-        renderer.Render(SportsGamePageData(ev, now, use24h, hide, extras, tables[ev.leagueId], strip, onPickGame,
+        renderer.Render(SportsGamePageData(ev, now, use24h, hide, extras, plays, tables[ev.leagueId], strip, onPickGame,
             { teamSheet = it }, modernActions, backLabel, onBack, active,
             askRecord || fixing || regionPick || channelMenu != null || teamSheet != null,
             if (previewKey != null) ({ previewKey = null }) else null, videoSlot, listState, tabs, watchOn,
@@ -1113,6 +1118,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
                     NuvioToastController.show(withDesktopLiveTvStayOpenNote(SportsRecordings.record(ev, match, minutes, subtitle = subtitle)))
                 }, onClose = { askRecord = false })
             } else null,
+            fixMatch = if (fixing) ({ modernFix -> FixChannelDialog(ev, ownChannels, onDismiss = { fixing = false }, titleOverride = safeTitle, render = modernFix) }) else null,
             scoreDelaySeconds = settings.scoreDelaySeconds,
             onScoreDelay = { seconds -> repo.updateSettings { it.copy(scoreDelaySeconds = seconds) } },
             details = { selected, rows ->
@@ -1187,7 +1193,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
         val subtitle = ev.displaySubtitle()
         RecordDialog(ev, ownChannels, use24h, onRecord = { m, minutes -> askRecord = false; NuvioToastController.show(withDesktopLiveTvStayOpenNote(SportsRecordings.record(ev, m, minutes, subtitle = subtitle))) }, onDismiss = { askRecord = false })
     }
-    if (fixing) FixChannelDialog(ev, ownChannels, onDismiss = { fixing = false }, titleOverride = safeTitle)
+    if (fixing && renderer == null) FixChannelDialog(ev, ownChannels, onDismiss = { fixing = false }, titleOverride = safeTitle)
     if (regionPick) {
         RegionDialog(gameMatches.map { SportsMatcher.channelRegionCode(it.channel) }, settings.channelRegion, onPick = { repo.updateSettings { s -> s.copy(channelRegion = it) }; regionPick = false }, onDismiss = { regionPick = false })
     }
@@ -1656,6 +1662,7 @@ internal fun FixChannelDialog(
     onDismiss: () -> Unit,
     findChannels: suspend (SportsEvent) -> Int = { SportsRepository.findChannelsForGame(it) },
     titleOverride: String = ev.title,
+    render: SportsGameFixRenderer? = null,
 ) {
     var picking by remember(ev.id) { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<LiveChannel?>(null) }
@@ -1671,6 +1678,26 @@ internal fun FixChannelDialog(
                 NuvioToastController.show(savedThisGame)
                 onDismiss()
             }
+            return
+        }
+        if (render != null) {
+            val choices = buildList {
+                networks.firstOrNull()?.let { network ->
+                    add(SportsGameFixOption(stringResource(Res.string.iptv_sports_yes_every_game, network)) {
+                        SportsRepository.pickChannel(ev, pick.key, forNetworks = true); onDismiss()
+                    })
+                }
+                if (league?.kind == LeagueKind.EVENT) add(SportsGameFixOption(stringResource(Res.string.iptv_sports_yes_every_league_event, league.name)) {
+                    SportsRepository.pickChannel(ev, pick.key, forNetworks = false, forLeague = true); onDismiss()
+                })
+                teams.forEach { team -> add(SportsGameFixOption(stringResource(Res.string.iptv_sports_yes_every_game, team.name)) {
+                    SportsRepository.pickChannel(ev, pick.key, forNetworks = false, forTeam = team); onDismiss()
+                }) }
+                add(SportsGameFixOption(stringResource(Res.string.iptv_sports_just_this_game)) {
+                    SportsRepository.pickChannel(ev, pick.key, forNetworks = false); onDismiss()
+                })
+            }
+            render(stringResource(Res.string.iptv_sports_use_channel_for_more, pick.name), titleOverride, choices, onDismiss)
             return
         }
         DialogSurface(onDismissRequest = onDismiss, title = stringResource(Res.string.iptv_sports_use_channel_for_more, pick.name), message = stringResource(Res.string.iptv_sports_pick_network_or_team, pick.name)) {
@@ -1717,6 +1744,22 @@ internal fun FixChannelDialog(
                 searching = false
             }
         }
+    }
+    if (render != null) {
+        val choices = buildList {
+            add(SportsGameFixOption(stringResource(if (searching) Res.string.livetv_sports_finding_channels else Res.string.livetv_sports_find_channels), enabled = !searching) {
+                message = Res.string.livetv_sports_find_channels_help; searching = true
+            })
+            add(SportsGameFixOption(stringResource(Res.string.livetv_sports_pick_channel)) { picking = true })
+            matches.forEach { match ->
+                val toast = stringResource(Res.string.iptv_sports_channel_not_used, match.channel.name)
+                add(SportsGameFixOption(match.channel.name, stringResource(Res.string.livetv_sports_not_this_channel)) {
+                    SportsRepository.blockChannel(ev, match.channel.key); NuvioToastController.show(toast)
+                })
+            }
+        }
+        render(stringResource(Res.string.livetv_sports_fix_channel), stringResource(message), choices, onDismiss)
+        return
     }
     DialogSurface(onDismissRequest = onDismiss, title = stringResource(Res.string.livetv_sports_fix_channel), message = stringResource(message)) {
         DialogOption(

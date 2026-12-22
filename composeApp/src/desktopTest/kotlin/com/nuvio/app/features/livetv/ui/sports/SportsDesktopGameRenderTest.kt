@@ -27,6 +27,8 @@ import com.nuvio.app.core.ui.*
 import com.nuvio.app.features.livetv.model.LiveChannel
 import com.nuvio.app.features.livetv.mui.*
 import com.nuvio.app.features.livetv.sports.*
+import com.nuvio.app.features.livetv.sports.probe.SportsProbeResult
+import com.nuvio.app.features.livetv.sports.probe.SportsProbeStatus
 import org.jetbrains.skia.EncodedImageFormat
 import java.nio.file.Files
 import java.nio.file.Path
@@ -66,7 +68,7 @@ class SportsDesktopGameRenderTest {
                 val actions = tag("desktop-game-actions").boundsInRoot
                 val tabs = tag("desktop-game-tabs").boundsInRoot
                 assertTrue(main.height >= viewport.height * .45f, "$name: content height ${main.height}")
-                assertTrue(actions.bottom <= tabs.top, "$name: actions overlap tabs")
+                assertTrue(actions.bottom <= tabs.top || actions.right <= tabs.left, "$name: actions overlap tabs")
                 assertTrue(main.left >= 0 && main.right <= viewport.width)
                 val venue = assertNotNull(nodes.firstOrNull { node -> node.labels().any { it.startsWith("Fixture Grounds") } }, "$name: venue")
                 assertTrue(venue.boundsInRoot.right <= viewport.width)
@@ -77,7 +79,10 @@ class SportsDesktopGameRenderTest {
                     assertTrue(nodes.none { node -> node.labels().any { it.contains("Spoiler: 27–14") } })
                 } else if (mode != "pregame") {
                     val score = text("27 – 14").boundsInRoot
-                    if (mode == "playing") assertTrue(text("Preview fixture").boundsInRoot.right < score.left)
+                    if (mode == "playing") {
+                        val preview = text("Preview fixture").boundsInRoot
+                        assertTrue(preview.right < score.left || preview.top > score.bottom, "$name: preview overlaps the score")
+                    }
                 } else {
                     text("FORM")
                     text("Fixture Network")
@@ -99,6 +104,73 @@ class SportsDesktopGameRenderTest {
                 assertNotNull(nodes().text("Fixture Fox def. Fixture Swift"))
                 assertNotNull(nodes().text("Round 3"))
             }
+        }
+    }
+
+    @Test
+    fun tabsRenderAndSwitchWithMouseAndKeyboard() {
+        val expected = linkedMapOf("Channels" to "Fixture Sports", "Overview" to "Fixture Grounds", "Events" to "Late equaliser · Harbour Owls",
+            "Stats" to "Shots", "Line-ups" to "Fixture Keeper", "Head to Head" to "Last meeting: Fixture 4–1",
+            "Win Chance" to "WIN PROBABILITY", "Table" to "FIXTURE DIVISION", "Match Info" to "Fixture Official",
+            "Replays & highlights" to "Spoiler Video: 4–1", "Top Players" to "Fixture Captain")
+        MuiInput.keyboard = true
+        render(Viewport(1440, 900), { Fixture("soccer") }) {
+            frame().close()
+            selectTab("Channels")
+            for ((label, marker) in expected.entries.drop(1)) {
+                key(Key.DirectionRight)
+                assertNotNull(nodes().text(marker), "Keyboard: $label")
+            }
+        }
+        for (size in listOf(Viewport(1440, 900), Viewport(1000, 650))) {
+            render(size, { Fixture("soccer") }) {
+                frame().close()
+                for ((label, marker) in expected) {
+                    if (size.width == 1000 && label !in listOf("Channels", "Overview")) continue
+                    selectTab(label)
+                    frame().close()
+                    assertNotNull(nodes().text(marker), "$label ($marker)")
+                    writeTab("tab-${label.lowercase().replace(Regex("[^a-z]+"), "-")}-${size.fileSuffix}")
+                }
+            }
+            render(size, { Fixture("soccer-hidden") }) {
+                frame().close()
+                for (label in listOf("Channels", "Overview", "Line-ups", "Match Info", "Replays & highlights")) {
+                    selectTab(label)
+                    assertTrue(nodes().none { node -> node.labels().any { "4–1" in it || "Late equaliser" in it || "FIXTURE DIVISION" in it } }, label)
+                    assertNull(nodes().text("Table"))
+                }
+                writeTab("tabs-hidden-${size.fileSuffix}")
+            }
+        }
+        render(Viewport(1440, 900), { EventFixture(false) }) {
+            selectTab("Fight card"); writeTab("ufc-1440-900")
+        }
+        render(Viewport(1440, 900), { EventFixture(false, racing = true) }) {
+            selectTab("Results"); assertNotNull(nodes().text("Fixture Driver")); writeTab("racing-1440-900")
+        }
+    }
+
+    private fun ImageComposeScene.selectTab(label: String) {
+        frame().close()
+        val rail = assertNotNull(nodes().tag("desktop-game-tabs")).boundsInRoot
+        repeat(12) {
+            val bounds = nodes().text(label)?.boundsInRoot
+            if (bounds != null && bounds.width > 6f && bounds.center.x in rail.left..rail.right) {
+                click(bounds.center, PointerButton.Primary)
+                return
+            }
+            sendPointerEvent(PointerEventType.Scroll, rail.center, scrollDelta = Offset(4f, 0f), type = PointerType.Mouse)
+            frame().close()
+        }
+        error("Could not reach $label")
+    }
+
+    private fun ImageComposeScene.writeTab(name: String) {
+        val output = System.getenv("SPORTS_RENDER_DIR") ?: return
+        frame().use { frame ->
+            val folder = Files.createDirectories(Path.of(output))
+            assertNotNull(frame.encodeToData(EncodedImageFormat.PNG)).use { Files.write(folder.resolve("$name.png"), it.bytes) }
         }
     }
 
@@ -128,11 +200,10 @@ class SportsDesktopGameRenderTest {
             assertEquals(listOf("close preview", "play", "why"), log)
             val overview = assertNotNull(nodes().text("Overview")).boundsInRoot.center
             click(overview, PointerButton.Primary)
-            assertNotNull(nodes().text("Scoring fixture"))
-            key(Key.DirectionRight)
+            assertNotNull(nodes().text("Fixture Grounds"))
             key(Key.DirectionRight)
             assertTrue(MuiInput.keyboard)
-            assertNotNull(nodes().text("Stats fixture"))
+            assertNotNull(nodes().text("TEAM STATS"))
             key(Key.Escape)
             assertEquals("back", log.last())
         }
@@ -179,11 +250,13 @@ class SportsDesktopGameRenderTest {
     private fun List<SemanticsNode>.tag(label: String) = firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == label }
 
     @Composable
-    private fun EventFixture(hide: Boolean) {
-        val game = SportsEvent("fight-fixture", "mma/ufc", 1765756800000L, true, GameState.POST,
+    private fun EventFixture(hide: Boolean, racing: Boolean = false) {
+        val game = if (racing) SportsEvent("race-fixture", "racing/f1", 1765756800000L, true, GameState.POST,
+            "Fixture Grand Prix", "Race weekend", "Final", null, null, standings = listOf(Standing("1", "Fixture Driver", "+0.00")),
+            sessions = listOf(EventSession("Qualifying", 1765756800000L, 60, false))) else SportsEvent("fight-fixture", "mma/ufc", 1765756800000L, true, GameState.POST,
             "Fixture Fox def. Fixture Swift 3–0", null, "Final", null, null,
             standings = listOf(Standing("Featherweight", "Fixture Fox def. Fixture Swift", "Round 3")))
-        MuiGamePage(SportsGamePageData(game, game.startMs, false, hide, null, null, emptyList(), {}, {},
+        MuiGamePage(SportsGamePageData(game, game.startMs, false, hide, null, emptyList(), null, emptyList(), {}, {},
             emptyList(), "Sports", {}, true, false, null, null, rememberLazyListState(), emptyList(),
             watchOn = {}, details = { _, _ -> }))
     }
@@ -191,32 +264,65 @@ class SportsDesktopGameRenderTest {
     @Composable
     private fun Fixture(mode: String, log: MutableList<String> = mutableListOf(), onPreviewClose: (() -> Unit)? = null) {
         val now = 1765756800000L
-        val league = "football/nfl"
+        val soccer = mode.startsWith("soccer")
+        val league = if (soccer) "soccer/eng.1" else "football/nfl"
         fun team(name: String, abbr: String, color: Long) = TeamInfo(league, abbr, name, name, abbr, null, color, null, null, "8-4")
         val away = team("Harbour Owls", "HOW", 0xFF334499)
         val home = team("Summit Bears", "SBE", 0xFFA12D48)
         val pre = mode == "pregame"
         val game = SportsEvent("fixture", league, now + 9 * 3600000L, true,
             when (mode) { "pregame" -> GameState.PRE; "final" -> GameState.POST; else -> GameState.LIVE },
-            "Harbour Owls at Summit Bears", "Spoiler: 27–14", "3rd · 4:12",
+            "Harbour Owls at Summit Bears", if (soccer) "Spoiler: 4–1" else "Spoiler: 27–14", if (mode == "final") "Final" else if (pre) null else "3rd · 4:12",
             Side(away, "27".takeUnless { pre }, away.record, false, home = false),
             Side(home, "14".takeUnless { pre }, home.record, false, home = true), listOf("Fixture Network"))
-        val extras = GameExtras(venue = "Fixture Grounds", homeWin = 67.0, awayWin = 33.0,
+        val matchExtras = GameExtras(venue = "Fixture Grounds", referee = "Fixture Official", homeWin = 54.0, awayWin = 35.0, draw = 11.0,
+            winHistory = listOf(0.22f, 0.6f, 0.35f, 0.54f),
+            form = listOf(FormRow(away.id, away.name, listOf("W", "L", "D", "W", "W"))),
+            meetings = listOf(Meeting(now, "Fixture 4–1")),
+            stats = listOf(StatLine("Shots", "4", "12", 4.0, 12.0)),
+            lineups = listOf(Lineup(home.name, home.id, "4-3-3", listOf("Fixture Keeper", "Fixture Back"))),
+            performers = listOf(Performer("Shots", "Fixture Captain", "3 shots", home.id)),
+            incidents = listOf(MatchIncident("1", MatchIncidentKind.YELLOW_CARD, "31'", home.id, home.abbr, "Late challenge", MatchIncidentSource.ESPN),
+                MatchIncident("2", MatchIncidentKind.RED_CARD, "52'", away.id, away.abbr, "Second booking", MatchIncidentSource.ESPN),
+                MatchIncident("3", MatchIncidentKind.SCORE, "67'", away.id, away.abbr, "Late equaliser", MatchIncidentSource.ESPN, "4", "1")))
+        val extras = if (soccer) matchExtras else GameExtras(venue = "Fixture Grounds", homeWin = 67.0, awayWin = 33.0,
             form = listOf(FormRow(away.id, away.name, listOf("W", "L", "W"))))
-        val hide = mode == "hidden"
+        val hide = mode == "hidden" || mode == "soccer-hidden"
         val tabs = buildList {
             add(GameTab("Overview") { MuiText("Scoring fixture") })
-            if (!hide) add(GameTab("Stats") { MuiText("Stats fixture") })
+            if (soccer) {
+                if (!hide) add(GameTab("Events") {})
+                addAll(gameExtrasTabs(game, extras, game.sides, hide))
+                add(GameTab("Replays & highlights") {})
+            } else if (!hide) add(GameTab("Stats") { MuiText("Stats fixture") })
         }
+        val table = if (soccer) Standings(league, null, StandingsKind.TABLE, listOf(StandingsColumn("pts", "Pts")),
+            listOf(StandingsGroup("Fixture Division", null, listOf(StandingsRow(away.id, away.name, away.name, away.abbr, null, 2, mapOf("pts" to "24")),
+                StandingsRow(home.id, home.name, home.name, home.abbr, null, 3, mapOf("pts" to "22"))) + (4..13).map { n ->
+                StandingsRow("team$n", "Fixture Team $n", "Fixture Team $n", "F$n", null, n, mapOf("pts" to "${24-n}"))
+            }), StandingsGroup("Unrelated Division", null, emptyList())), "Fixture", now) else null
         val channel = LiveChannel("fixture", "fixture", "Fixture Source", "Fixture Sports", null, null, null, "fixture", "Fixture group", 1, "")
         val match = ChannelMatch(channel, 90, MatchReason.Video(VideoKind.FULL_GAME, "Fixture", null), null, "HD", false)
         val watchRow = SportsGameChannel(SportsChannelRowInfo(match, 1, false, null), null, null, false, hide,
             onPlay = { log += "play" }, onMenu = { log += "why" })
-        MuiGamePage(SportsGamePageData(game, now, false, hide, extras, null, emptyList(), {}, {},
+        MuiGamePage(SportsGamePageData(game, now, false, hide, if (soccer) extras else extras.copy(homeWin = extras.homeWin), emptyList(), table, emptyList(), {}, {},
             listOf(SportsGameAction("watch", "Watch") { log += "watch" }, SportsGameAction("preview", "Preview") { log += "preview" }),
             "Sports", { log += "back" }, true, false, onPreviewClose.takeIf { mode == "playing" },
             if (mode == "playing") ({ modifier -> Box(modifier, contentAlignment = Alignment.Center) { MuiText("Preview fixture") } }) else null,
-            rememberLazyListState(), tabs, watchOn = { row -> item("c:fixture") { row?.channel?.invoke(watchRow) } },
-            details = { tab, _ -> item("detail") { tab.content() } }))
+            rememberLazyListState(), tabs, watchOn = { rows ->
+                item("c:fixture") { rows?.channel?.invoke(watchRow) }
+                if (soccer) (1..5).forEach { n -> item("c:fixture$n") {
+                    val ch = channel.copy(key = "fixture$n", name = listOf("US | Fixture HD", "CA | Fixture 4K", "UK | Fixture FHD", "FR | Fixture SD", "AU | Fixture HD")[n-1])
+                    val alternate = match.copy(channel = ch, score = n * 30)
+                    rows?.channel?.invoke(watchRow.copy(row = SportsChannelRowInfo(alternate, n, n == 1,
+                        sportsChannelQuality(ch.name, if (n == 2) "2160p50" else null)), best = n == 2,
+                        probe = SportsProbeResult(listOf(SportsProbeStatus.PROTECTED, SportsProbeStatus.WORKING, SportsProbeStatus.CHECKING,
+                            SportsProbeStatus.UNAVAILABLE, SportsProbeStatus.UNVERIFIED)[n-1])))
+                } }
+            },
+            details = { tab, rows -> item("detail") {
+                if (tab.title == "Replays & highlights") rows.replay(match.copy(channel = channel.copy(name = "Spoiler Video: 4–1")), if (hide) "Highlights" else null) {}
+                else tab.content()
+            } }))
     }
 }

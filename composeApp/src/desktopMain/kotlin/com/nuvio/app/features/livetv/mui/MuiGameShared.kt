@@ -19,6 +19,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.nuvio.app.features.livetv.sports.probe.SportsProbeStatus
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
@@ -138,14 +144,18 @@ internal fun GameChannelRow(channel: SportsGameChannel) {
     val (tags, providerName) = remember(match.channel.name) { ChannelNameTags.split(match.channel.name) }
     val name = if (channel.hideScores && match.channel.sourceId == SportsAddonSource.SOURCE_ID)
         match.channel.sourceName.ifBlank { stringResource(Res.string.modern_game_channel) } else providerName
-    val status = when (channel.probe?.status) {
-        com.nuvio.app.features.livetv.sports.probe.SportsProbeStatus.UNAVAILABLE -> Res.string.sports_channel_check_unavailable
-        com.nuvio.app.features.livetv.sports.probe.SportsProbeStatus.UNVERIFIED -> Res.string.sports_channel_check_unverified
-        com.nuvio.app.features.livetv.sports.probe.SportsProbeStatus.PROTECTED -> Res.string.sports_channel_check_protected
-        com.nuvio.app.features.livetv.sports.probe.SportsProbeStatus.CHECKING -> Res.string.sports_channel_check_checking
-        else -> null
+    val status = channel.probe?.status
+    val statusText = probeText(status) ?: channel.guide?.text
+    val statusColor = when (status) {
+        SportsProbeStatus.WORKING -> Color(0xFF5FD38D)
+        SportsProbeStatus.UNAVAILABLE -> Color(0xFFFF9B95)
+        SportsProbeStatus.PROTECTED, SportsProbeStatus.UNVERIFIED -> Mui.Star
+        else -> when (channel.guide?.kind) {
+            GuideKind.NOW -> Color(0xFF5FD38D)
+            GuideKind.OTHER -> Mui.Star
+            else -> Mui.Dim
+        }
     }
-    val statusText = status?.let { stringResource(it) } ?: channel.guide?.text
     val hideProvider = channel.hideScores && match.channel.sourceId == SportsAddonSource.SOURCE_ID
     val provenance = listOfNotNull(
         match.channel.sourceName.takeIf { it.isNotBlank() },
@@ -163,8 +173,8 @@ internal fun GameChannelRow(channel: SportsGameChannel) {
                 MuiLogo(match.channel.logo.takeUnless { hideProvider }, 42.dp, name = name)
                 Column(Modifier.weight(1f)) {
                     MuiText(name, size = 18, strong = true, maxLines = 2)
-                    if (statusText != null) MuiText(statusText, size = 14, color = if (status == null) Mui.Dim else Mui.Star, maxLines = 1)
-                    if (provenance.isNotBlank()) MuiText(provenance, size = 13, color = Mui.Dim, maxLines = 1)
+                    if (statusText != null) MuiText(statusText, size = 14, color = statusColor, maxLines = 1)
+                    if (provenance.isNotBlank()) MuiText(if (row.copies > 1) "$provenance · +${row.copies - 1}" else provenance, size = 13, color = Mui.Dim, maxLines = 1)
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.quality?.let { q ->
@@ -194,8 +204,28 @@ internal fun GameChannelRow(channel: SportsGameChannel) {
 @Composable
 private fun GameQualityTag(label: String, measured: Boolean) {
     val shape = RoundedCornerShape(5.dp)
-    val background = if (label == "4K") Mui.accent else Mui.Track
-    MuiText(label, size = 12, strong = true, color = if (label == "4K" && measured) Mui.onAccent else Mui.Text,
-        modifier = Modifier.clip(shape).then(if (measured) Modifier.background(background) else Modifier.border(1.dp, Mui.Dim, shape))
+    val background = when (label) {
+        "4K" -> Mui.accent
+        "FHD" -> Color(0xFFE6E9F0)
+        "HD" -> Color.White.copy(alpha = 0.24f)
+        else -> Mui.Track
+    }
+    val guessed = Modifier.drawBehind {
+        val line = 1.dp.toPx()
+        drawRoundRect(Mui.Dim, topLeft = Offset(line / 2, line / 2), size = Size(size.width - line, size.height - line),
+            cornerRadius = CornerRadius(5.dp.toPx()), style = Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))))
+    }
+    MuiText(label, size = 12, strong = true, color = if (measured && label == "4K") Mui.onAccent else if (measured && label == "FHD") Color(0xFF141821) else Mui.Text,
+        modifier = Modifier.clip(shape).then(if (measured) Modifier.background(background) else guessed)
             .padding(horizontal = 6.dp, vertical = 2.dp))
+}
+
+@Composable
+private fun probeText(status: SportsProbeStatus?): String? = when (status) {
+    SportsProbeStatus.WORKING -> stringResource(Res.string.sports_channel_check_available)
+    SportsProbeStatus.UNAVAILABLE -> stringResource(Res.string.sports_channel_check_unavailable)
+    SportsProbeStatus.UNVERIFIED -> stringResource(Res.string.sports_channel_check_unverified)
+    SportsProbeStatus.PROTECTED -> stringResource(Res.string.sports_channel_check_protected)
+    SportsProbeStatus.CHECKING -> stringResource(Res.string.sports_channel_check_checking)
+    else -> null
 }

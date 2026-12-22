@@ -13,7 +13,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun BoxScope.MuiGamePanelCard(content: @Composable BoxScope.() -> Unit) {
-    Box(Modifier.fillMaxHeight().width(730.dp)
-        .clip(RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp)).background(Mui.Card), content = content)
+internal fun MuiGamePanelCard(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.clip(RoundedCornerShape(22.dp)).background(Mui.Raised.copy(alpha = 0.42f)), content = content)
 }
