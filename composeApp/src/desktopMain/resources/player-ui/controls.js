@@ -2845,7 +2845,7 @@ const renderChrome = () => {
       play: () => requestPlaybackState("setPlaybackState", true), existing: openPlayerModal,
       menu: () => ["videoSettingsButton", "fullscreenButton", "pipButton", "externalPlayerButton", "streamInfoButton", "backButton"]
         .map(id => document.getElementById(id)).filter(b => b && !b.hidden && !b.disabled)
-        .map(b => ({ label: b.getAttribute("aria-label"), run: () => b.click() })).filter(i => i.label),
+        .map(b => ({ label: b.getAttribute("aria-label"), symbol: b.querySelector("use")?.getAttribute("href"), run: () => b.click() })).filter(i => i.label),
     });
   }
   modernLiveTv?.render(state.modernLiveTv, state, Boolean(showError || activeModal), showOpening);

@@ -58,8 +58,12 @@ const ModernLiveTv = (() => {
         const ns = "http://www.w3.org/2000/svg";
         const svg = doc.createElementNS(ns, "svg");
         svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true");
-        const path = doc.createElementNS(ns, "path"); path.setAttribute("d", icon); path.setAttribute("fill-rule", "evenodd");
-        svg.append(path); b.append(svg);
+        if (icon.startsWith("#")) {
+          const use = doc.createElementNS(ns, "use"); use.setAttribute("href", icon); svg.append(use);
+        } else {
+          const path = doc.createElementNS(ns, "path"); path.setAttribute("d", icon); path.setAttribute("fill-rule", "evenodd"); svg.append(path);
+        }
+        b.append(svg);
       }
       b.type = "button";
       if (icon) {
@@ -129,6 +133,13 @@ const ModernLiveTv = (() => {
         else post(action);
       }, "modern-live-icon", icons[name]);
       b.dataset.modernAction = action;
+      if (action === "seekBack" || action === "seekForward") {
+        const svg = b.querySelector("svg");
+        const digits = doc.createElementNS("http://www.w3.org/2000/svg", "text");
+        digits.setAttribute("x", "12"); digits.setAttribute("y", "17.5"); digits.setAttribute("text-anchor", "middle");
+        digits.setAttribute("font-size", "7"); digits.setAttribute("font-weight", "800"); digits.textContent = "30";
+        svg.append(digits);
+      }
       return b;
     }
     function drawBar(playing, timeshift) {
@@ -150,7 +161,7 @@ const ModernLiveTv = (() => {
         };
         listings.append(line(row.startTime || row.times, label("live"), row.now || label("empty"), "modern-live-current"));
         if (row.next) listings.append(line(row.nextTime, label("next"), row.next, "modern-live-next"));
-        head.append(station, listings, el("div", "modern-live-times", row.times));
+        head.append(station, listings, el("div", "modern-live-times", data.timeLeft));
         items.push(head);
       }
       const timeline = el("div", "modern-live-timeline");
@@ -234,9 +245,9 @@ const ModernLiveTv = (() => {
           }, `modern-live-menu-item ${["record", "audio", "subtitles", "favorite"].includes(action) ? "modern-live-gear-tile" : ""}`, icons[action] || (action === "options" ? icons.more : icons.record)));
         }
         list.append(bind(`${label("style")}  ·  ${label(data.style === "panel" ? "panel" : "fade")}`,
-          () => post("style"), "modern-live-menu-item modern-live-menu-style"));
+          () => post("style"), "modern-live-menu-item modern-live-menu-style", "#icon-build"));
         for (const command of api.menu()) {
-          list.append(bind(command.label, () => { close(); command.run(); }, "modern-live-menu-item"));
+          list.append(bind(command.label, () => { close(); command.run(); }, "modern-live-menu-item", command.symbol || icons.details));
         }
         items.push(list);
       } else if (detail) {

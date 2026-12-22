@@ -182,6 +182,9 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
         baseCategoryPage, categories.size > (baseCategoryPage + 1) * LIVE_TV_PAGE_SIZE,
         identity.third.map { (token, group) -> ModernLiveTvTab(sectionById[group]?.group?.title.orEmpty(), token) },
         identity.third.entries.firstOrNull { it.value == activeQuick }?.key ?: 0, rows.size,
+        program?.takeUnless { caughtUp }?.let {
+            stringResource(Res.string.home_hero_min_left, ((it.stopMs - data.now) / 60_000L).coerceAtLeast(0).toInt())
+        },
     )
     if (showOptions && enabled && current != null) {
         ChannelActionsSheet(current, current.key in visible.favoriteKeys, visible.customGroups,

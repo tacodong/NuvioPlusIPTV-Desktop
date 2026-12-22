@@ -25,7 +25,7 @@ const rows = [row, ...['Northbank News', 'Bluewater Cinema', 'Coastal Sports', '
 const model = { enabled: true, revision: 1, style: 'fade', accent: '#89c5fb', card: '#242733', background: '#111218', channel: row,
   labels, actions: ['goLive', 'startOver', 'record', 'subtitles', 'audio', 'backups', 'favorite', 'multiview', 'channels', 'guide', 'recent', 'remind', 'sleep', 'reload', 'recordUntil', 'hide'],
   quick: rows, quickTabs: [{ token: 4, title: 'Recently watched' }, { token: 5, title: 'Favorites' }], selectedQuick: 4,
-  openPanel: '', rows: [], tabs: [], categoryPage: 0, page: 0, keepOpen: true, score: 'NTH 2  –  CST 1' };
+  timeLeft: '32 min left', openPanel: '', rows: [], tabs: [], categoryPage: 0, page: 0, keepOpen: true, score: 'NTH 2  –  CST 1' };
 const start = {
   controlsVisible: true, title: 'Harbour One', continuousLive: true, liveTimeshiftTimeline: true,
   liveTimeshiftStartMs: 1000, liveTimeshiftEndMs: 765000, durationMs: 764000, positionMs: 460000,

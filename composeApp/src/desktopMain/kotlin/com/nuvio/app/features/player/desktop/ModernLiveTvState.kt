@@ -32,6 +32,7 @@ internal data class ModernLiveTvState(
     val quickTabs: List<ModernLiveTvTab>,
     val selectedQuick: Int,
     val rowCount: Int,
+    val timeLeft: String?,
 )
 
 @Serializable
