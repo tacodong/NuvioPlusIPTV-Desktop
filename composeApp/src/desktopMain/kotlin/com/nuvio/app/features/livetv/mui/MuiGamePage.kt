@@ -2,6 +2,8 @@
 package com.nuvio.app.features.livetv.mui
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -147,6 +149,7 @@ internal fun MuiGamePage(page: SportsGamePageData) {
                             titleBlock()
                             preview?.let { it(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))) }
                             actionsBlock()
+                            if (preview == null) GameSummary(page, sides, tabKinds[tabs[tabIndex].title])
                         }
                         MuiGamePanelCard(Modifier.weight(1.05f).fillMaxHeight()) {
                             Column(Modifier.fillMaxSize().padding(12.dp)) {
@@ -198,6 +201,8 @@ internal fun GameHorizontalRow(modifier: Modifier = Modifier, spacing: Dp = 10.d
 
 @Composable
 private fun GameActions(actions: List<SportsGameAction>) {
+    var hoveredLabel by remember { mutableStateOf<String?>(null) }
+    Column {
     GameHorizontalRow(Modifier.testTag("desktop-game-actions")) {
         actions.forEach { action ->
             val icon = when (action.kind) {
@@ -224,8 +229,18 @@ private fun GameActions(actions: List<SportsGameAction>) {
                 else -> action.label
             }
             if (action.kind == "watch") MuiPill(action.label, true, vector = icon, onClick = action.onClick)
-            else MuiActionRound(icon, label, size = 46.dp, selected = action.selected, onClick = action.onClick)
+            else {
+                val interaction = remember { MutableInteractionSource() }
+                val hovered by interaction.collectIsHoveredAsState()
+                LaunchedEffect(hovered, label) {
+                    if (hovered) hoveredLabel = label else if (hoveredLabel == label) hoveredLabel = null
+                }
+                MuiActionRound(icon, label, modifier = Modifier.testTag("game-action:${action.kind}").hoverable(interaction),
+                    size = 46.dp, selected = action.selected, onClick = action.onClick)
+            }
         }
+    }
+    if (hoveredLabel != null) MuiText(hoveredLabel.orEmpty(), size = 14, strong = true, color = Mui.Dim)
     }
 }
 
@@ -368,6 +383,9 @@ private fun gameTabIcon(title: String, watch: Boolean, post: Boolean): androidx.
     title == stringResource(Res.string.sports_roster_top_players) -> Icons.Filled.EmojiEvents
     title == stringResource(Res.string.livetv_sports_match_win_chance) || title == stringResource(Res.string.livetv_sports_match_chances) -> Icons.Filled.Percent
     title == stringResource(Res.string.iptv_sports_replays_heading) -> Icons.Filled.VideoLibrary
+    title == stringResource(Res.string.iptv_sports_tab_fight_card) -> Icons.Filled.SportsMma
+    title == stringResource(Res.string.iptv_sports_tab_results) || title == stringResource(Res.string.iptv_sports_tab_leaderboard) -> Icons.Filled.EmojiEvents
+    title == stringResource(Res.string.iptv_sports_tab_matches) -> Icons.Filled.SportsTennis
     title == stringResource(Res.string.livetv_sports_match_form) || title == stringResource(Res.string.livetv_sports_match_head_to_head) -> Icons.Filled.Timeline
     else -> Icons.Filled.Info
 }

@@ -61,18 +61,10 @@ internal fun modernGameTabs(ev: SportsEvent, x: GameExtras?, sides: List<Side>, 
         if (!hideScores && table?.let { tableFor(it, sides)?.formOf?.isNotEmpty() } == true && x?.form.isNullOrEmpty() && x?.meetings.isNullOrEmpty()) {
             add(GameTab(stringResource(Res.string.livetv_sports_match_form)) {})
         }
-        if (ev.hasTime || x?.hasMatchInfo == true || ev.broadcasts.isNotEmpty()) {
+        if (ev.hasTime || x?.hasMatchInfo == true || ev.broadcasts.isNotEmpty() || ev.sessions.isNotEmpty()) {
             add(GameTab(stringResource(Res.string.livetv_sports_match_info_title)) {})
         }
-        if (ev.sessions.isNotEmpty()) {
-            add(GameTab(stringResource(Res.string.msp_tab_info)) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ev.sessions.forEach { session ->
-                        MuiText(session.label + " · " + formatClock(session.startMs, use24h), size = 17, strong = true)
-                    }
-                }
-            })
-        }
+
     }
 }
 
@@ -300,14 +292,14 @@ private fun LazyListScope.formTab(x: GameExtras?, cut: TableCut?) {
 
 private fun LazyListScope.tableTab(st: Standings?, cut: TableCut?, x: GameExtras?, full: Boolean, onFull: () -> Unit) {
     if (st != null && cut != null) {
-        val cols = st.columns.take(6)
+        val cols = st.columns.take(8)
         cut.groups.forEach { g ->
             if (cut.groups.size > 1 || st.groups.size > 1) item(key = "tb:g:${g.name}") { SectionHead(g.name, Modifier.padding(top = 4.dp)) }
             item(key = "tb:h:${g.name}") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
                     MuiText("#", size = 13, color = Mui.Dim, modifier = Modifier.width(36.dp))
                     MuiText(stringResource(Res.string.iptv_sports_table_team), size = 13, color = Mui.Dim, modifier = Modifier.weight(1f))
-                    cols.forEach { MuiText(it.label, size = 13, color = Mui.Dim, modifier = Modifier.width(50.dp)) }
+                    cols.forEach { MuiText(it.label, size = 13, color = Mui.Dim, modifier = Modifier.width(40.dp)) }
                 }
             }
             // Around this game's teams, Down for the whole table.
@@ -327,7 +319,7 @@ private fun LazyListScope.tableTab(st: Standings?, cut: TableCut?, x: GameExtras
                         ) {
                             MuiText("${r.pos}", size = 15, color = if (mine) Mui.Text else Mui.Dim, modifier = Modifier.width(36.dp))
                             MuiText(r.name, size = 16, strong = mine, modifier = Modifier.weight(1f))
-                            cols.forEach { c -> MuiText(r.values[c.key] ?: "", size = 15, strong = mine && c == cols.last(), modifier = Modifier.width(50.dp)) }
+                            cols.forEach { c -> MuiText(r.values[c.key] ?: "", size = 15, strong = mine && c == cols.last(), modifier = Modifier.width(40.dp)) }
                         }
                     }
                 }
@@ -335,7 +327,7 @@ private fun LazyListScope.tableTab(st: Standings?, cut: TableCut?, x: GameExtras
 
         }
         item(key = "tb:toggle") { MuiPill(stringResource(if (full) Res.string.modern_game_compact_table else Res.string.msp_full_table), full, height = 40.dp, onClick = onFull) }
-        item(key = "tb:hint") { MuiText(if (full) stringResource(Res.string.msp_table_shaded) else stringResource(Res.string.msp_table_hint), size = 14, color = Mui.Dim) }
+        item(key = "tb:hint") { MuiText(stringResource(Res.string.msp_table_shaded), size = 14, color = Mui.Dim) }
         return
     }
     // The game feed's own short table (no league table read yet).
@@ -351,7 +343,7 @@ private fun LazyListScope.tableTab(st: Standings?, cut: TableCut?, x: GameExtras
             x?.tableTitle?.let { SectionHead(it); Spacer(Modifier.height(6.dp)) }
             Row(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.width(36.dp)); Spacer(Modifier.weight(1f))
-                heads.forEach { MuiText(it, size = 13, color = Mui.Dim, modifier = Modifier.width(50.dp)) }
+                heads.forEach { MuiText(it, size = 13, color = Mui.Dim, modifier = Modifier.width(40.dp)) }
             }
             t.forEach { r ->
                 r.group?.let { SectionHead(it, Modifier.padding(top = 8.dp, bottom = 2.dp)) }
@@ -361,7 +353,7 @@ private fun LazyListScope.tableTab(st: Standings?, cut: TableCut?, x: GameExtras
                 ) {
                     MuiText(r.pos, size = 15, color = Mui.Dim, modifier = Modifier.width(36.dp))
                     MuiText(r.team, size = 16, strong = r.mine, modifier = Modifier.weight(1f))
-                    listOf(r.a, r.b, r.c).forEach { MuiText(it, size = 15, strong = r.mine, modifier = Modifier.width(50.dp)) }
+                    listOf(r.a, r.b, r.c).forEach { MuiText(it, size = 15, strong = r.mine, modifier = Modifier.width(40.dp)) }
                 }
             }
             Spacer(Modifier.height(6.dp))
@@ -386,6 +378,7 @@ private fun LazyListScope.infoTab(ev: SportsEvent, x: GameExtras?, use24h: Boole
                 x.tempF?.let { f -> add(stringResource(Res.string.msp_weather) to listOfNotNull(x.conditions, if (us) "$f°F" else "${Math.round((f - 32) / 1.8)}°C").joinToString(" · ")) }
             }
             if (ev.broadcasts.isNotEmpty()) add(stringResource(Res.string.msp_on_tv) to ev.broadcasts.joinToString(" · "))
+            ev.sessions.forEach { session -> add(session.label to formatClock(session.startMs, use24h)) }
             ev.displaySubtitle()?.takeIf { !hideScores && it.isNotBlank() }?.let { add(stringResource(Res.string.msp_round) to it) }
         }
         ReadBlock {
@@ -486,5 +479,30 @@ private fun LazyListScope.chanceTab(ev: SportsEvent, x: GameExtras, sides: List<
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun GameSummary(page: SportsGamePageData, sides: List<Side>, openTab: String?) {
+    val extras = page.extras
+    val notes = page.event.broadcasts
+    val incidents = if (page.hideScores || openTab in setOf("overview", "timeline")) emptyList() else extras?.incidents.orEmpty().takeLast(3)
+    val form = if (!page.hideScores && page.event.state == GameState.PRE && openTab != "form") extras?.form.orEmpty() else emptyList()
+    val venue = extras?.venue.takeUnless { openTab == "info" || openTab == "overview" }
+    val networks = notes.takeUnless { openTab == "info" || openTab == "overview" }.orEmpty()
+    if (venue != null || networks.isNotEmpty()) ReadBlock {
+        venue?.let { SectionHead(it) }
+        if (networks.isNotEmpty()) {
+            SectionHead(stringResource(Res.string.msp_on_tv), Modifier.padding(top = if (venue != null) 8.dp else 0.dp))
+            MuiText(networks.joinToString(" · "), size = 16)
+        }
+    }
+    if (incidents.isNotEmpty()) ReadBlock {
+        SectionHead(stringResource(Res.string.livetv_sports_match_timeline))
+        incidents.asReversed().forEach { MomentLine(it, sides) }
+    }
+    if (form.isNotEmpty()) ReadBlock {
+        SectionHead(stringResource(Res.string.iptv_sports_heading_form_last_five))
+        form.forEach { row -> MuiText(row.team + " · " + row.results.takeLast(5).joinToString("  "), size = 16) }
     }
 }

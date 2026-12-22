@@ -151,6 +151,34 @@ class SportsDesktopGameRenderTest {
         }
     }
 
+    @Test
+    fun allActionsScrollAndExposeTheirNames() {
+        for (size in listOf(Viewport(1440, 900), Viewport(1000, 650))) render(size, { Fixture("actions") }) {
+            frame().close()
+            val actions = assertNotNull(nodes().tag("desktop-game-actions")).boundsInRoot
+            val record = assertNotNull(nodes().tag("game-action:record")).boundsInRoot
+            hover(record.center)
+            frame().close()
+            assertNotNull(nodes().text("Record"))
+            writeTab("actions-${size.fileSuffix}")
+            sendPointerEvent(PointerEventType.Scroll, actions.center, scrollDelta = Offset(20f, 0f), type = PointerType.Mouse)
+            frame().close()
+            val last = assertNotNull(nodes().tag("game-action:delay")).boundsInRoot
+            assertTrue(last.width > 5f)
+            hover(last.center)
+            frame().close()
+            assertNotNull(nodes().text("Score Delay"))
+            writeTab("actions-overflow-${size.fileSuffix}")
+        }
+    }
+
+    private fun ImageComposeScene.hover(at: Offset) {
+        sendPointerEvent(PointerEventType.Move, Offset(5f, 5f), type = PointerType.Mouse)
+        frame().close()
+        sendPointerEvent(PointerEventType.Move, at, type = PointerType.Mouse)
+        repeat(12) { frame().close(); Thread.sleep(4) }
+    }
+
     private fun ImageComposeScene.selectTab(label: String) {
         frame().close()
         val rail = assertNotNull(nodes().tag("desktop-game-tabs")).boundsInRoot
@@ -264,7 +292,7 @@ class SportsDesktopGameRenderTest {
     @Composable
     private fun Fixture(mode: String, log: MutableList<String> = mutableListOf(), onPreviewClose: (() -> Unit)? = null) {
         val now = 1765756800000L
-        val soccer = mode.startsWith("soccer")
+        val soccer = mode.startsWith("soccer") || mode == "actions"
         val league = if (soccer) "soccer/eng.1" else "football/nfl"
         fun team(name: String, abbr: String, color: Long) = TeamInfo(league, abbr, name, name, abbr, null, color, null, null, "8-4")
         val away = team("Harbour Owls", "HOW", 0xFF334499)
@@ -296,9 +324,9 @@ class SportsDesktopGameRenderTest {
                 add(GameTab("Replays & highlights") {})
             } else if (!hide) add(GameTab("Stats") { MuiText("Stats fixture") })
         }
-        val table = if (soccer) Standings(league, null, StandingsKind.TABLE, listOf(StandingsColumn("pts", "Pts")),
-            listOf(StandingsGroup("Fixture Division", null, listOf(StandingsRow(away.id, away.name, away.name, away.abbr, null, 2, mapOf("pts" to "24")),
-                StandingsRow(home.id, home.name, home.name, home.abbr, null, 3, mapOf("pts" to "22"))) + (4..13).map { n ->
+        val table = if (soccer) Standings(league, null, StandingsKind.TABLE, listOf("p" to "P", "w" to "W", "d" to "D", "l" to "L", "gd" to "GD", "pts" to "Pts").map { (key, label) -> StandingsColumn(key, label) },
+            listOf(StandingsGroup("Fixture Division", null, listOf(StandingsRow(away.id, away.name, away.name, away.abbr, null, 2, mapOf("p" to "12", "w" to "7", "d" to "3", "l" to "2", "gd" to "+9", "pts" to "24")),
+                StandingsRow(home.id, home.name, home.name, home.abbr, null, 3, mapOf("p" to "12", "w" to "6", "d" to "4", "l" to "2", "gd" to "+5", "pts" to "22"))) + (4..13).map { n ->
                 StandingsRow("team$n", "Fixture Team $n", "Fixture Team $n", "F$n", null, n, mapOf("pts" to "${24-n}"))
             }), StandingsGroup("Unrelated Division", null, emptyList())), "Fixture", now) else null
         val channel = LiveChannel("fixture", "fixture", "Fixture Source", "Fixture Sports", null, null, null, "fixture", "Fixture group", 1, "")
@@ -306,10 +334,13 @@ class SportsDesktopGameRenderTest {
         val watchRow = SportsGameChannel(SportsChannelRowInfo(match, 1, false, null), null, null, false, hide,
             onPlay = { log += "play" }, onMenu = { log += "why" })
         MuiGamePage(SportsGamePageData(game, now, false, hide, if (soccer) extras else extras.copy(homeWin = extras.homeWin), emptyList(), table, emptyList(), {}, {},
-            listOf(SportsGameAction("watch", "Watch") { log += "watch" }, SportsGameAction("preview", "Preview") { log += "preview" }),
+            listOf(SportsGameAction("watch", "Watch") { log += "watch" }, SportsGameAction("preview", "Preview") { log += "preview" }) +
+                if (mode == "actions") listOf("record" to "Record", "reminder" to "Remind me", "follow" to "Summit Bears",
+                    "switch" to "", "multiview" to "Multiview", "alerts" to "", "pin" to "", "fix" to "Fix channel",
+                    "region" to "All regions", "start" to "From start").map { (kind, label) -> SportsGameAction(kind, label) {} } else emptyList(),
             "Sports", { log += "back" }, true, false, onPreviewClose.takeIf { mode == "playing" },
             if (mode == "playing") ({ modifier -> Box(modifier, contentAlignment = Alignment.Center) { MuiText("Preview fixture") } }) else null,
-            rememberLazyListState(), tabs, watchOn = { rows ->
+            rememberLazyListState(), tabs, onScoreDelay = if (mode == "actions") ({ _: Int -> }) else null, watchOn = { rows ->
                 item("c:fixture") { rows?.channel?.invoke(watchRow) }
                 if (soccer) (1..5).forEach { n -> item("c:fixture$n") {
                     val ch = channel.copy(key = "fixture$n", name = listOf("US | Fixture HD", "CA | Fixture 4K", "UK | Fixture FHD", "FR | Fixture SD", "AU | Fixture HD")[n-1])
