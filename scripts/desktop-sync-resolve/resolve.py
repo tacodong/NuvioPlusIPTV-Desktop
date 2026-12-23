@@ -245,6 +245,17 @@ def report_text(worktree):
         return ""
 
 
+def keep_desktop_github(git, paths):
+    """Resolve conflicts under .github/ to desktop's version; Codex must not edit these files."""
+    kept = [path for path in paths if path.startswith(".github/")]
+    for path in kept:
+        if git("cat-file", "-e", f"HEAD:{path}", allowed=(0, 1, 128)).returncode == 0:
+            git("--literal-pathspecs", "checkout", "HEAD", "--", path)
+        else:
+            git("--literal-pathspecs", "rm", "--force", "--ignore-unmatch", "--", path)
+    return kept
+
+
 def stage_edits(git):
     if git("ls-files", "-z", "--", "local.properties", REPORT).stdout:
         raise JobError(f"local.properties or {REPORT} is tracked")
@@ -401,6 +412,14 @@ class Run:
                 paths = conflict_paths(git)
                 if not paths:
                     raise JobError("Git merge failed without any conflicted paths; see the local log")
+                kept = keep_desktop_github(git, paths)
+                if kept:
+                    with (worktree / REPORT).open("a", encoding="utf-8") as stream:
+                        stream.write(f"\n{name}: kept desktop's version of these conflicting .github files "
+                                     "(files desktop deleted stay deleted); check for upstream changes worth taking:\n"
+                                     + "".join(f"- {json.dumps(path)}\n" for path in kept))
+                    paths = [path for path in paths if path not in kept]
+            if result.returncode != 0 and paths:
                 before = report_text(worktree)
                 self.edit_with_codex(worktree, env, f"codex-{step}", merge_prompt(name, sha, paths))
                 markers = worktree_marker_files(worktree, paths)

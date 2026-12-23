@@ -183,6 +183,48 @@ class GitTests(unittest.TestCase):
         self.assertEqual(resolve.verify(self.git, base, iptv, desktop, "proposal"), self.head)
         self.assertFalse((self.repo / "modify-delete").exists())
 
+    def github_conflicts(self, extra=False):
+        (self.repo / ".github/workflows").mkdir(parents=True)
+        for path in (".github/both.yml", ".github/workflows/gone.yml", "shared"):
+            base = self.commit(path, "original\n")
+        self.git("switch", "-c", "iptv")
+        for path in (".github/both.yml", ".github/workflows/gone.yml", *(["shared"] if extra else [])):
+            iptv = self.commit(path, "upstream\n")
+        self.git("switch", "-c", "proposal", base)
+        self.commit("shared", "local\n")
+        self.commit(".github/both.yml", "local\n")
+        self.git("rm", "--", ".github/workflows/gone.yml")
+        self.git("commit", "-m", "local deletion")
+        return iptv
+
+    def test_github_only_conflicts_keep_desktop_without_codex(self):
+        iptv = self.github_conflicts()
+        job = self.job()
+        with patch.object(job, "edit_with_codex") as codex:
+            job.merge_sources(self.repo, {}, iptv, iptv)
+        codex.assert_not_called()
+        self.assertTrue(resolve.is_ancestor(self.git, iptv, "HEAD"))
+        self.assertEqual((self.repo / ".github/both.yml").read_text(), "local\n")
+        self.assertFalse((self.repo / ".github/workflows/gone.yml").exists())
+        self.assertFalse(self.git("status", "--porcelain", "--untracked-files=no").stdout)
+        for path in (".github/both.yml", ".github/workflows/gone.yml"):
+            self.assertIn(path, resolve.report_text(self.repo))
+
+    def test_github_conflicts_are_not_given_to_codex(self):
+        iptv = self.github_conflicts(extra=True)
+        job = self.job()
+        def edit(worktree, env, step, prompt):
+            self.assertIn('"shared"', prompt)
+            self.assertNotIn("both.yml", prompt)
+            (worktree / "shared").write_text("both\n")
+            with (worktree / resolve.REPORT).open("a") as stream:
+                stream.write("shared: combined\n")
+        with patch.object(job, "edit_with_codex", side_effect=edit) as codex:
+            job.merge_sources(self.repo, {}, iptv, iptv)
+        codex.assert_called_once()
+        self.assertEqual((self.repo / "shared").read_text(), "both\n")
+        self.assertEqual((self.repo / ".github/both.yml").read_text(), "local\n")
+
     def test_conflict_markers_block_staging_and_commit(self):
         base, iptv, desktop = self.conflicted_sources()
         job = self.job()
