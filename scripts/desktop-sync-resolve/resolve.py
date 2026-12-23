@@ -37,6 +37,8 @@ CHECKS = ("checkDuplicateStrings", "compileKotlinDesktop", "desktopTest", "compi
 # Homebrew Python: macOS lets launchd jobs run by it reach the external drive (DX's other jobs use it).
 PYTHON = "/opt/homebrew/bin/python3"
 PRE_TASKS = {"desktopTest": (":composeApp:prepareMacosPlayerAppResources", ":composeApp:prepareAppResources")}
+# Shared Android code uses :mobile-media, which only the full distribution includes.
+TASK_ARGS = {"compileAndroidMain": ("-Pnuvio.android.distribution=full",)}
 GRADLE_JVM = "-Xmx3g -XX:MaxMetaspaceSize=1g"
 GRADLE_ARGS = ("--max-workers=2", f"-Dorg.gradle.jvmargs={GRADLE_JVM}")
 
@@ -458,7 +460,7 @@ class Run:
         for task in CHECKS:
             self.status["step"] = task
             log = self.log(f"{task}{suffix}")
-            argv = ["./gradlew", *GRADLE_ARGS, *PRE_TASKS.get(task, ()), f":composeApp:{task}"]
+            argv = ["./gradlew", *GRADLE_ARGS, *TASK_ARGS.get(task, ()), *PRE_TASKS.get(task, ()), f":composeApp:{task}"]
             try:
                 if task == "desktopTest":
                     self.status["desktop_test_passed_on_retry"] = False
