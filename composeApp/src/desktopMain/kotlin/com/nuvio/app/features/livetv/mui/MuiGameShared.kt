@@ -261,7 +261,7 @@ internal fun GameChannelHeader(title: String, count: Int, bestFirst: Boolean, so
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             MuiText(caption.uppercase(java.util.Locale.getDefault()), size = 12, strong = true,
                 color = Color(0xFF8F98A8), modifier = Modifier.weight(1f), maxLines = 1)
-            if (count > 0) MuiPill(stringResource(Res.string.msp_sort_recheck), sortOpen, height = 38.dp,
+            if (count > 0) MuiPill(stringResource(Res.string.msp_sort_recheck), sortOpen, height = 38.dp, off = Mui.Raised,
                 vector = Icons.Filled.SwapVert, onClick = onToggleSort)
         }
         if (sortOpen) GameHorizontalRow { controls() }

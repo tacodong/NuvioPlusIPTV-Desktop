@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -235,10 +236,12 @@ private fun GameActions(actions: List<SportsGameAction>) {
             run {
                 val interaction = remember { MutableInteractionSource() }
                 val hovered by interaction.collectIsHoveredAsState()
-                LaunchedEffect(hovered, label) {
-                    if (hovered) hoveredLabel = label else if (hoveredLabel == label) hoveredLabel = null
+                var focused by remember { mutableStateOf(false) }
+                LaunchedEffect(hovered, focused, label) {
+                    // A focused button already shows its own name.
+                    if (hovered && !focused) hoveredLabel = label else if (hoveredLabel == label) hoveredLabel = null
                 }
-                MuiActionRound(icon, label, modifier = Modifier.testTag("game-action:${action.kind}").hoverable(interaction),
+                MuiActionRound(icon, label, modifier = Modifier.testTag("game-action:${action.kind}").onFocusChanged { focused = it.hasFocus }.hoverable(interaction),
                     size = 46.dp, tint = Mui.Live.takeIf { action.kind == "record" }, selected = action.selected, onClick = action.onClick)
             }
         }

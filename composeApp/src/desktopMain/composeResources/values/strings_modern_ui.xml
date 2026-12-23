@@ -192,6 +192,7 @@
     <string name="mui_disp_group_icons_note">Flags and icons on the left</string>
     <string name="mui_disp_hint">Groups, channels, guide and look</string>
     <string name="mui_disp_include_unknown">Include unknown languages</string>
+    <string name="mui_disp_language">Language</string>
     <string name="mui_disp_layout">Layout</string>
     <string name="mui_disp_names_note">Off: numbers and logos</string>
     <string name="mui_disp_off">Off</string>

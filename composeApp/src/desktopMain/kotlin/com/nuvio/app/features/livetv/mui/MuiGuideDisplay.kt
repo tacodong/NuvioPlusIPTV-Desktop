@@ -70,7 +70,8 @@ private fun SwitchTile(label: String, note: String?, on: Boolean, modifier: Modi
 @Composable
 private fun ValueTile(label: String, value: String, modifier: Modifier, requester: FocusRequester? = null, note: String? = null, onClick: () -> Unit) {
     Tile(label, note, modifier, requester, onClick) {
-        MuiText("$value ›".trim(), Modifier.widthIn(max = 170.dp), size = 13, color = Mui.Text.copy(alpha = 0.85f))
+        // A long value gives way to the name before it.
+        MuiText("$value ›".trim(), Modifier.widthIn(max = 160.dp), size = if (value.length > 20) 12 else 13, color = Mui.Text.copy(alpha = 0.85f))
     }
 }
 
@@ -363,13 +364,13 @@ private fun LookPage(settings: LiveTvSettings, onSettings: (() -> Unit)?) {
     val choices = listOf<String?>(null) + named.sortedBy { it.second.lowercase() }.map { it.first }
     Heading(stringResource(Res.string.livetv_guide_filters), bothTabs)
     Tiles(
-        { m -> FilterDropdown(stringResource(Res.string.livetv_guide_filter_language), filters.language, choices,
-            { it?.let(names::getValue) ?: stringResource(Res.string.livetv_guide_filter_all_languages) }, m.testTag("modern-display-language")) {
+        { m -> FilterDropdown(stringResource(Res.string.mui_disp_language), filters.language, choices,
+            { it?.let(names::getValue) ?: stringResource(Res.string.mui_disp_all_short) }, m.testTag("modern-display-language")) {
             LiveTvGuideFilters.apply(filters.copy(language = it))
         } },
         { m -> FilterDropdown(stringResource(Res.string.livetv_guide_filter_listings), filters.coverage, GuideCoverageFilter.entries, {
             stringResource(when (it) {
-                GuideCoverageFilter.ALL -> Res.string.livetv_guide_filter_all_listings
+                GuideCoverageFilter.ALL -> Res.string.mui_disp_all_short
                 GuideCoverageFilter.HAS_LISTINGS -> Res.string.livetv_guide_filter_has_listings
                 GuideCoverageFilter.NO_LISTINGS -> Res.string.livetv_guide_filter_no_listings
                 GuideCoverageFilter.PLACEHOLDER_ONLY -> Res.string.livetv_guide_filter_placeholder

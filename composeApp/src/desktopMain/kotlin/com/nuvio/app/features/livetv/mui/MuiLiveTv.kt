@@ -443,7 +443,9 @@ private fun PreviewInfo(channelOf: () -> LiveChannel?, preview: DesktopGuidePrev
         }
         Spacer(Modifier.weight(1f))
         Row(Modifier.padding(start = 6.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            MuiText(stringResource(Res.string.modern_channel_context), Modifier.weight(1f), size = 14, color = Mui.Dim, maxLines = 2)
+            // Beside both buttons there is no room left for the hint.
+            if (channel.catchup == null) MuiText(stringResource(Res.string.modern_channel_context), Modifier.weight(1f), size = 14, color = Mui.Dim, maxLines = 2)
+            else Spacer(Modifier.weight(1f))
             channel.catchup?.let {
                 Spacer(Modifier.width(12.dp))
                 MuiPill(stringResource(Res.string.mui_past_pill, it.days.coerceIn(1, 14)), false, vector = Icons.Filled.History, height = 42.dp, off = Mui.Raised, onClick = { onPast(channel) })

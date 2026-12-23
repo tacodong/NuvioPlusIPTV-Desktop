@@ -356,7 +356,8 @@ private fun MyRows(
     val current by rememberUpdatedState(input)
     var prepared by remember { mutableStateOf<PreparedSportsPage<SportsFollows, MyTeamsPage>?>(null) }
     LaunchedEffect(Unit) { snapshotFlow { current }.prepareSportsPages({ it.follows }) { buildMySportsPage(it, ::isMine) }.collect { prepared = it } }
-    val page = prepared?.forQuery(follows) ?: return
+    // Following a team in the game drawer keeps this page, and its place, until the new one is ready.
+    val page = prepared?.page ?: return
     val dates = rememberCardDates(now)
     val badges = remember { LeagueBadgeWindow<coil3.Image>() }
     var highlightCandidate by remember { mutableStateOf<SportsEvent?>(null) }
@@ -426,6 +427,8 @@ private fun Sections(
             LeagueDay((s.live + s.upcoming + s.weekLong + s.finished).groupBy { it.leagueId }.toList(), data.nextDay)
         }.collect { prepared = it }
     }
+    // Following a team in the game drawer keeps the list, and its place, until the new one is ready.
+    val shown = prepared?.takeIf { it.query.copy(active = query.active, follows = query.follows) == query }?.page
     val dates = rememberCardDates(now)
     val badges = remember { LeagueBadgeWindow<coil3.Image>() }
     var highlighted by rememberSaveable(sport) { mutableStateOf<String?>(null) }
@@ -441,7 +444,7 @@ private fun Sections(
                 items(leagues, key = { it.id }) { league -> LeagueBubble(league, leaguePick == league.id, { onLeagueMenu(league) }) { leaguePick = league.id } }
             }
         }
-        val data = prepared?.forQuery(query)
+        val data = shown
         val rows = data?.rows
         SportsColumn {
             data?.nextDay?.let { next ->
@@ -459,7 +462,7 @@ private fun Sections(
             }
         }
     }
-    val rows = prepared?.forQuery(query)?.rows.orEmpty()
+    val rows = shown?.rows.orEmpty()
     val featured = highlighted?.let { id -> rows.firstNotNullOfOrNull { (_, games) -> games.firstOrNull { it.id == id } } }
         ?: rows.firstOrNull()?.second?.firstOrNull()
     if (featured != null) MuiSportsSidePanel(featured, now, use24h, settings.hideScores, follows, matches[featured.id].orEmpty(),

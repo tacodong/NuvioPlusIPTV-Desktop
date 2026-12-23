@@ -71,29 +71,6 @@ internal fun MuiSidePanel(
     }
 }
 
-/** A square tile: an icon, a name and its state ("On", "Recording"). The accent shows when it is switched on. */
-@Composable
-internal fun MuiGearTile(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    value: String? = null,
-    active: Boolean = false,
-    requester: FocusRequester? = null,
-    onClick: () -> Unit,
-) {
-    MuiFocusBox(modifier, shape = RoundedCornerShape(18.dp), scale = 1f, requester = requester, fill = Mui.Focus, onClick = onClick) { _ ->
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Mui.Raised.copy(alpha = 0.7f)).padding(vertical = 16.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(icon, null, tint = if (active) Mui.accent else Mui.Text, modifier = Modifier.size(30.dp))
-            MuiText(label, size = 16, weight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-            MuiText(value ?: " ", size = 13, color = if (active) Mui.accent else Mui.Dim)
-        }
-    }
-}
-
 /** A wide rounded button with an icon, for the two-column list under the tiles. */
 @Composable
 internal fun MuiGearButton(
@@ -124,19 +101,6 @@ internal fun MuiGearButton(
             Column(Modifier.weight(1f)) {
                 MuiText(label, size = 16, weight = FontWeight.SemiBold)
                 if (hint != null) MuiText(hint, size = 12, color = Mui.Dim)
-            }
-        }
-    }
-}
-
-/** Lays [buttons] out in two columns. */
-@Composable
-internal fun MuiGearGrid(buttons: List<@Composable (Modifier) -> Unit>) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        buttons.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                pair.forEach { b -> b(Modifier.weight(1f)) }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
