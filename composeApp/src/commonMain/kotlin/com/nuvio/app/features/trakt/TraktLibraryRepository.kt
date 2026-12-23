@@ -274,9 +274,10 @@ object TraktLibraryRepository {
     }
 
     suspend fun reorderPersonalLists(keys: List<String>) {
-        val profileId = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
+        val profileId = ProfileRepository.activeProfileId
+        val generation = profileGeneration
         val username = TraktAuthRepository.uiState.value.username
-        fun accountMatches() = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId == profileId &&
+        fun accountMatches() = isCurrent(profileId, generation) &&
             TraktAuthRepository.isAuthenticated.value && TraktAuthRepository.uiState.value.username == username
         refreshMutex.withLock {
             val requestKeys = keys.toSet()
@@ -296,7 +297,7 @@ object TraktLibraryRepository {
                 hasLoaded = latest.hasLoaded, isLoading = latest.isLoading, errorMessage = latest.errorMessage,
             )
             _uiState.value = updated
-            persistSnapshot(updated)
+            persistSnapshot(profileId, generation, updated)
         }
     }
 

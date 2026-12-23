@@ -1741,12 +1741,12 @@ private fun PlayerScreenRuntime.openInExternalPlayer() {
         episodeTitle = activeEpisodeTitle,
         contentEndSeconds = contentEndMarkerIntervals().creditsStartSeconds(),
     )
-    if (!isDesktop) {
-        PlayerStreamsRepository.pauseSearchForPlayback()
-        openExternal(request)
-        return
-    }
     externalLaunchJob = scope.launch {
+        if (!isDesktop) {
+            PlayerStreamsRepository.pauseSearchForPlayback()
+            openExternal(request)
+            return@launch
+        }
         val cached = subtitles?.let { SubtitleCacheProvider.cacheForExternalPlayer(it) }
         if (activeSourceUrl != request.sourceUrl || !canOpenExternalPlayer()) return@launch
         val current = request.copy(subtitles = cached, resumePositionMs = playbackSnapshot.positionMs)

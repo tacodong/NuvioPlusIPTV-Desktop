@@ -180,7 +180,7 @@ actual object AppUpdaterPlatform {
         }
         // The installer outlives this process, so its output goes to a file rather than a pipe
         // that would close (and kill a script writing to it) when the app exits.
-        val log = File(updatesDir(), "install.log")
+        val log = updateDirectory(DesktopStorage.rootDir).resolve("install.log").toFile()
         ProcessBuilder(command)
             .redirectOutput(ProcessBuilder.Redirect.to(log))
             .redirectErrorStream(true)
