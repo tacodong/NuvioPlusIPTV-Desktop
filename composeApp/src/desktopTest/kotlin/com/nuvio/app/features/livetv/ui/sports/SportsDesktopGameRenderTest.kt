@@ -259,7 +259,7 @@ class SportsDesktopGameRenderTest {
             assertNotNull(nodes().text("Fixture Grounds"))
             key(Key.DirectionRight)
             assertTrue(MuiInput.keyboard)
-            assertNotNull(nodes().text("Fixture Official"))
+            assertNotNull(nodes().text("Starts"), "Right from Overview selects Match Info")
             key(Key.Escape)
             assertEquals("back", log.last())
         }
