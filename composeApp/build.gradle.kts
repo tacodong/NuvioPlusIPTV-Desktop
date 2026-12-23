@@ -1,11 +1,14 @@
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.OutputFile
@@ -73,6 +76,60 @@ abstract class CheckDuplicateStringsTask : DefaultTask() {
                     problems.joinToString("\n")
             )
         }
+    }
+}
+
+// Fails the build when the code uses a text that has no English (default) version in values/. A text
+// that is only in values-* still compiles, but the app crashes when the screen that uses it opens in
+// a language without its own version.
+abstract class CheckMissingDefaultStringsTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val resourcesDir: DirectoryProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val desktopResourcesDir: DirectoryProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val kotlinSources: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val sourcesDir: DirectoryProperty
+
+    @TaskAction
+    fun check() {
+        val commonNames = defaultNames(resourcesDir)
+        val desktopNames = commonNames + defaultNames(desktopResourcesDir)
+        val usePattern = Regex("""\bRes\s*\.\s*(string|plurals|array)\s*\.\s*(\w+)""")
+        val missing = sortedMapOf<String, MutableSet<String>>()
+        kotlinSources.files.sorted().forEach { file ->
+            val path = file.relativeTo(sourcesDir.get().asFile).invariantSeparatorsPath
+            // Only desktop code can see the texts in desktopMain.
+            val isDesktop = path.substringBefore('/').contains("desktop", ignoreCase = true)
+            val names = if (isDesktop) desktopNames else commonNames
+            usePattern.findAll(file.readText()).forEach { match ->
+                val name = "${match.groupValues[1]}.${match.groupValues[2]}"
+                if (name !in names) missing.getOrPut(name) { sortedSetOf() }.add(path)
+            }
+        }
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Texts used in code but missing from the default values/ folder (add the English text):\n" +
+                    missing.entries.joinToString("\n") { (name, files) -> "$name in ${files.joinToString(", ")}" }
+            )
+        }
+    }
+
+    // Names as the code writes them after "Res.", e.g. "string.app_name".
+    private fun defaultNames(dir: DirectoryProperty): Set<String> {
+        val commentPattern = Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL)
+        val namePattern = Regex("""<(string|plurals|string-array)\s+name="([^"]+)"""")
+        return dir.get().dir("values").asFile.listFiles { file -> file.extension == "xml" }.orEmpty()
+            .flatMap { file -> namePattern.findAll(file.readText().replace(commentPattern, "")) }
+            .map { match -> "${match.groupValues[1].removePrefix("string-")}.${match.groupValues[2]}" }
+            .toSet()
     }
 }
 
@@ -1229,9 +1286,17 @@ val checkDuplicateStrings = tasks.register<CheckDuplicateStringsTask>("checkDupl
     desktopResourcesDir.set(layout.projectDirectory.dir("src/desktopMain/composeResources"))
 }
 
+val checkMissingDefaultStrings = tasks.register<CheckMissingDefaultStringsTask>("checkMissingDefaultStrings") {
+    resourcesDir.set(layout.projectDirectory.dir("src/commonMain/composeResources"))
+    desktopResourcesDir.set(layout.projectDirectory.dir("src/desktopMain/composeResources"))
+    sourcesDir.set(layout.projectDirectory.dir("src"))
+    kotlinSources.from(fileTree("src") { include("**/*.kt") })
+}
+
 tasks.withType<KotlinCompilationTask<*>>().configureEach {
     dependsOn(generateRuntimeConfigs)
     dependsOn(checkDuplicateStrings)
+    dependsOn(checkMissingDefaultStrings)
 }
 
 abstract class DownloadAudioSyncRuntimeTask : DefaultTask() {

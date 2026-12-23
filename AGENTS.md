@@ -17,7 +17,7 @@ For Claude Code, Codex and any other coding agent working in this fork. `CLAUDE.
 ## Checks
 
 ```bash
-./gradlew :composeApp:checkDuplicateStrings :composeApp:compileKotlinDesktop
+./gradlew :composeApp:checkDuplicateStrings :composeApp:checkMissingDefaultStrings :composeApp:compileKotlinDesktop
 ./gradlew :composeApp:prepareMacosPlayerAppResources :composeApp:prepareAppResources :composeApp:desktopTest
 ./gradlew :composeApp:compileAndroidMain
 ```
