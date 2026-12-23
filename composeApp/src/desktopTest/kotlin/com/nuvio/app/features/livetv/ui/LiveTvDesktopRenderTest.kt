@@ -151,7 +151,7 @@ class LiveTvDesktopRenderTest {
                         sections.map { if (it.group.id == news.group.id) it.copy(group = it.group.copy(title = "Canada | News & Local")) else it }
                     MuiBrowse(categories, news, null, setOf(channels.first().key), now, 0, rememberLazyListState(),
                         mapOf("fixture" to "Sample IPTV"), onGroup = {}, onGroupActions = {}, onPickFavorites = {},
-                        onPlay = { _, _ -> plays++ }, onChannelActions = { menu = it }, onOpenGuide = {},
+                        onPlay = { _, _ -> plays++ }, onChannelActions = { menu = it },
                         onReplay = { _, _ -> }, onRefresh = null, listingFor = { key, _, _ -> schedule[key] })
                 }
                 menu?.let { ChannelActionsSheet(it, true, emptyList(), onDismiss = { menu = null }, onPlay = {}, onOpenGuide = {}) }
@@ -188,7 +188,7 @@ class LiveTvDesktopRenderTest {
                 MuiLiveTvScreen(guide = false, switchTab = {}) {
                     MuiBrowse(sections, news, null, emptySet(), now, 0, rememberLazyListState(), mapOf("fixture" to "Sample IPTV"),
                         onGroup = {}, onGroupActions = {}, onPickFavorites = {}, onPlay = { _, _ -> }, onChannelActions = {},
-                        onOpenGuide = {}, onReplay = { _, _ -> }, onRefresh = null, listingFor = { key, _, _ -> schedule[key] })
+                        onReplay = { _, _ -> }, onRefresh = null, listingFor = { key, _, _ -> schedule[key] })
                 }
             }.withScene {
                 click(tagged("modern-category:${news.group.id}").boundsInRoot.center, PointerButton.Secondary)
@@ -231,7 +231,7 @@ class LiveTvDesktopRenderTest {
                 val nextCell = tagged("modern-guide-cell:${firstChannel.key}:${next.startMs}")
                 assertEquals(onNow.title, title.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text)
                 text("Headlines and local stories, with interviews from the studio.")
-                text("LIVE")
+                assertTrue(nodes().any { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { "ON NOW" in it.text } == true })
                 tagged("modern-guide-empty:${channels[5].key}")
                 assertTrue(text("Sample playlists").boundsInRoot.bottom <= first.boundsInRoot.top)
                 assertTrue(title.boundsInRoot.bottom < first.boundsInRoot.top)
@@ -262,9 +262,20 @@ class LiveTvDesktopRenderTest {
                 assertTrue(scroll.value > snappedOffset + 24 * 216, "Trackpad/wheel input moves the shared time axis")
                 assertEquals(first.boundsInRoot.left, tagged("modern-guide-channel:${firstChannel.key}").boundsInRoot.left)
 
-                click(tagged("modern-display-button").boundsInRoot.center)
-                text("Interface size"); text("Country flags on categories")
+                click(tagged("modern-tools-button").boundsInRoot.center)
+                png("guide-tools", width, height)
+                click(text("Live TV display").boundsInRoot.center)
+                text("Info panel parts")
                 png("guide-display", width, height)
+                click(tagged("modern-display-tab:GROUPS").boundsInRoot.center)
+                text("Country flags on categories"); text("Built-in groups")
+                png("guide-display-groups", width, height)
+                click(tagged("modern-display-builtin").boundsInRoot.center)
+                text("All channels")
+                key(Key.Escape)
+                click(tagged("modern-display-tab:LOOK").boundsInRoot.center)
+                text("Interface size"); tagged("modern-display-language"); tagged("modern-display-listings")
+                png("guide-display-look", width, height)
                 key(Key.Escape)
                 assertTrue(semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                     .none { it.config.getOrNull(SemanticsProperties.TestTag) == "modern-display-size" })
@@ -374,7 +385,7 @@ class LiveTvDesktopRenderTest {
         pointerInput(PointerEventType.Move, tagged("modern-guide-playlist").boundsInRoot.center, type = PointerType.Mouse)
         renderFrame()
         assertEquals(true, tagged(archiveTag).config.getOrNull(SemanticsProperties.Selected))
-        assertTrue(nodes().any { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("Yesterday · ") } == true })
+        assertTrue(nodes().any { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("Yesterday ") } == true })
         png("production-guide-yesterday", 1000, 650)
         fixture.settings.value = fixture.settings.value.copy(epgPastHours = 48)
         renderFrame()

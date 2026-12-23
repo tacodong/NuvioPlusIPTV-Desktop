@@ -17,6 +17,7 @@ import com.nuvio.app.features.livetv.model.EpgSource
 import com.nuvio.app.features.livetv.model.LiveSubtitleAppearance
 import com.nuvio.app.features.livetv.model.LiveTvSettings
 import com.nuvio.app.features.livetv.model.LiveUserState
+import com.nuvio.app.features.livetv.model.OpenGroup
 import com.nuvio.app.features.livetv.model.PlaylistAccount
 import com.nuvio.app.features.livetv.model.PlaylistSource
 import com.nuvio.app.features.livetv.model.Reminder
@@ -96,6 +97,8 @@ internal object LiveTvKeys {
     const val zapMode = "zap_mode"
     const val autoPlayLast = "auto_play_last"
     const val rememberGroup = "remember_group"
+    const val openGroup = "open_group"
+    const val openLiveTvTab = "open_live_tv_tab"
     const val fullscreenOnSelect = "fullscreen_on_select"
     const val bannerSeconds = "banner_seconds"
     const val playlistRefresh = "playlist_refresh_hours"
@@ -1358,6 +1361,9 @@ internal open class LiveTvPreferencesStore {
             zapMode = p.str(LiveTvKeys.zapMode)?.let { v -> ZapMode.entries.firstOrNull { it.name == v } } ?: d.zapMode,
             autoPlayLastChannel = p.bool(LiveTvKeys.autoPlayLast) ?: d.autoPlayLastChannel,
             rememberLastGroup = p.bool(LiveTvKeys.rememberGroup) ?: d.rememberLastGroup,
+            openGroup = p.str(LiveTvKeys.openGroup)?.let { saved -> OpenGroup.entries.firstOrNull { it.name == saved } }
+                ?: if (p.bool(LiveTvKeys.rememberGroup) ?: d.rememberLastGroup) OpenGroup.LAST else OpenGroup.DEFAULT,
+            openLiveTvTab = p.str(LiveTvKeys.openLiveTvTab) ?: d.openLiveTvTab,
             openFullscreenOnSelect = p.bool(LiveTvKeys.fullscreenOnSelect) ?: d.openFullscreenOnSelect,
             infoBannerSeconds = p.int(LiveTvKeys.bannerSeconds) ?: d.infoBannerSeconds,
             playlistRefreshHours = p.int(LiveTvKeys.playlistRefresh) ?: d.playlistRefreshHours,
@@ -1772,7 +1778,10 @@ internal open class LiveTvPreferencesStore {
         p[LiveTvKeys.reverseZap] = s.reverseZap
         p[LiveTvKeys.zapMode] = s.zapMode.name
         p[LiveTvKeys.autoPlayLast] = s.autoPlayLastChannel
-        p[LiveTvKeys.rememberGroup] = s.rememberLastGroup
+        p[LiveTvKeys.rememberGroup] = s.openGroup == OpenGroup.LAST
+        p[LiveTvKeys.openGroup] = s.openGroup.name
+        // Never picked here: leave it out, so saving another setting can't choose a tab for the TV app.
+        if (s.openLiveTvTab.isNotBlank()) p[LiveTvKeys.openLiveTvTab] = s.openLiveTvTab
         p[LiveTvKeys.fullscreenOnSelect] = s.openFullscreenOnSelect
         p[LiveTvKeys.bannerSeconds] = s.infoBannerSeconds
         p[LiveTvKeys.playlistRefresh] = s.playlistRefreshHours

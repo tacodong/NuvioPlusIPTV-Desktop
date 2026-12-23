@@ -367,6 +367,9 @@ data class EpgProgram(
 
 enum class ZapMode { GROUP, ALL }
 
+/** Which group Live TV opens on (Live TV display > Open on group; the TV app's names). */
+enum class OpenGroup { LAST, FAVORITES, DEFAULT }
+
 enum class ChannelSort { PLAYLIST, NUMBER, NAME }
 
 data class CustomGroup(
@@ -454,6 +457,13 @@ data class LiveTvSettings(
     val zapMode: ZapMode = ZapMode.GROUP,
     val autoPlayLastChannel: Boolean = false,
     val rememberLastGroup: Boolean = true,
+    /** The group Live TV opens on. [rememberLastGroup] is the older switch for the same thing and always follows it. */
+    val openGroup: OpenGroup = OpenGroup.LAST,
+    /**
+     * The Live TV tab to open on: "guide", "channels" or "last" (the TV app's values). Blank: never picked, which
+     * opens the channel list here.
+     */
+    val openLiveTvTab: String = "",
     val openFullscreenOnSelect: Boolean = false,
     val infoBannerSeconds: Int = 5,
     val playlistRefreshHours: Int = 24,

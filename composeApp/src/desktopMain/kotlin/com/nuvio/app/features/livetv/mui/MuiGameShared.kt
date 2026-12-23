@@ -144,65 +144,75 @@ internal fun GameChannelRow(channel: SportsGameChannel) {
     val (tags, providerName) = remember(match.channel.name) { ChannelNameTags.split(match.channel.name) }
     val name = if (channel.hideScores && match.channel.sourceId == SportsAddonSource.SOURCE_ID)
         match.channel.sourceName.ifBlank { stringResource(Res.string.modern_game_channel) } else providerName
-    val status = channel.probe?.status
-    val statusText = probeText(status) ?: channel.guide?.text
-    val statusColor = when (status) {
-        SportsProbeStatus.WORKING -> Color(0xFF5FD38D)
-        SportsProbeStatus.UNAVAILABLE -> Color(0xFFFF9B95)
-        SportsProbeStatus.PROTECTED, SportsProbeStatus.UNVERIFIED -> Mui.Star
-        else -> when (channel.guide?.kind) {
-            GuideKind.NOW -> Color(0xFF5FD38D)
-            GuideKind.OTHER -> Mui.Star
-            else -> Mui.Dim
-        }
-    }
+    val probe = channel.probe
+    val down = probe?.status == SportsProbeStatus.UNAVAILABLE
+    val issue = probe?.status in setOf(SportsProbeStatus.UNAVAILABLE, SportsProbeStatus.PROTECTED,
+        SportsProbeStatus.UNVERIFIED, SportsProbeStatus.DEFERRED)
     val hideProvider = channel.hideScores && match.channel.sourceId == SportsAddonSource.SOURCE_ID
-    val provenance = listOfNotNull(
-        match.channel.sourceName.takeIf { it.isNotBlank() },
-        tags.joinToString(" ").ifBlank { null }.takeUnless { hideProvider },
-        SportsMatcher.channelRegionCode(match.channel)?.let { stringResource(ChannelRegions.shortName(it)) },
-        if (channel.hideScores) null else channel.guide?.detail,
-    ).distinct().joinToString(" · ")
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        MuiFocusBox(Modifier.weight(1f), shape = RoundedCornerShape(14.dp), scale = 1f,
-            fill = Mui.Focus, onLong = channel.onMenu, onClick = channel.onPlay) { focused ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                .background(if (focused) Color.Transparent else Mui.Raised.copy(alpha = 0.55f))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val guide = channel.guide
+    val program = match.program
+    val sub = when {
+        issue -> listOfNotNull(probeText(probe?.status), probe?.detail.takeUnless { channel.hideScores }).joinToString(" · ")
+        channel.hideScores -> match.channel.sourceName
+        guide?.kind == GuideKind.NOW -> guide.detail ?: guide.text
+        guide != null -> listOfNotNull(guide.text, guide.detail).joinToString(" · ")
+        else -> program?.title?.takeUnless { it == name } ?: match.channel.sourceName
+    }
+    val secondary = listOfNotNull(sub.takeIf(String::isNotBlank), tags.joinToString(" · ").takeIf { !hideProvider && it.isNotBlank() },
+        if (row.copies > 1) "+${row.copies - 1}" else null).joinToString(" · ")
+    val progress = program?.takeIf { !down && channel.now in it.startMs until it.stopMs }?.let {
+        ((channel.now - it.startMs).toFloat() / (it.stopMs - it.startMs)).coerceIn(0f, 1f)
+    }
+    val color = when {
+        down -> Color(0xFFFF9B95)
+        issue -> Color(0xFFF0C36A)
+        else -> Mui.Dim
+    }
+    MuiFocusBox(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), scale = 1f,
+        fill = Mui.Focus, onLong = channel.onMenu, onClick = channel.onPlay) { focused ->
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(if (focused) Color.Transparent else Mui.Raised.copy(alpha = 0.55f))) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 MuiLogo(match.channel.logo.takeUnless { hideProvider }, 42.dp, name = name)
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    MuiText(name, size = 18, strong = true, maxLines = 2)
-                    if (statusText != null) MuiText(statusText, size = 14, color = statusColor, maxLines = 1)
-                    if (provenance.isNotBlank()) MuiText(if (row.copies > 1) "$provenance · +${row.copies - 1}" else provenance, size = 13, color = Mui.Dim, maxLines = 1)
+                    MuiText(name, size = 18, strong = true, maxLines = 1, color = if (down && !focused) Mui.Dim else Mui.Text)
+                    if (secondary.isNotEmpty()) MuiText(secondary, size = 14, color = color, maxLines = 1,
+                        modifier = Modifier.padding(top = 2.dp))
                 }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    row.quality?.let { q ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            GameQualityTag(q.tier ?: q.label, q.measured)
-                            q.rateBadge?.let { GameQualityTag(it, q.measured) }
-                        }
-                    }
+                Spacer(Modifier.width(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!match.sure && channel.live) MuiText(stringResource(Res.string.livetv_sports_maybe), size = 12, color = Mui.Dim)
                     val badge = when {
-                        channel.best -> Res.string.sports_channel_best
+                        channel.best && !down -> Res.string.sports_channel_best
                         row.usedBackup -> Res.string.livetv_sports_used_backup
                         match.score >= 150 -> Res.string.livetv_sports_your_pick
-                        !match.sure -> Res.string.livetv_sports_maybe
                         else -> null
                     }
-                    if (badge != null) MuiText(stringResource(badge), size = 12, color = if (channel.best) Mui.accent else Mui.Dim)
+                    if (badge != null) MuiText(stringResource(badge), size = 12, strong = true, color = if (channel.best && !down) Mui.accent else Mui.Dim)
+                    row.quality?.let { q ->
+                        GameQualityTag(q.tier ?: q.label, q.measured)
+                        q.rateBadge?.let { GameQualityTag(it, q.measured && q.reportedRateLabel == null, rate = true) }
+                    }
+                    channel.onMenu?.let { menu ->
+                        // Keep the mouse-accessible overflow without reserving a second column.
+                        Box(Modifier.size(22.dp).clip(CircleShape).clickable(onClick = menu), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.MoreVert, stringResource(Res.string.modern_game_channel_details), tint = Mui.Dim, modifier = Modifier.size(16.dp))
+                        }
+                    }
                 }
-                Icon(Icons.Filled.PlayArrow, stringResource(Res.string.action_play), tint = Mui.Text, modifier = Modifier.size(22.dp))
             }
-        }
-        channel.onMenu?.let { menu ->
-            MuiRoundButton(Icons.Filled.MoreVert, stringResource(Res.string.modern_game_channel_details), size = 40.dp, onClick = menu)
+            progress?.let { fraction ->
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 10.dp)) {
+                    Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(Mui.accent))
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun GameQualityTag(label: String, measured: Boolean) {
+private fun GameQualityTag(label: String, measured: Boolean, rate: Boolean = false) {
     val shape = RoundedCornerShape(5.dp)
     val background = when (label) {
         "4K" -> Mui.accent
@@ -216,7 +226,7 @@ private fun GameQualityTag(label: String, measured: Boolean) {
             cornerRadius = CornerRadius(5.dp.toPx()), style = Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))))
     }
     MuiText(label, size = 12, strong = true, color = if (measured && label == "4K") Mui.onAccent else if (measured && label == "FHD") Color(0xFF141821) else Mui.Text,
-        modifier = Modifier.clip(shape).then(if (measured) Modifier.background(background) else guessed)
+        modifier = Modifier.clip(shape).then(if (!measured) guessed else if (rate) Modifier.border(1.dp, Mui.Dim, shape) else Modifier.background(background))
             .padding(horizontal = 6.dp, vertical = 2.dp))
 }
 
@@ -226,6 +236,7 @@ private fun probeText(status: SportsProbeStatus?): String? = when (status) {
     SportsProbeStatus.UNAVAILABLE -> stringResource(Res.string.sports_channel_check_unavailable)
     SportsProbeStatus.UNVERIFIED -> stringResource(Res.string.sports_channel_check_unverified)
     SportsProbeStatus.PROTECTED -> stringResource(Res.string.sports_channel_check_protected)
+    SportsProbeStatus.DEFERRED -> stringResource(Res.string.sports_channel_check_unverified)
     SportsProbeStatus.CHECKING -> stringResource(Res.string.sports_channel_check_checking)
     else -> null
 }
@@ -236,9 +247,24 @@ private fun ChannelCount(title: String, count: Int) {
 }
 
 @Composable
-internal fun GameChannelHeader(title: String, count: Int, controls: @Composable () -> Unit) {
-    GameHorizontalRow {
-        ChannelCount(title, count)
-        controls()
+internal fun GameChannelHeader(title: String, count: Int, bestFirst: Boolean, sortOpen: Boolean, onToggleSort: () -> Unit, controls: @Composable () -> Unit) {
+    val channels = title == stringResource(Res.string.livetv_sports_watch_on)
+    if (!channels) {
+        GameHorizontalRow { ChannelCount(title, count); controls() }
+        return
+    }
+    val caption = if (count > 0) {
+        val order = stringResource(if (bestFirst) Res.string.msp_best_first else Res.string.msp_your_order)
+        "$count ${stringResource(Res.string.mpb_channels)} · $order"
+    } else stringResource(Res.string.mpb_channels)
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            MuiText(caption.uppercase(java.util.Locale.getDefault()), size = 12, strong = true,
+                color = Color(0xFF8F98A8), modifier = Modifier.weight(1f), maxLines = 1)
+            if (count > 0) MuiPill(stringResource(Res.string.msp_sort_recheck), sortOpen, height = 38.dp, off = Mui.Raised,
+                vector = Icons.Filled.SwapVert, onClick = onToggleSort)
+        }
+        if (sortOpen) GameHorizontalRow { controls() }
+        else if (count == 0) controls()
     }
 }

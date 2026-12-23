@@ -76,6 +76,8 @@ import com.nuvio.app.core.sync.ProfileSettingsSync
 import com.nuvio.app.core.sync.SyncManager
 import com.nuvio.app.core.ui.DisintegrationRequestController
 import com.nuvio.app.core.ui.NativeTabBridge
+import com.nuvio.app.features.livetv.ui.LiveTvOpening
+import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.features.livetv.sports.SportsRepository
 import com.nuvio.app.core.ui.NuvioCardDepthSurface
 import com.nuvio.app.core.ui.NuvioContinueWatchingActionSheet
@@ -508,6 +510,9 @@ internal fun MainAppContent(
     fun handleRootTabClick(tab: AppScreenTab) {
         if (selectedTab != tab) {
             activateTab(tab)
+            if (tab == AppScreenTab.LiveTv && LiveTvOpening.startsOnGuide(LiveTvPreferences.settings.value)) {
+                navController.navigate(LiveTvGuideRoute(liveTvGuideTitle)) { launchSingleTop = true }
+            }
             return
         }
 
@@ -2230,6 +2235,9 @@ internal fun MainAppContent(
                         onPlayCatchup = ::openLiveCatchup,
                         onOpenTitle = { type, tmdbId, title -> navController.navigate(DetailRoute(type = type, id = "tmdb:$tmdbId", title = title)) },
                         onOpenRecordings = { navController.navigate(LiveTvRecordingsRoute(liveTvRecordingsTitle)) },
+                        // Settings is a tab, so the guide closes to show it.
+                        onOpenSettings = { onBack(); requestedSettingsPageName = "LiveTv"; activateTab(AppScreenTab.Settings) },
+                        onOpenMultiview = { navController.navigate(LiveTvMultiviewRoute()) { launchSingleTop = true } },
                     )
                 }
                 entry<LiveTvRecordingsRoute> { route ->

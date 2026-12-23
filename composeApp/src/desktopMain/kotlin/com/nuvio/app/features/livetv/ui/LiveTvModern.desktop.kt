@@ -10,9 +10,9 @@ internal actual val platformLiveTvModernChrome: LiveTvModernChrome? = LiveTvMode
 }
 
 internal actual val platformLiveTvModernChannels: LiveTvModernChannels? = LiveTvModernChannels { sections, selected, results, favorites, now, generation,
-        listState, names, onGroup, onGroupActions, onPickFavorites, onPlay, onChannelActions, onOpenGuide, onReplay, onRefresh ->
+        listState, names, onGroup, onGroupActions, onPickFavorites, onPlay, onChannelActions, _, onReplay, onRefresh ->
     MuiBrowse(sections, selected, results, favorites, now, generation, listState, names, onGroup, onGroupActions,
-        onPickFavorites, onPlay, onChannelActions, onOpenGuide, onReplay, onRefresh)
+        onPickFavorites, onPlay, onChannelActions, onReplay, onRefresh)
 }
 
 internal actual val platformLiveTvModernGuide: LiveTvModernGuide? = LiveTvModernGuide { channels, programs, favorites, start, end, now,

@@ -90,6 +90,7 @@ import com.nuvio.app.features.livetv.data.exportBackupFileText
 import com.nuvio.app.features.livetv.data.importBackupFile
 import com.nuvio.app.features.livetv.data.parseBackupFile
 import com.nuvio.app.features.livetv.model.EpgSource
+import com.nuvio.app.features.livetv.model.OpenGroup
 import com.nuvio.app.features.livetv.model.PlaylistAccount
 import com.nuvio.app.features.livetv.model.PlaylistSource
 import com.nuvio.app.features.livetv.ondemand.OnDemandRepository
@@ -1122,7 +1123,9 @@ internal fun LiveTvSettingsBody(
                     description = stringResource(Res.string.mobile_remember_last_group_desc),
                     checked = settings.rememberLastGroup,
                     isTablet = isTablet,
-                    onCheckedChange = { on -> update { it.copy(rememberLastGroup = on) } },
+                    onCheckedChange = { on ->
+                        update { it.copy(rememberLastGroup = on, openGroup = if (on) OpenGroup.LAST else OpenGroup.DEFAULT) }
+                    },
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 if (com.nuvio.app.features.livetv.multiview.isMultiviewSupported) {
