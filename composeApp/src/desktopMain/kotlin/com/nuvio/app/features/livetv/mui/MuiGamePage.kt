@@ -2,8 +2,6 @@
 package com.nuvio.app.features.livetv.mui
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -17,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -206,8 +203,6 @@ internal fun GameHorizontalRow(modifier: Modifier = Modifier, spacing: Dp = 10.d
 
 @Composable
 private fun GameActions(actions: List<SportsGameAction>) {
-    var hoveredLabel by remember { mutableStateOf<String?>(null) }
-    Column {
     GameHorizontalRow(Modifier.testTag("desktop-game-actions")) {
         actions.forEach { action ->
             val icon = when (action.kind) {
@@ -233,20 +228,9 @@ private fun GameActions(actions: List<SportsGameAction>) {
                 "follow" -> stringResource(if (action.selected) Res.string.msp_following_team else Res.string.msp_follow_team, action.label)
                 else -> action.label
             }
-            run {
-                val interaction = remember { MutableInteractionSource() }
-                val hovered by interaction.collectIsHoveredAsState()
-                var focused by remember { mutableStateOf(false) }
-                LaunchedEffect(hovered, focused, label) {
-                    // A focused button already shows its own name.
-                    if (hovered && !focused) hoveredLabel = label else if (hoveredLabel == label) hoveredLabel = null
-                }
-                MuiActionRound(icon, label, modifier = Modifier.testTag("game-action:${action.kind}").onFocusChanged { focused = it.hasFocus }.hoverable(interaction),
-                    size = 46.dp, tint = Mui.Live.takeIf { action.kind == "record" }, selected = action.selected, onClick = action.onClick)
-            }
+            MuiActionRound(icon, label, modifier = Modifier.testTag("game-action:${action.kind}"),
+                size = 46.dp, tint = Mui.Live.takeIf { action.kind == "record" }, selected = action.selected, onClick = action.onClick)
         }
-    }
-    if (hoveredLabel != null) MuiText(hoveredLabel.orEmpty(), size = 14, strong = true, color = Mui.Dim)
     }
 }
 

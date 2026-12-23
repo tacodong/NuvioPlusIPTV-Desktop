@@ -191,6 +191,9 @@ class SportsDesktopGameRenderTest {
             writeTab("actions-${size.fileSuffix}")
             pointerInput(PointerEventType.Scroll, actions.center, scrollDelta = Offset(20f, 0f), type = PointerType.Mouse)
             frame().close()
+            // The button under the pointer widens to show its name, so measure once the pointer has left the row.
+            pointerInput(PointerEventType.Move, Offset(5f, 5f), type = PointerType.Mouse)
+            frame().close()
             val last = assertNotNull(nodes().tag("game-action:delay")).boundsInRoot
             assertTrue(last.width > 5f)
             hover(last.center)
