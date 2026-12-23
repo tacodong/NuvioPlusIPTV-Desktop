@@ -329,7 +329,7 @@ private fun HeroBackgroundLayers(
             val mobileFallbackAlignment = if (layout.isTablet) Alignment.TopCenter else Alignment.Center
             AsyncImage(
                 model = if (desktopFrame) originalTmdbImageUrl(imageUrl) else imageUrl,
-                contentDescription = if (desktopFrame) item.name else null,
+                contentDescription = item.name.takeIf { desktopFrame },
                 desktopAnimation = NuvioDesktopAnimation.Always,
                 onSuccess = { state ->
                     if (desktopFrame) {

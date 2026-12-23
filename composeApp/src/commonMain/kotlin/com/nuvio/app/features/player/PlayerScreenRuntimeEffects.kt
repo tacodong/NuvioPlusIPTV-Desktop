@@ -725,10 +725,15 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         cancelNextEpisodeAutoPlay()
 
         recomputeMergedSkipIntervals()
-        val intervals = resolveCreditsMarkerIntervals()
+        if (isNetworkOffline()) return@LaunchedEffect
+        val intervals = withTimeoutOrNull(SKIP_INTERVAL_RESOLVE_TIMEOUT_MS) {
+            resolvePlaybackIntervals()
+        } ?: return@LaunchedEffect
         contentEndIntervals = intervals
-        apiSkipIntervals = intervals
-        recomputeMergedSkipIntervals()
+        if (playerSettingsUiState.skipIntroEnabled) {
+            apiSkipIntervals = intervals
+            recomputeMergedSkipIntervals()
+        }
     }
 
     LaunchedEffect(
@@ -968,11 +973,8 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
     }
 }
 
-/**
- * Resolves intervals once for tracking and skip controls. Tracking uses the credits marker even
- * when skip controls are disabled.
- */
-private suspend fun PlayerScreenRuntime.resolveCreditsMarkerIntervals(): List<SkipInterval> {
+/** Resolves credits for progress and tracking even when skip controls are disabled. */
+private suspend fun PlayerScreenRuntime.resolvePlaybackIntervals(): List<SkipInterval> {
     if ((contentType ?: parentMetaType).equals("movie", ignoreCase = true)) {
         return SkipIntroRepository.getMovieSkipIntervals(
             contentId = parentMetaId,
@@ -985,38 +987,35 @@ private suspend fun PlayerScreenRuntime.resolveCreditsMarkerIntervals(): List<Sk
         season = activeSeasonNumber,
         episode = activeEpisodeNumber,
     ) ?: return emptyList()
-    if (isNetworkOffline()) return emptyList()
     val imdbFromContent = parentMetaId.takeIf { it.startsWith("tt") }
         ?: (metaUiState.meta ?: playerMeta)
             ?.takeIf { it.id == parentMetaId }
             ?.imdbId
             ?.takeIf { it.startsWith("tt") }
-    return withTimeoutOrNull(SKIP_INTERVAL_RESOLVE_TIMEOUT_MS) {
-        when (lookup) {
-            is SkipIntervalLookup.Imdb -> SkipIntroRepository.getSkipIntervals(
-                imdbId = lookup.imdbId,
-                season = lookup.season,
-                episode = lookup.episode,
-                requireSkipIntroEnabled = false,
-            )
-            is SkipIntervalLookup.Mal -> SkipIntroRepository.getSkipIntervalsForMal(
-                malId = lookup.malId,
-                episode = lookup.episode,
-                requireSkipIntroEnabled = false,
-                imdbId = imdbFromContent,
-                imdbSeason = activeSeasonNumber,
-                imdbEpisode = activeEpisodeNumber ?: lookup.episode,
-            )
-            is SkipIntervalLookup.Kitsu -> SkipIntroRepository.getSkipIntervalsForKitsu(
-                kitsuId = lookup.kitsuId,
-                episode = lookup.episode,
-                requireSkipIntroEnabled = false,
-                imdbId = imdbFromContent,
-                imdbSeason = activeSeasonNumber,
-                imdbEpisode = activeEpisodeNumber ?: lookup.episode,
-            )
-        }
-    }.orEmpty()
+    return when (lookup) {
+        is SkipIntervalLookup.Imdb -> SkipIntroRepository.getSkipIntervals(
+            imdbId = lookup.imdbId,
+            season = lookup.season,
+            episode = lookup.episode,
+            requireSkipIntroEnabled = false,
+        )
+        is SkipIntervalLookup.Mal -> SkipIntroRepository.getSkipIntervalsForMal(
+            malId = lookup.malId,
+            episode = lookup.episode,
+            requireSkipIntroEnabled = false,
+            imdbId = imdbFromContent,
+            imdbSeason = activeSeasonNumber,
+            imdbEpisode = activeEpisodeNumber ?: lookup.episode,
+        )
+        is SkipIntervalLookup.Kitsu -> SkipIntroRepository.getSkipIntervalsForKitsu(
+            kitsuId = lookup.kitsuId,
+            episode = lookup.episode,
+            requireSkipIntroEnabled = false,
+            imdbId = imdbFromContent,
+            imdbSeason = activeSeasonNumber,
+            imdbEpisode = activeEpisodeNumber ?: lookup.episode,
+        )
+    }
 }
 
 private fun PlayerScreenRuntime.buildNowPlayingInfo(): PlayerNowPlayingInfo {

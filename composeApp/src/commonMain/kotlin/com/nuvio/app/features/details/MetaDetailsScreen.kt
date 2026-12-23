@@ -1410,6 +1410,7 @@ fun MetaDetailsScreen(
                                             meta = meta,
                                             showOverallRatings = metaScreenSettingsUiState.showOverallRatings,
                                             isMdbListActive = mdbListSettings.isActive,
+                                            ratingOrder = mdbListSettings.ratingOrder,
                                             playButtonLabel = playButtonLabel,
                                             isPrimaryPlayEnabled = isPrimaryPlayEnabled,
                                             isSaved = isSaved,

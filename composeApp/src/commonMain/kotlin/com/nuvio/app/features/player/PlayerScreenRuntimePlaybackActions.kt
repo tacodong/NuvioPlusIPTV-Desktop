@@ -195,9 +195,9 @@ internal fun PlayerScreenRuntime.resetIdentityStateIfNeeded() {
         hasSentCompletionScrobbleForCurrentItem = false
         hasOpenedScrobbleSessionForCurrentItem = false
         currentTrackingMedia = null
+        resetTrackSelectionState()
         scrobbleStartProgressPercent = null
         scrobblePlaybackId = nextScrobblePlaybackId()
-        resetTrackSelectionState()
     }
 }
 

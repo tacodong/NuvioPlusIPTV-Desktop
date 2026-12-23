@@ -1430,6 +1430,9 @@
     <string name="settings_trakt_connected_as">Connected as %1$s</string>
     <string name="settings_trakt_default_user">Trakt user</string>
     <string name="settings_trakt_disconnect">Disconnect</string>
+    <string name="settings_trakt_device_code_copied">Code copied.</string>
+    <string name="settings_trakt_device_finish_sign_in">Enter this code on Trakt</string>
+    <string name="settings_trakt_device_instructions">Open the link and enter this code to approve Nuvio. This screen will update automatically.</string>
     <string name="settings_trakt_sync_now">Sync now</string>
     <string name="settings_trakt_failed_open_browser">Failed to open browser</string>
     <string name="settings_trakt_features">FEATURES</string>
@@ -2715,6 +2718,10 @@
     <string name="subtitle_shadow_size">Shadow size</string>
     <string name="subtitle_outline_width">Outline width</string>
     <string name="subtitle_reset_appearance">Reset appearance</string>
+    <string name="window_menu_file">File</string>
+    <string name="window_menu_window">Window</string>
+    <string name="window_menu_close">Close Window</string>
+    <string name="window_menu_minimize">Minimize</string>
     <string name="rewatch_prompt_subtitle">Start a rewatch session on Simkl?</string>
     <string name="episode_mark_rewatched">Mark as rewatched</string>
     <string name="episode_mark_not_rewatched">Mark as not rewatched</string>
@@ -3600,9 +3607,6 @@
     <string name="settings_home_hero_trailer_enabled">Home Banner Trailers</string>
     <string name="settings_home_hero_trailer_enabled_description">Play the trailer behind the Home banner when one is available. It starts muted.</string>
     <string name="settings_playback_chapters_description">Mark the chapters of the video on the progress bar and list them in the player</string>
-    <string name="settings_trakt_device_code_copied">Code copied.</string>
-    <string name="settings_trakt_device_finish_sign_in">Enter this code on Trakt</string>
-    <string name="settings_trakt_device_instructions">Open the link and enter this code to approve Nuvio. This screen will update automatically.</string>
     <string name="settings_trakt_open_activation">Open Trakt Activate</string>
     <string name="settings_simkl_pin_code_copied">Code copied.</string>
     <string name="settings_simkl_pin_finish_sign_in">Enter this code on Simkl</string>
@@ -3624,10 +3628,6 @@
     <string name="cw_airs_in_days_short_format">In %1$d days</string>
     <string name="entity_browse_title_count_one">%1$d title</string>
     <string name="entity_browse_title_count_other">%1$d titles</string>
-    <string name="window_menu_file">File</string>
-    <string name="window_menu_window">Window</string>
-    <string name="window_menu_close">Close Window</string>
-    <string name="window_menu_minimize">Minimize</string>
     <string name="addons_move_down">Move addon down</string>
     <string name="addons_move_up">Move addon up</string>
     <string name="compose_player_fetch_subtitles">Tap to fetch subtitles</string>

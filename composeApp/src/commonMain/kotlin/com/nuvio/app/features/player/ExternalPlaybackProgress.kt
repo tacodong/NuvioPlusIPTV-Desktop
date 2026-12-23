@@ -37,6 +37,9 @@ internal fun PlayerLaunch.externalPlaybackSession(): WatchProgressPlaybackSessio
     lastSourceUrl = sourceUrl,
 )
 
+internal fun externalContentEndPercent(contentEndSeconds: Double?, durationMs: Long): Double? =
+    contentEndPercentAt(contentEndSeconds, durationMs).contentEndWithTolerance(durationMs)
+
 internal suspend fun recordExternalPlaybackProgress(
     result: ExternalPlaybackResult,
     fallbackSession: WatchProgressPlaybackSession?,
@@ -47,67 +50,32 @@ internal suspend fun recordExternalPlaybackProgress(
     // A completed playback may carry no position at all (MX Player), so only drop position-less
     // results that were not reported as played to the end.
     if (result.positionMs <= 0L && result.endedByUser) return
-    val durationMs = result.durationMs
-    if (durationMs != null && isShortPlaceholderDuration(durationMs)) return
+    val durationMs = result.durationMs ?: 0L
+    if (isShortPlaceholderDuration(durationMs)) return
     // The credits start the launch resolved says where the content really ends, read the same
     // seconds early as the internal player reads it, so the tracker and the local row agree on it.
-    val contentEndPercent = contentEndPercentAt(contentEndSeconds, durationMs ?: 0L)
-        .contentEndWithTolerance(durationMs ?: 0L)
+    val contentEndPercent = externalContentEndPercent(contentEndSeconds, durationMs)
     WatchProgressRepository.upsertPlaybackProgress(
         session = session,
         snapshot = PlayerPlaybackSnapshot(
             isLoading = false,
             isPlaying = false,
             isEnded = !result.endedByUser,
-            durationMs = durationMs ?: 0L,
+            durationMs = durationMs,
             positionMs = result.positionMs,
         ),
         contentEndPercent = contentEndPercent,
     )
-    if (session.profileId == ProfileRepository.activeProfileId && durationMs != null && durationMs > 0L) {
-        AddonEventDispatcher.player(
-            target = AddonPlayerEventTarget(type = session.contentType, videoId = session.videoId),
-            action = AddonPlayerAction.STOP,
-            currentTimeMs = if (result.endedByUser) result.positionMs else durationMs,
+    if (durationMs > 0L || !result.endedByUser) {
+        sendExternalPlaybackEvent(
+            session = session,
+            action = TrackingScrobbleAction.STOP,
+            positionMs = if (result.endedByUser) result.positionMs else durationMs,
             durationMs = durationMs,
+            startPositionMs = startPositionMs,
+            contentEndPercent = contentEndPercent,
+            playbackId = result.playbackId,
         )
-    }
-    val media = session.externalTrackingMedia()
-    if (media.hasResolvableIdentity) {
-        val completed = !result.endedByUser
-        val knownDurationMs = durationMs ?: 0L
-        // A result the user ended without a duration has no percentage to report, and a completion
-        // without one is the end by definition. A start is not sent: this result arrives after the
-        // external player closed, so a watching-now report would be stale by the time it lands.
-        val startProgressPercent = if (knownDurationMs > 0L && startPositionMs > 0L) {
-            startPositionMs.toDouble() / knownDurationMs.toDouble() * 100.0
-        } else {
-            null
-        }
-        val startedAboveCompletionBar =
-            startProgressPercent != null && startProgressPercent >= TRACKING_COMPLETION_BAR_PERCENT
-        if (knownDurationMs > 0L || completed) {
-            val progressPercent = if (completed || knownDurationMs <= 0L) {
-                100.0
-            } else {
-                (result.positionMs.toDouble() / knownDurationMs.toDouble() * 100).coerceIn(0.0, 100.0)
-            }
-            runCatching {
-                TrackingScrobbleCoordinator.scrobble(
-                    profileId = session.profileId,
-                    action = TrackingScrobbleAction.STOP,
-                    event = TrackingScrobbleEvent(
-                        media = media,
-                        progressPercent = progressPercent,
-                        contentEndPercent = contentEndPercent,
-                        sessionless = startedAboveCompletionBar,
-                        hasPlaybackSession = !startedAboveCompletionBar,
-                        startProgressPercent = startProgressPercent,
-                        playbackId = nextScrobblePlaybackId(),
-                    ),
-                )
-            }
-        }
     }
 }
 
@@ -116,10 +84,13 @@ internal suspend fun sendExternalPlaybackEvent(
     action: TrackingScrobbleAction,
     positionMs: Long,
     durationMs: Long,
+    playbackId: Long,
+    startPositionMs: Long,
+    contentEndPercent: Double?,
     seek: Boolean = false,
 ) {
-    if (session.profileId != ProfileRepository.activeProfileId || durationMs <= 0L) return
-    if (!seek) {
+    if (session.profileId != ProfileRepository.activeProfileId) return
+    if (!seek && durationMs > 0L) {
         AddonEventDispatcher.player(
             target = AddonPlayerEventTarget(type = session.contentType, videoId = session.videoId),
             action = when (action) {
@@ -131,11 +102,30 @@ internal suspend fun sendExternalPlaybackEvent(
             durationMs = durationMs,
         )
     }
-    val media = session.externalTrackingMedia()
+    val media = buildTrackingMediaReference(
+        contentType = session.parentMetaType,
+        parentMetaId = session.parentMetaId,
+        videoId = session.videoId,
+        title = session.title,
+        seasonNumber = session.seasonNumber,
+        episodeNumber = session.episodeNumber,
+        episodeTitle = session.episodeTitle,
+    )
     if (!media.hasResolvableIdentity) return
+    val startProgressPercent = if (durationMs > 0L && startPositionMs > 0L) {
+        startPositionMs.toDouble() / durationMs * 100.0
+    } else {
+        null
+    }
+    val startedAboveCompletionBar = (startProgressPercent ?: 0.0) >= TRACKING_COMPLETION_BAR_PERCENT
     val event = TrackingScrobbleEvent(
         media = media,
-        progressPercent = (positionMs.toDouble() / durationMs * 100).coerceIn(0.0, 100.0),
+        progressPercent = if (durationMs > 0L) (positionMs.toDouble() / durationMs * 100).coerceIn(0.0, 100.0) else 100.0,
+        contentEndPercent = contentEndPercent,
+        sessionless = startedAboveCompletionBar,
+        hasPlaybackSession = !startedAboveCompletionBar,
+        startProgressPercent = startProgressPercent,
+        playbackId = playbackId,
     )
     if (seek) {
         TrackingScrobbleCoordinator.scrobbleSeek(session.profileId, action, event)
@@ -143,13 +133,3 @@ internal suspend fun sendExternalPlaybackEvent(
         TrackingScrobbleCoordinator.scrobble(session.profileId, action, event)
     }
 }
-
-private fun WatchProgressPlaybackSession.externalTrackingMedia() = buildTrackingMediaReference(
-    contentType = parentMetaType,
-    parentMetaId = parentMetaId,
-    videoId = videoId,
-    title = title,
-    seasonNumber = seasonNumber,
-    episodeNumber = episodeNumber,
-    episodeTitle = episodeTitle,
-)

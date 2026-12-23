@@ -44,6 +44,16 @@ internal fun PlayerScreenRuntime.applySubtitleSyncAction(action: SubtitleSyncAct
     attachSelectedAddonSubtitleWithAutoSync(url)
 }
 
+internal val PlayerScreenRuntime.availableSubtitleTracks: List<SubtitleTrack>
+    get() = serverSubtitleTracks.ifEmpty { subtitleTracks }
+
+internal val PlayerScreenRuntime.activeSubtitleIndex: Int
+    get() = if (serverSubtitleTracks.isEmpty()) {
+        selectedSubtitleIndex
+    } else {
+        serverSubtitleTracks.firstOrNull { it.isSelected }?.index ?: -1
+    }
+
 internal fun PlayerScreenRuntime.selectBuiltInSubtitleByUser(index: Int) {
     if (serverSubtitleTracks.isNotEmpty() && index >= 0) {
         selectServerSubtitleTrack(index)
@@ -77,11 +87,7 @@ internal fun PlayerScreenRuntime.selectAddonSubtitleByUser(addon: AddonSubtitle)
 
 internal fun PlayerScreenRuntime.toggleSubtitlesFromControls() {
     val selectedAddon = selectedAddonSubtitle?.takeIf { useCustomSubtitles }
-    val selectedInternalIndex = if (serverSubtitleTracks.isNotEmpty()) {
-        serverSubtitleTracks.firstOrNull { it.isSelected }?.index ?: -1
-    } else {
-        selectedSubtitleIndex
-    }
+    val selectedInternalIndex = activeSubtitleIndex
     if (selectedAddon != null || selectedInternalIndex >= 0) {
         subtitleBeforeToggleOff = selectedAddon?.let { SubtitleBeforeToggleOff.Addon(it) }
             ?: SubtitleBeforeToggleOff.Internal(selectedInternalIndex)
@@ -89,12 +95,11 @@ internal fun PlayerScreenRuntime.toggleSubtitlesFromControls() {
         showSubtitleToggleToast(Res.string.player_subtitles_turned_off)
         return
     }
-    val internalTracks = serverSubtitleTracks.ifEmpty { subtitleTracks }
     val restored = when (val previous = subtitleBeforeToggleOff) {
         is SubtitleBeforeToggleOff.Addon -> addonSubtitles
             .firstOrNull { it.url == previous.subtitle.url }
             ?.also { selectAddonSubtitleByUser(it) } != null
-        is SubtitleBeforeToggleOff.Internal -> internalTracks
+        is SubtitleBeforeToggleOff.Internal -> availableSubtitleTracks
             .any { it.index == previous.index }
             .also { found -> if (found) selectBuiltInSubtitleByUser(previous.index) }
         null -> false

@@ -15,6 +15,7 @@ data class ExternalPlaybackResult(
     val callbackId: String? = null,
     val startPositionMs: Long = 0L,
     val contentEndSeconds: Double? = null,
+    val playbackId: Long = nextScrobblePlaybackId(),
 )
 
 @Composable
