@@ -78,6 +78,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -114,6 +115,7 @@ import com.nuvio.app.features.livetv.model.LiveChannel
 import com.nuvio.app.features.livetv.model.GuideQuality
 import com.nuvio.app.features.livetv.model.LiveTvSettings
 import com.nuvio.app.features.livetv.model.LiveTvClock
+import com.nuvio.app.features.livetv.model.PlaylistSource
 import com.nuvio.app.features.livetv.model.GuideCoverage
 import com.nuvio.app.features.livetv.model.GuideCoverageFilter
 import com.nuvio.app.features.livetv.model.guideCoverage
@@ -179,10 +181,21 @@ internal fun interface LiveTvModernGuide {
         groups: List<ChannelGroup>, groupId: String?, playlistNames: Map<String, String>, onGroup: (String) -> Unit,
         onPlay: (LiveChannel) -> Unit, onProgram: (LiveChannel, EpgProgram) -> Unit, onChannelActions: (LiveChannel) -> Unit,
         onReplay: (LiveChannel, EpgProgram) -> Unit, modifier: Modifier, emptyMessage: String?,
-        onViewport: (Long) -> Unit, corner: @Composable () -> Unit)
+        onViewport: (Long) -> Unit, loadedKeys: Set<String>, settings: LiveTvSettings, corner: @Composable () -> Unit)
 }
 
 internal expect val platformLiveTvModernGuide: LiveTvModernGuide?
+
+/** Replace the guide's live inputs in an offscreen scene without starting playlist imports. */
+internal class ModernGuideInputs(
+    val list: LiveTvListState,
+    val settings: kotlinx.coroutines.flow.StateFlow<LiveTvSettings>,
+    val now: kotlinx.coroutines.flow.StateFlow<Long>,
+    val playlists: List<PlaylistSource>,
+    val programsIn: (List<String>, Long, Long) -> Map<String, List<EpgProgram>>,
+)
+
+internal val LocalModernGuideInputs = androidx.compose.runtime.compositionLocalOf<ModernGuideInputs?> { null }
 
 /**
  * The TV guide: a time grid, channels down the side, hours across. Tap a show for its details,
@@ -203,21 +216,23 @@ fun LiveTvGuideScreen(
     val tokens = MaterialTheme.nuvio
     val modern = platformLiveTvModernChrome
     val modernGuide = platformLiveTvModernGuide
+    val modernState = if (modernGuide != null) rememberSaveableStateHolder() else null
+    val inputs = LocalModernGuideInputs.current.takeIf { modernGuide != null }
     val wide = modernGuide != null || isWideLiveTvWindow()
     val desktopGuide = modernGuide != null || (wide && platformLiveTvGuideRenderer != null)
     val channelWidth = if (wide) LiveTvWideGuideChannelWidth else ChannelColumnWidth
     val hourWidth = if (wide) LiveTvWideGuideHourWidth else HourWidth
-    val state by remember {
+    val state = inputs?.list ?: remember {
         LiveTvRepository.ensureLoaded()
         LiveTvViewState.list
-    }.collectAsStateWithLifecycle()
+    }.collectAsStateWithLifecycle().value
     val generation by LiveTvRepository.guideGeneration.collectAsStateWithLifecycle()
-    val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
+    val settings by (inputs?.settings ?: LiveTvPreferences.settings).collectAsStateWithLifecycle()
     val tickMs = if (desktopGuide) 60_000L else 30_000L
-    val now by produceState(LiveTvClock.nowMs(), tickMs) {
+    val now = inputs?.now?.collectAsStateWithLifecycle()?.value ?: produceState(LiveTvClock.nowMs(), tickMs) {
         while (true) { value = LiveTvClock.nowMs(); delay(tickMs) }
-    }
-    val playlists by LiveTvPreferences.playlists.collectAsStateWithLifecycle()
+    }.value
+    val playlists = inputs?.playlists ?: LiveTvPreferences.playlists.collectAsStateWithLifecycle().value
     val renameSources = remember(playlists) { playlists.associateBy { it.id } }
     val savedPlaylist by PlaylistFilter.selected.collectAsStateWithLifecycle()
     val allSections = remember(state.sections) { state.sections.filter { it.channels.isNotEmpty() } }
@@ -366,7 +381,7 @@ fun LiveTvGuideScreen(
         }
     }
     fun pxPerMs(): Float = with(density) { hourWidth.toPx() } / HOUR_MS
-    var modernViewport by remember { mutableStateOf(DesktopGuideWindowMs) }
+    var modernViewport by remember { mutableStateOf(0L) }
     // Phones keep the whole time axis for gap/replay calculations, but only for the current page and
     // adjacent rows; the Modern guide loads only the rows and hours on screen. Never interpret a
     // pending read as an empty schedule.
@@ -383,13 +398,14 @@ fun LiveTvGuideScreen(
                 Triple(range, maxOf(gridStart, page - SLOT_MS), minOf(gridEnd, page + modernViewport + step + SLOT_MS))
             } else Triple(guideRowWindow(first, last ?: first + 9, channels.size), gridStart, gridEnd)
         }.distinctUntilChanged().collectLatest { (range, from, to) ->
-            if (range.isEmpty()) return@collectLatest
+            if (range.isEmpty() || (modernGuide != null && modernViewport <= 0)) return@collectLatest
             val visible = range.map { channels[it] }
             val keys = visible.map { it.key }
             val timeRange = from to to
             val keep = if (modernGuide != null && lastTimeRange == timeRange) cachedPrograms else emptyMap()
             val missing = keys.filterNot { it in keep }
-            val rows = if (missing.isEmpty()) emptyMap() else LiveTvRepository.programsIn(missing, from, to)
+            val rows = if (missing.isEmpty()) emptyMap() else inputs?.programsIn?.invoke(missing, from, to)
+                ?: LiveTvRepository.programsIn(missing, from, to)
             currentCoroutineContext().ensureActive()
             nearby = visible
             cachedPrograms = if (modernGuide == null) rows else keys.associateWith { rows[it] ?: keep[it].orEmpty() }
@@ -466,7 +482,7 @@ fun LiveTvGuideScreen(
     }
     // Jump to now only on first open; coming back from a channel keeps the guide where it was.
     var jumpedToNow by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (!jumpedToNow) { jumpedToNow = true; jumpToNow() } }
+    LaunchedEffect(Unit) { if (modernGuide == null && !jumpedToNow) { jumpedToNow = true; jumpToNow() } }
 
     LaunchedEffect(channels, gridStart, gridEnd, generation, now / HOUR_MS) {
         snapshotFlow {
@@ -477,7 +493,7 @@ fun LiveTvGuideScreen(
             val width = (listState.layoutInfo.viewportSize.width - with(density) { channelWidth.toPx() }).coerceAtLeast(0f)
             val windowMs = if (modernGuide != null) modernViewport else if (desktopGuide) DesktopGuideWindowMs else (width / pxPerMs()).toLong()
             Triple(rows, (gridStart + offset) to minOf(gridEnd, gridStart + offset + windowMs),
-                hScroll.isScrollInProgress || listState.isScrollInProgress || !jumpedToNow)
+                hScroll.isScrollInProgress || listState.isScrollInProgress || (if (modernGuide == null) !jumpedToNow else modernViewport <= 0))
         }.distinctUntilChanged().collectLatest { (visible, window, moving) ->
             if (moving || window.first >= minOf(window.second, LiveTvClock.nowMs())) return@collectLatest
             val keys = visible.filter { it.stalker != null }.map { it.key }
@@ -612,21 +628,22 @@ fun LiveTvGuideScreen(
                     onSelect = PlaylistFilter::select,
                     compact = true,
                     hidden = hiddenPlaylists,
+                    trigger = if (modernGuide != null) LocalGuidePlaylistTrigger.current else null,
                     onRename = { choice, name ->
                         val expected = renameSources[choice.id]?.takeIf { it.name == choice.name }
                         expected != null && LiveTvRepository.renamePlaylist(expected, name)
                     },
                 )
             }
-            if (modernGuide != null) modernGuide.Render(
+            if (modernGuide != null) checkNotNull(modernState).SaveableStateProvider("guide-grid") { modernGuide.Render(
                 channels, displayPrograms, state.favoriteKeys, gridStart, gridEnd, now, hScroll, listState,
                 railGroups.takeUnless { searching }.orEmpty(), selectedGroupId, remember(playlists) { playlists.associate { it.id to it.name } },
                 onGroup = { id -> rememberedGroupId = id; groupPreference?.select(profileId, playlistId, id) },
                 onPlay = { channel -> onPlayChannel(channel, programs[channel.key]?.firstOrNull { it.isLive(now) }?.title) },
                 onProgram = { channel, program -> detail = channel to program }, onChannelActions = { channelActions = it },
                 onReplay = onPlayCatchup, modifier = Modifier.weight(1f), emptyMessage = emptyMessage,
-                onViewport = { modernViewport = it }, corner = corner,
-            ) else LiveTvGuideGrid(
+                onViewport = { modernViewport = it }, loadedKeys = cachedPrograms.keys, settings = settings, corner = corner,
+            ) } else LiveTvGuideGrid(
                 channels = channels, programs = displayPrograms, favoriteKeys = state.favoriteKeys,
                 gridStart = gridStart, gridEnd = gridEnd, now = now, hScroll = hScroll, listState = listState,
                 wide = wide, onPlay = { channel -> onPlayChannel(channel, programs[channel.key]?.firstOrNull { it.isLive(now) }?.title) },
