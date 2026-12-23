@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CheckCircleOutline
@@ -72,7 +73,6 @@ import com.nuvio.app.core.network.NetworkStatusRepository
 import com.nuvio.app.core.poster.playbackBackground
 import com.nuvio.app.core.sync.AppForegroundMonitor
 import com.nuvio.app.core.sync.AppVisibility
-import com.nuvio.app.core.sync.ProfileSettingsSync
 import com.nuvio.app.core.sync.SyncManager
 import com.nuvio.app.core.ui.DisintegrationRequestController
 import com.nuvio.app.core.ui.NativeTabBridge
@@ -110,18 +110,19 @@ import com.nuvio.app.features.cloud.cloudLibraryDisplayArtworkUrl
 import com.nuvio.app.features.cloud.playbackVideoId
 import com.nuvio.app.features.cloud.providerPosterUrl
 import com.nuvio.app.features.collection.CollectionRepository
-import com.nuvio.app.features.collection.CollectionSyncService
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadSubtitles
 import com.nuvio.app.features.downloads.DownloadsRepository
+import com.nuvio.app.features.home.ContinueWatchingRewatchMarks
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
 import com.nuvio.app.features.home.HomeRepository
 import com.nuvio.app.features.home.buildAddonCatalogRefreshSignature
 import com.nuvio.app.features.home.buildHomeCatalogDefinitions
+import com.nuvio.app.features.home.isRewatchRunCard
 import com.nuvio.app.features.home.opensDetails
 import com.nuvio.app.features.home.components.shouldBlurContinueWatchingArtwork
 import com.nuvio.app.features.library.LibraryItem
@@ -132,12 +133,14 @@ import com.nuvio.app.features.library.LibrarySection
 import com.nuvio.app.features.library.rememberLibrarySectionTitleResolver
 import com.nuvio.app.features.library.LibrarySortOption
 import com.nuvio.app.features.library.LibrarySourceMode
+import com.nuvio.app.features.library.LibraryStatusAutomation
 import com.nuvio.app.features.library.PendingTrackingMembershipRemoval
 import com.nuvio.app.features.library.TrackingMembershipRemovalConfirmationHost
 import com.nuvio.app.features.library.executeTrackingMembershipOperation
 import com.nuvio.app.features.library.librarySectionItemKey
 import com.nuvio.app.features.library.showTrackingMembershipRewriteFeedback
 import com.nuvio.app.features.library.toLibraryItem
+import com.nuvio.app.features.library.toggleLibraryWithFeedback
 import com.nuvio.app.features.library.toMetaPreview
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsRepository
@@ -201,6 +204,9 @@ import com.nuvio.app.features.settings.MetaScreenSettingsScreen
 import com.nuvio.app.features.settings.PluginsSettingsScreen
 import com.nuvio.app.features.settings.SupportersContributorsSettingsScreen
 import com.nuvio.app.features.settings.ThemeSettingsRepository
+import com.nuvio.app.features.simkl.SimklMutationRepository
+import com.nuvio.app.features.simkl.SimklSyncRepository
+import com.nuvio.app.features.simkl.mediaReference
 import com.nuvio.app.features.streams.BingeGroupCacheRepository
 import com.nuvio.app.features.streams.StreamAutoPlayPolicy
 import com.nuvio.app.features.streams.StreamLaunch
@@ -208,9 +214,11 @@ import com.nuvio.app.features.streams.PlaybackAvailability
 import com.nuvio.app.features.streams.rememberPlaybackAvailability
 import com.nuvio.app.features.streams.StreamLaunchStore
 import com.nuvio.app.features.streams.StreamsRepository
+import com.nuvio.app.features.tracking.RewatchPromptHost
 import com.nuvio.app.features.tracking.TrackingLibraryTab
 import com.nuvio.app.features.tracking.TrackingMembershipApplyResult
 import com.nuvio.app.features.tracking.TrackingProviderId
+import com.nuvio.app.features.tracking.providerId
 import com.nuvio.app.features.tracking.toggleTrackingLibraryMembership
 import com.nuvio.app.features.updater.AppUpdaterHost
 import com.nuvio.app.features.updater.AppUpdaterPlatform
@@ -309,6 +317,7 @@ internal fun MainAppContent(
             )
         }
         val appUpdaterController = rememberAppUpdaterController()
+        RewatchPromptHost()
         val hapticFeedback = LocalHapticFeedback.current
         val focusManager = LocalFocusManager.current
         val uriHandler = LocalUriHandler.current
@@ -645,6 +654,7 @@ internal fun MainAppContent(
     LaunchedEffect(appContentGeneration) {
         if (!ownsAppRuntime) return@LaunchedEffect
         NetworkStatusRepository.ensureStarted()
+        LibraryStatusAutomation.ensureStarted()
         EpisodeReleaseNotificationsRepository.refreshAsync()
         kotlinx.coroutines.delay(5_000)
         initialHomeReady = true
@@ -805,6 +815,7 @@ internal fun MainAppContent(
     val recordingExternalPlayback = remember {
         com.nuvio.app.features.livetv.record.documents.RecordingDocumentPlayback.externalOwner()
     }
+    var lastExternalContentEndSeconds by remember { mutableStateOf<Double?>(null) }
     val activePlaybackProfileId = activeProfileIndex ?: ProfileRepository.activeProfileId
     val recordingProfileSnapshot = ProfileRepository.state.value
     val recordingProfileGeneration = com.nuvio.app.features.livetv.data.LiveTvPreferences.activeProfileGeneration
@@ -819,7 +830,14 @@ internal fun MainAppContent(
         if (result != null) {
             val fallbackSession = lastExternalPlayerLaunch?.externalPlaybackSession()
             coroutineScope.launch {
-                recordExternalPlaybackProgress(result, fallbackSession)
+                recordExternalPlaybackProgress(
+                    result = result,
+                    fallbackSession = fallbackSession,
+                    startPositionMs = result.startPositionMs.takeIf { it > 0L }
+                        ?: lastExternalPlayerLaunch?.initialPositionMs
+                        ?: 0L,
+                    contentEndSeconds = result.contentEndSeconds ?: lastExternalContentEndSeconds,
+                )
                 result.callbackId?.let(infusePlaybackCallbacks::consume)
             }
         }
@@ -936,9 +954,11 @@ internal fun MainAppContent(
         suspend fun launchPreparedExternalPlayer(
             launch: PlayerLaunch,
             intent: ExternalPlayerIntentResult.Success,
+            contentEndSeconds: Double?,
         ): Boolean {
             val open = {
                 lastExternalPlayerLaunch = launch
+                lastExternalContentEndSeconds = contentEndSeconds
                 launchExternalPlayer(intent)
             }
             return recordingExternalPlayback?.launch(launch.sourceUrl, open) ?: open()
@@ -987,7 +1007,7 @@ internal fun MainAppContent(
                 )
             ) {
                 is ExternalPlayerIntentResult.Success -> {
-                    val launched = launchPreparedExternalPlayer(launch, intentResult)
+                    val launched = launchPreparedExternalPlayer(launch, intentResult, enrichedRequest.contentEndSeconds)
                     if (!launched) {
                         NuvioToastController.show(externalPlayerFailedText)
                     }
@@ -1704,7 +1724,44 @@ internal fun MainAppContent(
 
         val onContinueWatchingRemove: (ContinueWatchingItem) -> Unit = { item ->
             continueWatchingDisintegrationRequests.arm(continueWatchingItemKey(item))
-            if (item.isNextUp) {
+            // A card of a run the account is in is dropped by closing the session: that takes it out
+            // of the row on every device and keeps the watch history, which a local key cannot do.
+            // Only the run's own card ends the run on the account. The row places cards with the
+            // optimistic runs too, so the card is matched against the same list.
+            val accountRuns = SimklSyncRepository.state.value.snapshot.rewatchRuns
+            val run = if (
+                item.isNextUp &&
+                isRewatchRunCard(
+                    runs = ContinueWatchingRewatchMarks.rowRuns(accountRuns),
+                    contentId = item.parentMetaId,
+                    seedSeason = item.nextUpSeedSeasonNumber,
+                    seedEpisode = item.nextUpSeedEpisodeNumber,
+                )
+            ) {
+                accountRuns.firstOrNull { run -> run.matches(item.parentMetaId) }
+            } else {
+                null
+            }
+            if (run != null) {
+                val closeProfileId = ProfileRepository.activeProfileId
+                coroutineScope.launch {
+                    val snapshot = SimklSyncRepository.state.value.snapshot
+                    val media = snapshot.mediaReference(
+                        contentId = run.contentId,
+                        contentType = "series",
+                    )
+                    if (!SimklMutationRepository.closeRunningRewatchSession(media)) return@launch
+                    // A close is not a dismissal: a later run of the same title must be able to show up
+                    // again. So every dismissal saved under any id form of the run goes, the card's
+                    // own one included, and only for the profile that asked for the close.
+                    if (ProfileRepository.activeProfileId != closeProfileId) return@launch
+                    (run.matchKeys + item.parentMetaId)
+                        .map(String::trim)
+                        .filter(String::isNotEmpty)
+                        .distinct()
+                        .forEach(ContinueWatchingPreferencesRepository::removeDismissedNextUpKeysForContent)
+                }
+            } else if (item.isNextUp) {
                 ContinueWatchingPreferencesRepository.addDismissedNextUpKey(
                     nextUpDismissKey(
                         item.parentMetaId,
@@ -1722,6 +1779,7 @@ internal fun MainAppContent(
 
         val onContinueWatchingMarkWatched: (ContinueWatchingItem) -> Unit = { item ->
             continueWatchingDisintegrationRequests.arm(continueWatchingItemKey(item))
+            ContinueWatchingRewatchMarks.recordMark(item)
             WatchingActions.markContinueWatchingWatched(item)
         }
 
@@ -2439,8 +2497,9 @@ internal fun MainAppContent(
                         item = preview,
                         fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                     )
-                    val removesFromLibrary = isSaved &&
-                        (posterActionTarget.libraryItem != null || !isRemoteLibrarySource)
+                    val removesFromLibrary = isSaved
+                    val libraryItem = posterActionTarget.libraryItem
+                        ?: preview.toLibraryItem(savedAtEpochMs = 0L)
                     NuvioPosterZoomActionOverlay(
                         imageUrl = selectedPosterAnchor?.imageUrl ?: preview.poster,
                         title = preview.name,
@@ -2483,8 +2542,6 @@ internal fun MainAppContent(
                                     PosterZoomOverlayExitAnimation.COLLAPSE
                                 },
                                 onSelected = {
-                                    val libraryItem = posterActionTarget.libraryItem
-                                        ?: preview.toLibraryItem(savedAtEpochMs = 0L)
                                     if (posterActionTarget.libraryItem != null) {
                                         val animationKey = posterActionTarget.libraryListKey
                                             ?.let { listKey -> librarySectionItemKey(listKey, libraryItem) }
@@ -2559,30 +2616,39 @@ internal fun MainAppContent(
                                             LibraryRepository.remove(libraryItem.id)
                                         }
                                     } else {
-                                        if (!isRemoteLibrarySource) {
-                                            LibraryRepository.toggleLocalSaved(libraryItem)
-                                        } else {
-                                            pickerItem = libraryItem
-                                            pickerTitle = preview.name
-                                            pickerTabs = LibraryRepository.libraryListTabs(libraryItem)
-                                            pickerMembership = pickerTabs.associate { it.key to false }
-                                            pickerPending = true
-                                            pickerError = null
-                                            showLibraryListPicker = true
-                                            coroutineScope.launch {
-                                                runCatching {
-                                                    val snapshot = LibraryRepository.getMembershipSnapshot(libraryItem)
-                                                    val tabs = LibraryRepository.libraryListTabs(libraryItem)
-                                                    pickerTabs = tabs
-                                                    pickerMembership = tabs.associate { tab ->
-                                                        tab.key to (snapshot[tab.key] == true)
-                                                    }
-                                                }.onFailure { error ->
-                                                    pickerError = error.message ?: getString(Res.string.trakt_lists_load_failed)
-                                                }
-                                                pickerPending = false
-                                            }
+                                        coroutineScope.launch {
+                                            toggleLibraryWithFeedback(
+                                                item = libraryItem,
+                                                failureMessage = trackingListsUpdateFailedMessage,
+                                                onRemovalConfirmation = { pending -> pendingTrackingRemoval = pending },
+                                            )
                                         }
+                                    }
+                                },
+                            ),
+                            PosterZoomOverlayAction(
+                                icon = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                label = stringResource(Res.string.library_manage_lists),
+                                onSelected = {
+                                    pickerItem = libraryItem
+                                    pickerTitle = preview.name
+                                    pickerTabs = LibraryRepository.libraryListTabs(libraryItem)
+                                    pickerMembership = pickerTabs.associate { it.key to false }
+                                    pickerPending = true
+                                    pickerError = null
+                                    showLibraryListPicker = true
+                                    coroutineScope.launch {
+                                        runCatching {
+                                            val snapshot = LibraryRepository.getMembershipSnapshot(libraryItem)
+                                            val tabs = LibraryRepository.libraryListTabs(libraryItem)
+                                            pickerTabs = tabs
+                                            pickerMembership = tabs.associate { tab ->
+                                                tab.key to (snapshot[tab.key] == true)
+                                            }
+                                        }.onFailure { error ->
+                                            pickerError = error.message ?: getString(Res.string.trakt_lists_load_failed)
+                                        }
+                                        pickerPending = false
                                     }
                                 },
                             ),
@@ -2724,6 +2790,7 @@ internal fun MainAppContent(
 
             TrackingListPickerDialog(
                 visible = showLibraryListPicker,
+                preferredProviderId = librarySourceMode.providerId,
                 title = pickerTitle,
                 tabs = pickerTabs,
                 membership = pickerMembership,

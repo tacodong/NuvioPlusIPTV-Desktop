@@ -30,6 +30,7 @@ data class AppUpdate(
     val assetSizeBytes: Long?,
     /** Expected SHA-256 of the APK (lower-case hex), or null when the source doesn't say. */
     val sha256: String? = null,
+    val returnsToStable: Boolean = false,
 )
 
 data class AppUpdaterUiState(
@@ -49,7 +50,7 @@ data class AppUpdaterUiState(
 class AppUpdaterController internal constructor(
     private val scope: CoroutineScope,
     private val preferences: UpdatePreferences = UpdatePreferences.shared,
-    private val fetchUpdate: suspend (UpdateChannel) -> Result<AppUpdate> = AppUpdaterRepository::getLatestChannelUpdate,
+    private val fetchUpdate: suspend (UpdateChannel, Boolean) -> Result<AppUpdate> = AppUpdaterRepository::getLatestChannelUpdate,
 ) {
     private val _uiState = MutableStateFlow(AppUpdaterUiState(updateChannel = preferences.channel.value))
     val uiState: StateFlow<AppUpdaterUiState> = _uiState.asStateFlow()
@@ -108,15 +109,17 @@ class AppUpdaterController internal constructor(
             }
 
             val ignoredTag = AppUpdaterPlatform.getIgnoredTag()
-            val result = fetchUpdate(channel)
+            val result = fetchUpdate(channel, force)
             currentCoroutineContext().ensureActive()
             if (channel != preferences.channel.value) return@launch
 
             result.onSuccess { update ->
+                val installed = AppUpdaterPlatform.currentVersionName
                 val remoteNewer = if (channel == UpdateChannel.ALL_RELEASES) {
-                    VersionUtils.isRemoteNewerLegacy(update.tag, AppUpdaterPlatform.currentVersionName)
+                    VersionUtils.isRemoteNewerLegacy(update.tag, installed)
                 } else {
-                    VersionUtils.isRemoteNewer(update.tag, AppUpdaterPlatform.currentVersionName)
+                    VersionUtils.isRemoteNewer(update.tag, installed, AppUpdaterPlatform.installedCode) ||
+                        (force && channel == UpdateChannel.STABLE && update.returnsToStable)
                 }
                 val ignored = ignoredTag != null && ignoredTag == update.tag
                 val shouldShowDialog = remoteNewer && (force || !ignored)

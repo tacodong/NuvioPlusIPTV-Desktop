@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.player.skip.SkipInterval
 import kotlinx.coroutines.delay
 
 private const val CHAPTER_RETRIES = 8
@@ -50,9 +51,7 @@ internal fun PlayerScreenRuntime.selectChapter(index: Int) {
 private fun PlayerScreenRuntime.onChaptersLoaded(chapters: List<PlayerChapter>) {
     skipDetectionChapters = chapters
     skipChaptersComputedForDuration = 0L
-    if (playerSettingsUiState.skipIntroEnabled) {
-        tryComputeChapterSkipIntervals()
-    }
+    tryComputeChapterSkipIntervals()
 }
 
 private fun PlayerScreenRuntime.tryComputeChapterSkipIntervals(): Boolean {
@@ -69,7 +68,6 @@ private fun PlayerScreenRuntime.tryComputeChapterSkipIntervals(): Boolean {
  * Called from the playback tick. Retries once duration is known, then stops.
  */
 internal fun PlayerScreenRuntime.recomputeChapterSkipIntervalsIfNeeded() {
-    if (!playerSettingsUiState.skipIntroEnabled) return
     if (skipChaptersComputedForDuration > 0L) return
     tryComputeChapterSkipIntervals()
 }
@@ -83,5 +81,14 @@ internal fun PlayerScreenRuntime.clearChapterSkipState() {
 /** Recompute the merged skipIntervals from chapters (priority) + API (gap-fill). */
 internal fun PlayerScreenRuntime.recomputeMergedSkipIntervals() {
     val isMovie = (contentType ?: parentMetaType).equals("movie", ignoreCase = true)
-    skipIntervals = mergeSkipIntervals(apiSkipIntervals, chapterSkipIntervals, isMovie = isMovie)
+    skipIntervals = if (playerSettingsUiState.skipIntroEnabled) {
+        mergeSkipIntervals(apiSkipIntervals, chapterSkipIntervals, isMovie = isMovie)
+    } else {
+        emptyList()
+    }
+}
+
+internal fun PlayerScreenRuntime.contentEndMarkerIntervals(): List<SkipInterval> {
+    val isMovie = (contentType ?: parentMetaType).equals("movie", ignoreCase = true)
+    return mergeSkipIntervals(contentEndIntervals, chapterSkipIntervals, isMovie = isMovie)
 }
