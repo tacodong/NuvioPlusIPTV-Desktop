@@ -49,7 +49,12 @@ internal fun launchExternalPlayer(
         monitor.use {
             monitor.samples(process).collect { tracker.update(it) }
         }
-        onResult(tracker.finish())
+        onResult(
+            tracker.finish()?.copy(
+                startPositionMs = intent.request.resumePositionMs,
+                contentEndSeconds = intent.request.contentEndSeconds,
+            ),
+        )
     }
     return process
 }

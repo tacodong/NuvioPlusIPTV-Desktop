@@ -38,6 +38,7 @@ private val desktopUpdaterHttpClient: HttpClient = HttpClient.newBuilder()
 actual object AppUpdaterPlatform {
     private val currentOs: DesktopUpdaterOs = DesktopUpdaterOs.current()
     private val store = DesktopStorage.store(desktopUpdaterPreferencesName)
+    internal actual val installedCode: Int = 0
     actual val isDebugBuild: Boolean = false
     actual val hasSingleUpdateChannel: Boolean = true
 
