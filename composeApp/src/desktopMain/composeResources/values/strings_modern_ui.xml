@@ -211,6 +211,7 @@
     <string name="mui_disp_two_line_note">Long names wrap</string>
     <string name="mui_disp_unknown_note">Channels with no language</string>
     <string name="mui_guide_tools">Guide tools</string>
+    <string name="mui_live_matches">Live matches</string>
     <string name="mui_live_tv">Live TV</string>
     <string name="mui_live_tv_settings">Live TV settings</string>
     <string name="mui_multiview">Multiview</string>
@@ -223,6 +224,7 @@
     <string name="mui_set_open_tab">Open Live TV on tab</string>
     <string name="mui_set_open_tab_last">Last used</string>
     <string name="mui_tools">Tools</string>
+    <string name="mui_upcoming_events">Upcoming events</string>
     <string name="modern_channel_context">Right-click for channel options</string>
     <!-- Game drawer -->
     <string name="msp_in_the_table">%1$s · %2$s in the table</string>
