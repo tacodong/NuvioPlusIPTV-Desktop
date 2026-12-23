@@ -113,9 +113,9 @@ internal fun MuiLiveTvScreen(
 @Composable
 internal fun MuiCategoryList(
     groups: List<ChannelGroup>, selected: String?, playlistNames: Map<String, String>, modifier: Modifier,
-    onGroup: (String) -> Unit, onActions: ((String) -> Unit)? = null,
+    onGroup: (String) -> Unit, onActions: ((String) -> Unit)? = null, guide: Boolean = false, settingsOverride: LiveTvSettings? = null,
 ) {
-    val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
+    val settings = settingsOverride ?: LiveTvPreferences.settings.collectAsStateWithLifecycle().value
     var collapsed by remember { mutableStateOf(emptySet<String>()) }
     val headings = settings.groupPlaylistHeadings
     val entries = remember(groups, playlistNames, headings, collapsed) { muiGroupEntries(groups, headings, collapsed, playlistNames) }
@@ -130,7 +130,7 @@ internal fun MuiCategoryList(
                     }
                 } else if (group != null) {
                     CategoryRow(group, group.id == selected, null, modifier = Modifier.testTag("modern-category:${group.id}").semantics { this.selected = group.id == selected }, showCount = settings.showGroupCounts, showIcon = settings.groupIcons,
-                        onOk = { onGroup(group.id) }, onLong = onActions?.takeUnless { group.id == ChannelGroup.ALL }?.let { { it(group.id) } })
+                        onOk = { onGroup(group.id) }, onLong = onActions?.takeUnless { group.id == ChannelGroup.ALL }?.let { { it(group.id) } }, guide = guide)
                 }
             }
         }
@@ -286,15 +286,16 @@ private fun CategoryRow(
     showIcon: Boolean = true,
     onOk: () -> Unit,
     onLong: (() -> Unit)?,
+    guide: Boolean = false,
 ) {
     MuiFocusBox(
-        modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), scale = 1f, ring = false,
+        modifier.fillMaxWidth().then(if (guide) Modifier.height(64.dp).padding(vertical = 4.dp, horizontal = 2.dp) else Modifier), shape = RoundedCornerShape(14.dp), scale = 1f, ring = false,
         requester = requester, onClick = onOk, onLong = onLong, fill = Mui.Focus,
     ) { focused ->
         val lit = selected || focused
         val accent = Mui.accent
         Row(
-            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp))
+            Modifier.fillMaxWidth().then(if (guide) Modifier.fillMaxHeight() else Modifier.height(48.dp)).clip(RoundedCornerShape(14.dp))
                 // The category you are in stays tinted in the accent colour with a bar at its edge,
                 // whichever list the cursor is in.
                 .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
@@ -333,7 +334,7 @@ private fun CategoryRow(
                 color = if (lit) Mui.Text else Mui.Dim, modifier = Modifier.weight(1f),
             )
             if (g?.locked == true) Icon(Icons.Filled.Lock, null, tint = Mui.Dim, modifier = Modifier.padding(end = 6.dp).size(15.dp))
-            if (g != null && showCount) MuiText("${g.count}", size = 16, weight = FontWeight.SemiBold, color = Mui.Dim)
+            if (g != null && showCount) MuiText("${g.count}", Modifier.padding(start = if (guide) 10.dp else 0.dp), size = 16, weight = FontWeight.SemiBold, color = Mui.Dim)
         }
     }
 }

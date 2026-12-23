@@ -68,11 +68,21 @@ internal fun MuiBrowseArtwork(channel: LiveChannel, program: EpgProgram?, modifi
 }
 
 @Composable
-internal fun MuiShowText(channel: LiveChannel, program: EpgProgram?, now: Long, detailsLines: Int) {
-    val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()
+internal fun MuiShowText(channel: LiveChannel, program: EpgProgram?, now: Long, detailsLines: Int, guideSettings: LiveTvSettings? = null) {
+    val settings = guideSettings ?: LiveTvPreferences.settings.collectAsStateWithLifecycle().value
     val hidden = remember(settings.guideInfoHidden) { settings.guideInfoHidden.split(',').toSet() }
-    if ("channel" !in hidden) MuiText(listOfNotNull(channel.name, channel.sourceName.takeIf { settings.showPlaylistInInfo && it.isNotBlank() }).joinToString(" · "), size = 16, color = Mui.Dim)
     val airing = program?.isLive(now) == true
+    val zone = java.time.ZoneId.systemDefault()
+    val otherDay = guideSettings != null && program != null && archiveDay(program.startMs, zone) != archiveDay(now, zone)
+    val status = if (guideSettings == null || program == null) null else when {
+        airing -> stringResource(Res.string.livetv_tv_guide_on_now)
+        otherDay -> guideDayLabel(program.startMs, now)
+        program.stopMs <= now -> stringResource(Res.string.livetv_tv_guide_earlier)
+        else -> stringResource(Res.string.livetv_tv_guide_later)
+    }
+    if ("channel" !in hidden) MuiText(listOfNotNull(channel.name, status,
+        channel.sourceName.takeIf { settings.showPlaylistInInfo && it.isNotBlank() }).joinToString(" · "),
+        size = if (guideSettings == null) 16 else 14, color = Mui.Dim, strong = guideSettings != null)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if ("title" !in hidden) MuiText(program?.title ?: channel.name, modifier = Modifier.weight(1f, fill = false).testTag("modern-show-title"),
             size = 26, strong = true, maxLines = 2)
@@ -83,12 +93,15 @@ internal fun MuiShowText(channel: LiveChannel, program: EpgProgram?, now: Long, 
         return
     }
     val meta = listOfNotNull(
-        if ("time" !in hidden) "${formatClock(program.startMs, Mui.use24h)} – ${formatClock(program.stopMs, Mui.use24h)}" else null,
+        if ("time" !in hidden) {
+            val startDay = if (otherDay) "${guideDayLabel(program.startMs, now)} · " else ""
+            "$startDay${formatClock(program.startMs, settings.use24HourClock)} – ${formatClock(program.stopMs, settings.use24HourClock)}"
+        } else null,
         if (airing && "left" !in hidden) stringResource(Res.string.livetv_tv_guide_minutes_left, ((program.stopMs - now + 59_999) / 60_000).toInt()) else null,
         program.category.takeUnless { "category" in hidden },
         program.episode.takeIf { settings.showEpisodeNumbers },
     ).joinToString(" · ")
-    if (meta.isNotBlank()) MuiText(meta, size = 15, color = Mui.Dim)
+    if (meta.isNotBlank()) MuiText(meta, size = 15, color = if (guideSettings == null) Mui.Dim else Mui.Text.copy(alpha = .82f))
     if (airing && "progress" !in hidden) MuiProgress(program.progress(now), Modifier.widthIn(max = 320.dp).fillMaxWidth().padding(vertical = 7.dp))
     if ("description" !in hidden) program.descriptionText?.takeIf { it.isNotBlank() }?.let {
         MuiText(it, Modifier.padding(top = 4.dp), size = 15, color = Mui.Dim, maxLines = detailsLines)

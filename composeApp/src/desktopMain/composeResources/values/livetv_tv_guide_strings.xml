@@ -23,4 +23,5 @@
     <string name="livetv_tv_guide_preview_unavailable">No preview for this channel</string>
     <string name="livetv_tv_guide_preview_paused">Preview paused. Click a channel to resume</string>
     <string name="livetv_tv_guide_preview_warning">Uses noticeably more CPU, memory and battery while a preview plays</string>
+    <string name="mui_guide_loading_rows">Loading listings…</string>
 </resources>

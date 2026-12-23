@@ -89,6 +89,10 @@ internal fun rememberHiddenPlaylists(playlists: List<PlaylistSource>, shownIds: 
     }
 }
 
+/** A replacement for the dropdown's button: its label, open the menu, and rename (when offered). */
+internal typealias PlaylistTrigger = @Composable (String, () -> Unit, (() -> Unit)?) -> Unit
+internal val LocalGuidePlaylistTrigger = androidx.compose.runtime.compositionLocalOf<PlaylistTrigger?> { null }
+
 /**
  * The playlist dropdown. Shows nothing with fewer than two playlists unless [onRename] offers
  * a useful action for the sole playlist. [hidden] playlists are listed dimmed under the others, saying why they show nothing;
@@ -108,6 +112,7 @@ internal fun PlaylistDropdown(
     onOpenHidden: ((HiddenPlaylist) -> Unit)? = null,
     /** Guide only: edit the selected playlist label, keeping the source snapshot captured on open. */
     onRename: ((PlaylistChoice, String) -> Boolean)? = null,
+    trigger: PlaylistTrigger? = null,
 ) {
     if (choices.size + hidden.size < 2 && (onRename == null || choices.isEmpty())) return
     val tokens = MaterialTheme.nuvio
@@ -127,8 +132,10 @@ internal fun PlaylistDropdown(
         }) { name -> save(choice, name) }
         menuOpen = false
     }
-    Box(modifier = modifier.fillMaxWidth()) {
-        Row(
+    val label = current?.name ?: editable?.name?.takeIf { onRename != null } ?: stringResource(if (compact) Res.string.livetv_ui_all else Res.string.livetv_ui_all_playlists)
+    Box(modifier = if (trigger == null) modifier.fillMaxWidth() else modifier) {
+        if (trigger != null) trigger(label, { menuOpen = true }, if (onRename != null && editable != null) ::rename else null)
+        else Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(NuvioTokens.Radius.md))
@@ -142,7 +149,7 @@ internal fun PlaylistDropdown(
         ) {
             if (!compact) Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null, tint = tokens.colors.textMuted, modifier = Modifier.size(NuvioTokens.Icon.md))
             Text(
-                text = current?.name ?: editable?.name?.takeIf { onRename != null } ?: stringResource(if (compact) Res.string.livetv_ui_all else Res.string.livetv_ui_all_playlists),
+                text = label,
                 style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium,
                 color = tokens.colors.textPrimary,
                 maxLines = 1,

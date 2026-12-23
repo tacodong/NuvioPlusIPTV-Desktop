@@ -3,6 +3,8 @@ package com.nuvio.app.features.livetv.ui
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -16,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
@@ -47,6 +50,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.LocalScreenActive
 import com.nuvio.app.core.ui.NuvioScreen
 import com.nuvio.app.core.ui.NuvioScreenHeader
@@ -61,6 +65,8 @@ import com.nuvio.app.features.livetv.model.ChannelGroup
 import com.nuvio.app.features.livetv.model.EpgProgram
 import com.nuvio.app.features.livetv.model.LiveChannel
 import com.nuvio.app.features.livetv.model.LiveTvSettings
+import com.nuvio.app.features.livetv.model.PlaylistSource
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.nuvio.app.features.livetv.model.LiveUserState
 import com.nuvio.app.features.livetv.sports.FollowedTeam
 import com.nuvio.app.features.livetv.sports.GameState
@@ -226,7 +232,7 @@ class LiveTvDesktopRenderTest {
                 assertEquals(onNow.title, title.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text)
                 text("Headlines and local stories, with interviews from the studio.")
                 text("LIVE")
-                text("No information")
+                tagged("modern-guide-empty:${channels[5].key}")
                 assertTrue(text("Sample playlists").boundsInRoot.bottom <= first.boundsInRoot.top)
                 assertTrue(title.boundsInRoot.bottom < first.boundsInRoot.top)
                 assertTrue(first.boundsInRoot.right <= cell.boundsInRoot.left)
@@ -327,6 +333,139 @@ class LiveTvDesktopRenderTest {
             png("guide-tv-rail", 900, 600)
         }
     }
+
+    @Test
+    fun productionGuideOpensAndFollowsLiveAcrossRangeChanges() = withProductionGuide { fixture ->
+        assertGuideDay("Today")
+        tagged("modern-guide-cell:${fixture.station.key}:${fixture.programmes[1].startMs}")
+        text("Evening Report — today")
+        tagged("modern-guide-playlist")
+        tagged("modern-guide-empty:${fixture.emptyChannel.key}")
+        val group = tagged("modern-category:${fixture.group.id}")
+        val count = text("16685", last = true)
+        val label = text(fixture.group.title)
+        assertTrue(count.boundsInRoot.left - label.boundsInRoot.right >= 5f)
+        assertTrue(count.boundsInRoot.right <= group.boundsInRoot.right)
+        png("production-guide-live", 1000, 650)
+        fixture.settings.value = fixture.settings.value.copy(epgPastHours = 48)
+        renderFrame()
+        assertGuideDay("Today")
+        text("Evening Report — today")
+        fixture.now.value += 30 * 60_000L
+        renderFrame()
+        assertGuideDay("Today")
+        fixture.now.value = fixture.local("2026-12-23T00:01:00")
+        renderFrame()
+        assertGuideDay("Today")
+        text("Midnight Report")
+    }
+
+    @Test
+    fun productionGuideKeepsCalendarAnchorAndNowReturns() = withProductionGuide { fixture ->
+        click(description("Calendar").boundsInRoot.center)
+        val date = java.time.LocalDate.parse("2026-12-21").format(DateTimeFormatter.ofPattern("EEEE, MMM d"))
+        click(text(date).boundsInRoot.center)
+        assertGuideDay("Yesterday")
+        text("No information")
+        val archiveTag = "modern-guide-cell:${fixture.station.key}:${fixture.programmes.first().startMs}"
+        val old = text("Evening Report — yesterday")
+        pointerInput(PointerEventType.Move, old.boundsInRoot.center, type = PointerType.Mouse)
+        renderFrame()
+        pointerInput(PointerEventType.Move, tagged("modern-guide-playlist").boundsInRoot.center, type = PointerType.Mouse)
+        renderFrame()
+        assertEquals(true, tagged(archiveTag).config.getOrNull(SemanticsProperties.Selected))
+        assertTrue(nodes().any { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("Yesterday · ") } == true })
+        png("production-guide-yesterday", 1000, 650)
+        fixture.settings.value = fixture.settings.value.copy(epgPastHours = 48)
+        renderFrame()
+        assertGuideDay("Yesterday")
+        text("Evening Report — yesterday")
+        fixture.now.value += 30 * 60_000L
+        renderFrame()
+        text("Evening Report — yesterday")
+        fixture.now.value = fixture.local("2026-12-23T00:01:00")
+        renderFrame()
+        assertGuideDay("Mon, Dec 21")
+        text("Evening Report — yesterday")
+        click(description("Now").boundsInRoot.center)
+        assertGuideDay("Today")
+        text("Midnight Report")
+    }
+
+    @Test
+    fun productionGuideRestoresEntryThatLeftBeforePositioning() = withProductionGuide(startConstrained = true) { fixture ->
+        fixture.onScreen = false
+        renderFrame()
+        fixture.constrained = false
+        fixture.onScreen = true
+        renderFrame()
+        assertGuideDay("Today")
+        text("Evening Report — today")
+    }
+
+    @Test
+    fun productionGuideFillsALargeWindow() = withProductionGuide(width = 1580, height = 910, extraChannels = 40) { fixture ->
+        assertGuideDay("Today")
+        text("Evening Report — today")
+        tagged("modern-guide-channel:${fixture.rows[6].key}")
+        png("production-guide-large", 1580, 910)
+    }
+
+    private class GuideFixture(extraChannels: Int = 0) {
+        val zone: ZoneId = ZoneId.systemDefault()
+        fun local(iso: String) = java.time.LocalDateTime.parse(iso).atZone(zone).toInstant().toEpochMilli()
+        val now = MutableStateFlow(local("2026-12-22T17:31:00"))
+        val settings = MutableStateFlow(LiveTvSettings(groupIcons = false, showProgramTimes = true, showQualityBadges = false,
+            showAllChannelsGroup = false, showPreview = false))
+        var constrained by mutableStateOf(false)
+        var onScreen by mutableStateOf(true)
+        val source = PlaylistSource("modern-guide-fixture", "Regional Cable — North Coast", "https://fixture.invalid/list")
+        val group = ChannelGroup("modern-guide-fixture:regional", "Regional Broadcast Networks | North Coast and International", 16685, sourceId = source.id)
+        val otherGroup = ChannelGroup("modern-guide-fixture:news", "Headline News and International Public Media", 12437, sourceId = source.id)
+        fun channel(id: String, label: String, number: Int) = LiveChannel(id, source.id, source.name, label, id, label, null,
+            group.id, group.title, number, "https://fixture.invalid/$id")
+        val station = channel("region-news", "Regional News", 483).copy(catchup = CatchupInfo("default", "https://fixture.invalid/archive/{utc}", 4))
+        val emptyChannel = channel("region-empty", "North Coast Community", 484)
+        val programmes = listOf(
+            EpgProgram(local("2026-12-21T17:30:00"), local("2026-12-21T18:30:00"), "Evening Report — yesterday", "An invented archive listing."),
+            EpgProgram(local("2026-12-22T17:30:00"), local("2026-12-22T18:30:00"), "Evening Report — today", "An invented live listing."),
+            EpgProgram(local("2026-12-22T19:00:00"), local("2026-12-22T20:00:00"), "Coast at Night", "An invented future listing."),
+            EpgProgram(local("2026-12-23T00:00:00"), local("2026-12-23T01:00:00"), "Midnight Report", "An invented midnight listing."),
+        )
+        val extras = List(extraChannels) { channel("region-extra-$it", listOf("Harbour One", "Metro Sport (Backup)", "Coastal Documentary Channel", "Kids Hour")[it % 4] + " ${it + 1}", 485 + it) }
+        val extraShows = extras.mapIndexed { i, channel ->
+            val length = listOf(30, 45, 60, 100)[i % 4] * 60_000L
+            channel.key to List(40) { n ->
+                val start = local("2026-12-22T14:00:00") + n * length
+                EpgProgram(start, start + length, listOf("The Harbour Kitchen: Winter Special", "Local Update", "Championship Classics", "Lives of the Lighthouse Keepers")[(i + n) % 4], "Invented.")
+            }
+        }.toMap()
+        val rows = listOf(station, emptyChannel) + extras
+        val sourceData = ModernGuideInputs(LiveTvListState(listOf(LiveGroupSection(group, rows), LiveGroupSection(otherGroup, rows)), rows),
+            settings, now, listOf(source)) { keys, from, to ->
+            (extraShows + (station.key to programmes)).filterKeys { it in keys }
+                .mapValues { (_, shows) -> shows.filter { it.startMs < to && it.stopMs > from } }
+        }
+    }
+
+    private fun withProductionGuide(startConstrained: Boolean = false, width: Int = 1000, height: Int = 650, extraChannels: Int = 0, assertions: ImageComposeScene.(GuideFixture) -> Unit) {
+        val fixture = GuideFixture(extraChannels).also { it.constrained = startConstrained }
+        scene(width, height, appTheme = AppTheme.VIOLET) {
+            val entries = rememberSaveableStateHolder()
+            CompositionLocalProvider(LocalModernGuideInputs provides fixture.sourceData) {
+                if (fixture.onScreen) entries.SaveableStateProvider("guide-entry") {
+                    Box(if (fixture.constrained) Modifier.width(0.dp) else Modifier.fillMaxSize()) {
+                        LiveTvGuideScreen(onBack = {}, onPlayChannel = { _, _ -> })
+                    }
+                }
+            }
+        }.withScene { assertions(fixture) }
+    }
+
+    private fun ImageComposeScene.nodes() = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+
+    private fun ImageComposeScene.assertGuideDay(expected: String) = assertEquals(expected,
+        tagged("modern-guide-day").config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text)
 
     @Test
     fun retinaGuideUsesLogicalWindowWidthRatherThanPixelsOrThemeScale() {
@@ -511,6 +650,7 @@ class LiveTvDesktopRenderTest {
         height: Int,
         pixelScale: Int = 1,
         desktopUiScale: Float = 1f,
+        appTheme: AppTheme = AppTheme.WHITE,
         content: @Composable () -> Unit,
     ): ImageComposeScene {
         val window = object : WindowInfo {
@@ -520,7 +660,7 @@ class LiveTvDesktopRenderTest {
         }
         return oneThreadScene(window.containerSize.width, window.containerSize.height, Density(pixelScale.toFloat())) {
             CompositionLocalProvider(LocalWindowInfo provides window, LocalScreenActive provides false) {
-                NuvioTheme(darkTheme = true, desktopUiScale = desktopUiScale) {
+                NuvioTheme(darkTheme = true, desktopUiScale = desktopUiScale, appTheme = appTheme) {
                     Column(Modifier.fillMaxSize().background(MaterialTheme.nuvio.colors.background)) { content() }
                 }
             }

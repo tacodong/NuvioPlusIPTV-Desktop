@@ -16,9 +16,9 @@ internal actual val platformLiveTvModernChannels: LiveTvModernChannels? = LiveTv
 }
 
 internal actual val platformLiveTvModernGuide: LiveTvModernGuide? = LiveTvModernGuide { channels, programs, favorites, start, end, now,
-        scroll, rows, groups, group, names, selectGroup, onPlay, onProgram, onOptions, onReplay, modifier, empty, viewport, corner ->
+        scroll, rows, groups, group, names, selectGroup, onPlay, onProgram, onOptions, onReplay, modifier, empty, viewport, loadedKeys, settings, corner ->
     MuiGuide(channels, programs, favorites, start, end, now, scroll, rows, groups, group, names, selectGroup,
-        onPlay, onProgram, onOptions, onReplay, modifier, empty, viewport, corner)
+        onPlay, onProgram, onOptions, onReplay, modifier, empty, viewport, corner, loadedKeys = loadedKeys, settingsOverride = settings, positionOnOpen = true)
 }
 
 internal actual val platformLiveTvModernSearch: LiveTvModernSearch? = LiveTvModernSearch { query, change, shows, select ->
