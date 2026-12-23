@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.mui
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import com.nuvio.app.draw
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -41,6 +43,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The Modern kit offscreen: one highlight shared by the mouse and the keys. PNGs are written when SPORTS_RENDER_DIR is set. */
@@ -133,6 +136,58 @@ class MuiKitTest {
             s.key(Key.DirectionRight); s.key(Key.DirectionRight)
             assertTrue(MuiInput.keyboard)
             assertEquals("on card 2", log.last())
+        } finally { s.close() }
+    }
+
+    @Test
+    fun arrowsFromTheAppsKeyHandlerShowTheHighlightAgainAfterTheMouse() {
+        MuiInput.keyboard = true
+        val s = scene()
+        // The app's key handler sees an arrow first and offers it to the Modern screen.
+        fun arrow(key: Key) = MuiInput.arrow { s.key(key) }.also { s.settle() }
+        try {
+            s.settle()
+            s.click(Offset(190f, 50f), PointerButton.Primary)
+            s.pointerInput(PointerEventType.Move, Offset(350f, 150f)); s.settle()
+            log.clear()
+            arrow(Key.DirectionRight)
+            assertTrue(MuiInput.keyboard, "the arrow takes the highlight over from the mouse")
+            assertEquals(true, arrow(Key.DirectionRight))
+            assertEquals("on card 2", log.last())
+        } finally { s.close() }
+        MuiInput.keyboard = true
+        assertNull(MuiInput.arrow { }, "with no Modern box in use the arrow is the app's own")
+    }
+
+    @Test
+    fun downAtTheEndOfAPageStaysOnIt() {
+        MuiInput.keyboard = true
+        val s = oneThreadScene(400, 400, Density(1f))
+        val first = FocusRequester()
+        var on = ""
+        try {
+            s.setContent {
+                NuvioTheme(darkTheme = true) { MuiTheme {
+                    Row {
+                        Column {
+                            Box(Modifier.size(50.dp).onFocusChanged { if (it.isFocused) on = "menu top" }.focusable())
+                            Box(Modifier.padding(top = 200.dp).size(50.dp).onFocusChanged { if (it.isFocused) on = "menu end" }.focusable())
+                        }
+                        Column(Modifier.muiInput()) {
+                            MuiPill("One", false, requester = first, onFocusChange = { if (it) on = "one" }, onClick = {})
+                            MuiPill("Two", false, onFocusChange = { if (it) on = "two" }, onClick = {})
+                        }
+                    }
+                } }
+                LaunchedEffect(Unit) { first.requestFocus() }
+            }
+            s.settle()
+            s.key(Key.DirectionDown)
+            assertEquals("two", on)
+            s.key(Key.DirectionDown)
+            assertEquals("two", on, "Down has nowhere to go")
+            s.key(Key.DirectionLeft)
+            assertTrue(on.startsWith("menu"), "Left still opens the side menu, was $on")
         } finally { s.close() }
     }
 

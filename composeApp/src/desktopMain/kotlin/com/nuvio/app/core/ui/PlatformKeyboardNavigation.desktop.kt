@@ -16,6 +16,7 @@ import com.nuvio.app.controller.XboxButton
 import com.nuvio.app.controller.audio.ControllerSoundPlayer
 import com.nuvio.app.controller.audio.DesktopControllerSound
 import com.nuvio.app.controller.rememberIsControllerNavigationActive
+import com.nuvio.app.features.livetv.mui.MuiInput
 import com.nuvio.app.features.player.PlayerCommand
 import com.nuvio.app.features.player.PlayerControllerBridge
 import com.nuvio.app.features.player.desktop.DesktopHostOs
@@ -346,6 +347,20 @@ actual fun PlatformKeyboardNavigationHost() {
                 }
             }
 
+            // Modern Live TV and Sports move their own highlight.
+            if (ComposePopupFocus.active == null) {
+                val moved = MuiInput.arrow {
+                    java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().redispatchEvent(event.component, event)
+                }
+                if (moved != null) {
+                    // Enter is for the highlighted box, not for a side menu item the engine had selected before.
+                    ControllerFocusEngine.clearFocus()
+                    ControllerManager.notifyNavigationInput()
+                    if (moved) ControllerSoundPlayer.playNavigate()
+                    return@KeyEventDispatcher true
+                }
+            }
+
             // The spatial engine drives instrumented screens (home shelves, catalog grids, sidebar).
             if (ControllerManager.dispatchKeyboardNavigation(direction)) {
                 if (event.component?.inputMethodRequests != null && ControllerFocusEngine.focusedNodeSnapshot.value?.isTextInput == false) {
@@ -359,6 +374,7 @@ actual fun PlatformKeyboardNavigationHost() {
             // content, scroll it a page so navigation keeps going to the end of the list.
             ControllerManager.notifyNavigationInput()
             if (activeFocusManager().moveSpatialFocus(direction)) {
+                if (MuiInput.focused != null) ControllerFocusEngine.clearFocus()
                 ControllerSoundPlayer.playNavigate()
             } else if (direction == ControllerDirection.Up || direction == ControllerDirection.Down) {
                 ControllerFocusEngine.scrollActivePage(down = direction == ControllerDirection.Down)
