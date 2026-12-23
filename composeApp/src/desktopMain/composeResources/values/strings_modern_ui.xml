@@ -223,4 +223,9 @@
     <string name="mui_set_open_tab_last">Last used</string>
     <string name="mui_tools">Tools</string>
     <string name="modern_channel_context">Right-click for channel options</string>
+    <!-- Game drawer -->
+    <string name="msp_in_the_table">%1$s · %2$s in the table</string>
+    <string name="msp_best_first">best first</string>
+    <string name="msp_your_order">your order</string>
+    <string name="msp_sort_recheck">Sort · Recheck</string>
 </resources>
