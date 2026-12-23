@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
@@ -21,36 +22,50 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioDesktopVerticalScrollbar
 import com.nuvio.app.core.ui.PlatformBackHandler
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
+/**
+ * The shell of a settings panel: a drawer on the right with a title, a close button and a scrolling body. Escape goes
+ * [onBack] first (a page inside the panel); the close button and a click on the dimmed page close it.
+ */
 @Composable
-internal fun MuiSidePanel(title: String, subtitle: String?, onClose: () -> Unit, body: LazyListScope.() -> Unit) {
-    PlatformBackHandler(enabled = true, onBack = onClose)
+internal fun MuiSidePanel(
+    title: String, subtitle: String?, onClose: () -> Unit, width: Dp = 628.dp, onBack: () -> Unit = onClose,
+    /** What takes the highlight when the panel opens. Null: the close button. */
+    first: FocusRequester? = null, body: LazyListScope.() -> Unit,
+) {
+    PlatformBackHandler(enabled = true, onBack = onBack)
     MuiReturnFocusOnClose()
     val scroll = rememberLazyListState()
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { muiTakeFocus(first) }
+    val close = remember { FocusRequester() }
+    LaunchedEffect(Unit) { muiTakeFocus(first ?: close) }
     Box(Modifier.fillMaxSize().muiInput().background(Mui.Scrim).muiClickOutside(onClose).onPreviewKeyEvent {
-        if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) { onClose(); true } else false
+        if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) { onBack(); true } else false
     }) {
-        Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(628.dp).background(Mui.Panel).muiSolid()
-            .focusProperties { onExit = { cancelFocusChange() } }.focusGroup().padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(width).background(Mui.Panel).muiSolid()
+            .focusProperties { onExit = { cancelFocusChange() } }.focusGroup().padding(horizontal = 22.dp, vertical = 28.dp)) {
+            Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    MuiText(title, size = 22, strong = true)
-                    subtitle?.let { MuiText(it, size = 16, color = Mui.Dim) }
+                    MuiText(title, size = 22)
+                    subtitle?.let { MuiText(it, size = 16, color = Mui.Dim, modifier = Modifier.padding(top = 2.dp)) }
                 }
-                MuiTopRound(Icons.Filled.Close, stringResource(Res.string.action_close), requester = first, onClick = onClose)
+                MuiFocusBox(Modifier.size(46.dp), shape = CircleShape, scale = 1f, requester = close, onClick = onClose) { _ ->
+                    Box(Modifier.fillMaxSize().clip(CircleShape).background(Mui.Raised), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Close, stringResource(Res.string.action_close), tint = Mui.Text, modifier = Modifier.size(20.dp))
+                    }
+                }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().padding(end = 10.dp),
+                // Room at the top for the first row's focus ring, which is drawn outside its tile.
+                LazyColumn(state = scroll, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
-                NuvioDesktopVerticalScrollbar(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+                NuvioDesktopVerticalScrollbar(scroll, Modifier.align(Alignment.CenterEnd).offset(x = 14.dp).fillMaxHeight())
             }
         }
     }
