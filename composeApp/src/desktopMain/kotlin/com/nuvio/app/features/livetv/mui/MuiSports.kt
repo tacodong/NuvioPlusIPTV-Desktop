@@ -58,7 +58,7 @@ private data class LeagueDay(val rows: List<Pair<String, List<SportsEvent>>>, va
 private val gameCardShape = RoundedCornerShape(15.dp)
 
 @Composable
-internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifier: Modifier = Modifier) {
+internal fun MuiSportsScreen(onBack: () -> Unit, externalActions: SportsActions, modifier: Modifier = Modifier) {
     val repo = SportsRepository
     val fixture = LocalSportsHubFixture.current
     val settings = fixture?.settings ?: repo.settings.collectAsStateWithLifecycle().value
@@ -69,6 +69,9 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
     val loading = fixture == null && repo.loading.collectAsStateWithLifecycle().value
     val problem = if (fixture == null) repo.problem.collectAsStateWithLifecycle().value else null
     val screenActive = LocalScreenActive.current
+    var gameId by rememberSaveable { mutableStateOf<String?>(null) }
+    val actions = externalActions.copy(onOpenGame = { gameId = it.id })
+    val hubActive = screenActive && gameId == null
     val use24h = use24h()
     val now = fixture?.now ?: produceState(com.nuvio.app.features.livetv.model.LiveTvClock.nowMs(), screenActive) {
         while (screenActive) {
@@ -143,12 +146,15 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
             else -> onBack()
         }
     }
-    PlatformBackHandler(enabled = screenActive, onBack = close)
+    PlatformBackHandler(enabled = hubActive, onBack = close)
     val openGame: (SportsEvent) -> Unit = { preview = null; SportsAutoplay.selectGame(it, actions) }
     val openLeague = actions.onOpenLeague
+    LaunchedEffect(hubActive) {
+        if (hubActive && selectedCard != null) restoreFocus = true
+    }
     val opener = remember { FocusRequester() }
-    LaunchedEffect(screenActive, page, sportName) {
-        if (screenActive && selectedCard == null && !networksOpen && MuiInput.keyboard) muiTakeFocus(opener)
+    LaunchedEffect(hubActive, page, sportName) {
+        if (hubActive && selectedCard == null && !networksOpen && MuiInput.keyboard) muiTakeFocus(opener)
     }
     val scope = rememberCoroutineScope()
     fun setHidden(name: String) {
@@ -208,7 +214,7 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
                     MuiTopRound(Icons.Filled.Settings, stringResource(Res.string.livetv_sports_settings), onLong = { editMenu = true }) { settingsOpen = true }
                     MuiBarClock(sportsClock(now))
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(if (page == "mine") 19.dp else 12.dp))
                 problem?.let { MuiText(it, size = 14, color = Mui.Dim, maxLines = 2) }
                 if (searchOpen) {
                     SportsSearchBar(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth().padding(bottom = 10.dp))
@@ -257,9 +263,12 @@ internal fun MuiSportsScreen(onBack: () -> Unit, actions: SportsActions, modifie
             if (screenActive) follow?.let { start ->
                 SportsDrawer(null, { follow = null }, wide = true) { MuiFollowPage(start, fixture?.let { FollowFixture(it.leagues, it.teams) }) { follow = null } }
             }
+            gameId?.let { id ->
+                SportsGameScreen(id, { gameId = null }, externalActions, active = screenActive, embeddedInSportsHub = true)
+            }
             }
         }
-        if (!screenActive) return@MuiTheme
+        if (!hubActive) return@MuiTheme
         if (settingsOpen) {
             SportsSettingsSheet(settings) { settingsOpen = false }
         }
@@ -350,31 +359,41 @@ private fun MyRows(
     val page = prepared?.forQuery(follows) ?: return
     val dates = rememberCardDates(now)
     val badges = remember { LeagueBadgeWindow<coil3.Image>() }
+    var highlightCandidate by remember { mutableStateOf<SportsEvent?>(null) }
     var highlighted by remember { mutableStateOf<SportsEvent?>(null) }
+    val scroll = rememberLazyListState()
+    LaunchedEffect(highlightCandidate, scroll.isScrollInProgress) {
+        if (!scroll.isScrollInProgress && highlightCandidate != null) {
+            kotlinx.coroutines.delay(450)
+            highlighted = highlightCandidate
+        }
+    }
     val hero = highlighted?.let { ev -> known.firstOrNull { it.id == ev.id } } ?: page.heroes.firstOrNull()
+        ?: page.rows.firstNotNullOfOrNull { row -> row.events.getOrNull(row.startAt(now)) }
     val combined = remember(page) { page.rows.firstOrNull { it.kind == SportsRow.Kind.UPCOMING } }
     val upcoming = remember(page, dates) {
         page.rows.asSequence().flatMap { it.events.asSequence() }
             .filter { it.state == GameState.PRE && it.startMs >= dates.tomorrow }
             .distinctBy { it.id }.sortedBy { it.startMs }.take(24).toList()
     }
-    SportsColumn(spacing = 19.dp) {
+    SportsColumn(spacing = 12.dp, state = scroll) {
         if (hero != null && !showingPreview) item("spotlight") {
             MuiFocusBox(shape = RoundedCornerShape(20.dp), scale = 1f, onLong = { onMenu(hero) }, onClick = { onGame(hero) }) {
-                MuiMySpotlight(hero, follows, matches, use24h, settings.hideScores)
+                MuiMySpotlight(hero, follows, matches, use24h, settings.hideScores, Modifier.padding(end = 36.dp))
             }
         }
         if (follows.isEmpty) item("pick") { MuiPill(stringResource(Res.string.mfo_pick_your_teams), false, onClick = onPick) }
         if (combined != null) {
             val live = combined.events.filter { it.state == GameState.LIVE || it.startMs < dates.tomorrow }
-            if (live.isNotEmpty()) item("today") { LiveTodayRow(live, matches, dates, use24h, settings.hideScores, badges, onGame, onMenu, { highlighted = it }, focus) }
+            if (live.isNotEmpty()) item("today") { LiveTodayRow(live, matches, dates, use24h, settings.hideScores, badges, onGame, onMenu, { highlightCandidate = it }, focus) }
 
         }
-        if (upcoming.isNotEmpty()) item("upcoming") { GameRow(stringResource(Res.string.livetv_sports_upcoming), upcoming, 0, matches, dates, use24h, settings.hideScores, badges, onGame, onMenu, onHighlight = { highlighted = it }, focus = focus, rowKey = "upcoming") }
+        if (upcoming.isNotEmpty()) item("upcoming") { GameRow(stringResource(Res.string.livetv_sports_upcoming), upcoming, 0, matches, dates, use24h, settings.hideScores, badges, onGame, onMenu, onHighlight = { highlightCandidate = it }, focus = focus, rowKey = "upcoming", mySportsHeading = true) }
         items(page.rows.filter { it.kind != SportsRow.Kind.UPCOMING }, key = { it.key }) { row ->
-            val last = row.events.lastOrNull { it.state == GameState.POST }
-            GameRow(row.title, row.events, row.startAt(now), matches, dates, use24h, settings.hideScores, badges, onGame, onMenu, last,
-                row.league?.let { league -> { onLeague(league) } }, onHighlight = { highlighted = it }, focus = focus, rowKey = row.key)
+            val start = row.startAt(now)
+            val last = row.events.take(start).lastOrNull { it.state == GameState.POST }
+            GameRow(row.title, row.events, start, matches, dates, use24h, settings.hideScores, badges, onGame, onMenu, last,
+                row.league?.let { league -> { onLeague(league) } }, onHighlight = { highlightCandidate = it }, focus = focus, rowKey = row.key, mySportsHeading = true)
         }
     }
 }
@@ -449,8 +468,7 @@ private fun Sections(
 }
 
 @Composable
-internal fun SportsColumn(spacing: Dp = 14.dp, content: LazyListScope.() -> Unit) {
-    val state = rememberLazyListState()
+internal fun SportsColumn(spacing: Dp = 14.dp, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp, end = 12.dp),
             verticalArrangement = Arrangement.spacedBy(spacing), content = content)
@@ -470,12 +488,16 @@ internal fun GameRow(
     focus: RowFocus? = null,
     rowKey: String = title,
     showHeader: Boolean = true,
+    mySportsHeading: Boolean = false,
 ) {
     Column {
         if (showHeader) Row(verticalAlignment = Alignment.CenterVertically) {
-            if (onTitle != null && headerLeague != null) LeagueHeader(headerLeague, onTitle)
-            else if (onTitle != null) MuiPill(title, false, onClick = onTitle) else SectionTitle(title)
-            if (last != null && !hideScores) LastResultPill(last)
+            if (mySportsHeading) {
+                MuiText(title, size = 20, strong = true, modifier = Modifier.padding(start = 4.dp).then(
+                    if (onTitle == null) Modifier else Modifier.clickable(onClick = onTitle)))
+            } else if (onTitle != null && headerLeague != null) LeagueHeader(headerLeague, onTitle)
+            else if (onTitle != null) MuiPill(title, false, onClick = onTitle) else if (last != null) MuiText(title, size = 20, strong = true) else SectionTitle(title)
+            if (last != null) LastResultPill(last, hideScores)
         }
         if (events.isEmpty()) return@Column
         val initialIndex = start.coerceIn(events.indices)
@@ -496,7 +518,8 @@ internal fun GameRow(
             LazyRow(Modifier.fillMaxWidth().onDesktopHorizontalWheel { state.dispatchRawDelta(it) }
                 .muiEdgeFade(start = if (state.canScrollBackward && !hovered) 18.dp else 0.dp,
                     end = if (state.canScrollForward && !hovered) 18.dp else 0.dp), state = state,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                contentPadding = if (mySportsHeading) PaddingValues(top = 12.dp, bottom = 8.dp) else PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 items(events, key = { it.id }) { ev ->
                     val channels = matches[ev.id].orEmpty()
                     val lead = remember(channels) { channels.maxByOrNull { it.score } }
@@ -564,11 +587,11 @@ private fun isMidnight(ms: Long): Boolean {
 }
 
 @Composable
-private fun LastResultPill(ev: SportsEvent) {
+private fun LastResultPill(ev: SportsEvent, hideScores: Boolean) {
     val sides = ev.ordered(SportsCatalog.league(ev.leagueId)?.sport ?: Sport.OTHER)
     if (sides.size != 2) return
     val (a, h) = sides
-    val text = if (a.score == null || h.score == null) "${a.team.abbr} – ${h.team.abbr}"
+    val text = if (hideScores || a.score == null || h.score == null) "${a.team.abbr} – ${h.team.abbr}"
         else "${a.team.abbr} ${a.score} – ${h.score} ${h.team.abbr}"
     Row(
         Modifier.padding(start = 14.dp).clip(RoundedCornerShape(50)).background(Mui.Raised).padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
@@ -649,19 +672,11 @@ internal fun MuiMatchCard(
                     modifier = Modifier.align(Alignment.TopStart).padding(ch * 0.07f).clip(RoundedCornerShape(50)).background(Mui.accent).padding(horizontal = 8.dp, vertical = 2.dp))
                 else if (ev.state == GameState.LIVE) {
                     MuiLiveTag(Modifier.align(Alignment.TopStart).padding(ch * 0.07f), pill = true)
-                    if (!hideScores && sides.size == 2 && sides.all { !it.score.isNullOrBlank() }) {
-                        MuiText("${sides[0].score} – ${sides[1].score}", size = 12, strong = true,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(ch * 0.07f).clip(RoundedCornerShape(50))
-                                .background(Color(0xAD000000)).padding(horizontal = 8.dp, vertical = 2.dp))
-                    }
                 }
                 else if (badge != null) MuiText(badge, size = 12, weight = FontWeight.Bold, color = Color.White, maxLines = 1,
                     modifier = Modifier.align(Alignment.TopStart).padding(ch * 0.07f).clip(RoundedCornerShape(50)).background(Color(0xAD000000)).padding(horizontal = 8.dp, vertical = 2.dp))
                 if (reminded) Icon(Icons.Filled.NotificationsActive, null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(ch * 0.07f).size(ch * 0.14f))
-                if (league != null && !reminded) {
-                    val placement = if (!playing && ev.state == GameState.LIVE) Alignment.TopCenter else Alignment.TopEnd
-                    MatchCardLeagueMark(league, badges, ch, placement)
-                }
+                if (league != null) MatchCardLeagueMark(league, badges, ch, Alignment.TopCenter)
                 if (crests) {
                     // Both crests: centres at 25% and 75% of the width, 54% down, 52% of the height (over the darker half).
                     // The design's own placement: centres at 50% -/+ (crest spread x 50%) of the width (24% and 76%), 55.5% down.
@@ -687,7 +702,7 @@ internal fun MuiMatchCard(
             }
         }
         if (two) MuiText(caption, size = 16, strong = true, modifier = Modifier.padding(top = 8.dp), maxLines = 1)
-        Row(Modifier.padding(top = 4.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.padding(top = 4.dp).heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (day != null) MuiText(day, size = 13, color = Mui.Dim, maxLines = 1)
             if (tag != null) MuiText(tag, size = 12, weight = FontWeight.SemiBold, color = Mui.Text, maxLines = 1,
                 modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(5.dp)).background(Mui.Raised).padding(horizontal = 6.dp, vertical = 1.dp))
@@ -818,7 +833,7 @@ private fun LiveTodayRow(
     onMenu: (SportsEvent) -> Unit, onHighlight: (SportsEvent) -> Unit, focus: RowFocus,
 ) {
     GameRow(stringResource(Res.string.msp_your_teams_live_today), events, 0, matches, dates, use24h,
-        hideScores, badges, onGame, onMenu, onHighlight = onHighlight, focus = focus, rowKey = "today")
+        hideScores, badges, onGame, onMenu, onHighlight = onHighlight, focus = focus, rowKey = "today", mySportsHeading = true)
 }
 
 @Composable

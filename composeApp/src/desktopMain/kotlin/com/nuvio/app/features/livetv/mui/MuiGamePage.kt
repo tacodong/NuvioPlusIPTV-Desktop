@@ -10,9 +10,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -25,7 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.input.key.*
-import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.*
 import com.nuvio.app.features.livetv.sports.*
 import com.nuvio.app.features.livetv.ui.formatClock
@@ -42,6 +39,7 @@ internal val LocalGameArtwork = staticCompositionLocalOf { true }
 internal fun MuiGamePage(page: SportsGamePageData) {
     MuiTheme {
         MuiScale {
+            MuiReturnFocusOnClose()
             val ev = page.event
             val league = SportsCatalog.league(ev.leagueId)
             val sport = league?.sport ?: Sport.OTHER
@@ -49,7 +47,8 @@ internal fun MuiGamePage(page: SportsGamePageData) {
             val back = remember { FocusRequester() }
             val tabFocus = remember(ev.id) { mutableMapOf<String, FocusRequester>() }
             var delayMenu by remember { mutableStateOf(false) }
-            val close: () -> Unit = if (delayMenu) ({ delayMenu = false }) else page.previewClose ?: page.onBack
+            var sortMenu by remember { mutableStateOf(false) }
+            val close: () -> Unit = if (delayMenu) ({ delayMenu = false }) else if (sortMenu) ({ sortMenu = false }) else page.previewClose ?: page.onBack
             PlatformBackHandler(page.active && !page.modalOpen, close)
             var tabKey by rememberSaveable(ev.id) { mutableStateOf("watch") }
             var restoreTabFocus by rememberSaveable(ev.id) { mutableStateOf(false) }
@@ -57,7 +56,7 @@ internal fun MuiGamePage(page: SportsGamePageData) {
             val extraTabs = modernGameTabs(ev, page.extras, sides, page.table, page.hideScores, page.use24h)
             val tabKinds = modernTabKinds()
             val videoTitle = stringResource(Res.string.iptv_sports_replays_heading)
-            val tabOrder = listOf("overview", "timeline", "stats", "lineups", "form", "chance", "table", "info", "videos", "players")
+            val tabOrder = listOf("overview", "form", "table", "info", "players", "chance", "timeline", "stats", "lineups", "videos")
             val details = (page.tabs + extraTabs).distinctBy { it.title }
                 .filterNot { page.hideScores && tabKinds[it.title] in setOf("timeline", "stats", "form", "chance", "table", "players") }
                 .sortedBy { tab -> tabOrder.indexOf(if (tab.title == videoTitle) "videos" else tabKinds[tab.title]).let { if (it < 0) Int.MAX_VALUE else it } }
@@ -66,11 +65,11 @@ internal fun MuiGamePage(page: SportsGamePageData) {
             val state = page.listState
             val preview = page.videoSlot
             val header: @Composable (Boolean) -> Unit = { compact ->
-                GameHeader(ev, league, sides, sides.size == 2, page.use24h, page.hideScores,
+                GameHeader(ev, league, sides, sides.size == 2 && sport != Sport.TENNIS, page.use24h, page.hideScores,
                     page.onTeam, page.extras, page.table, page.now, compact)
             }
             val watchRows = SportsGameWatchRows(channel = { GameChannelRow(it) }, replay = { match, label, play -> HighlightsRow(match, label, play) },
-                heading = { title, count, controls -> GameChannelHeader(title, count, controls) })
+                heading = { title, count, controls -> GameChannelHeader(title, count, page.bestFirst, sortMenu, { sortMenu = !sortMenu }, controls) })
             LaunchedEffect(page.active, page.modalOpen) {
                 if (page.active && !page.modalOpen) {
                     if (!restoreTabFocus || !runCatching { tabFocus[tabs[tabIndex].title]?.requestFocus() ?: false }.getOrDefault(false)) {
@@ -79,22 +78,32 @@ internal fun MuiGamePage(page: SportsGamePageData) {
                 }
             }
             var fullTable by rememberSaveable(ev.id) { mutableStateOf(false) }
+            val places = if (!page.hideScores && sides.size == 2) {
+                val rows = page.table?.groups.orEmpty().flatMap { it.rows }
+                sides.mapNotNull { side -> rows.firstOrNull { row ->
+                    row.id == side.team.id || row.name.equals(side.team.name, ignoreCase = true) ||
+                        row.shortName.equals(side.team.name, ignoreCase = true)
+                }?.pos }.takeIf { it.size == 2 }
+            } else null
             val titleBlock: @Composable () -> Unit = {
                 Column {
-                    MuiText(safeGameTitle(ev, page.hideScores), size = 26, strong = true, maxLines = 2)
+                    val title = if (sides.size == 2 && !page.hideScores) {
+                        "${sides[0].team.name} ${if (sport.homeFirst) "vs" else "at"} ${sides[1].team.name}"
+                    } else safeGameTitle(ev, page.hideScores)
+                    MuiText(title, size = 26, strong = true, maxLines = 2)
                     val detail = listOfNotNull(page.extras?.venue,
-                        ev.displaySubtitle().takeUnless { page.hideScores },
+                        places?.let { stringResource(Res.string.msp_in_the_table, Standings.ordinal(it[0]), Standings.ordinal(it[1])) },
+                        ev.displaySubtitle().takeUnless { page.hideScores || sides.size == 2 },
                         if (sides.size != 2) startLabel(ev, page.use24h) else null).distinct().joinToString(" · ")
-                    if (detail.isNotEmpty()) MuiText(detail, size = 17, color = Mui.Dim, maxLines = 1)
+                    if (detail.isNotEmpty()) MuiText(detail, size = 17, color = Mui.Dim, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                     if (!page.hideScores && sides.size != 2) ev.about?.let { MuiText(it, size = 16, color = Mui.Dim, maxLines = 4) }
-                    if (ev.state == GameState.PRE && ev.broadcasts.isNotEmpty())
-                        MuiText(ev.broadcasts.joinToString(", "), size = 14, color = Mui.Dim, maxLines = 1)
                 }
             }
             val actionsBlock: @Composable () -> Unit = {
                 val delayAction = if (page.onScoreDelay != null) listOf(SportsGameAction("delay",
                     stringResource(Res.string.livetv_sports_score_delay)) { delayMenu = true }) else emptyList()
-                GameActions(page.actions + delayAction)
+                val order = listOf("reminder", "switch", "record", "start", "alerts", "pin", "follow", "watch", "fix", "preview", "multiview", "table", "region", "delay")
+                GameActions((page.actions + delayAction).sortedBy { order.indexOf(it.kind).takeIf { i -> i >= 0 } ?: order.size })
             }
             val tabBar: @Composable () -> Unit = {
                 GameHorizontalRow(Modifier.testTag("desktop-game-tabs"), 8.dp) {
@@ -119,7 +128,7 @@ internal fun MuiGamePage(page: SportsGamePageData) {
                             onFocusChange = { if (it && MuiInput.keyboard) { restoreTabFocus = true; pick() } }, onClick = { focus.requestFocus(); pick() })
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Mui.Line))
+                Box(Modifier.fillMaxWidth().padding(top = 3.dp).height(1.dp).background(Mui.Line))
             }
             val content: LazyListScope.() -> Unit = {
                 if (tabIndex == 0) page.watchOn(this, watchRows)
@@ -131,43 +140,38 @@ internal fun MuiGamePage(page: SportsGamePageData) {
                     }
                 }
             }
-            BoxWithConstraints(Modifier.fillMaxSize().background(Mui.Card).onPreviewKeyEvent {
-                if (page.active && !page.modalOpen && it.key == Key.Escape && it.type == KeyEventType.KeyDown) { close(); true } else false
-            }.muiInput()) {
-                val wide = maxWidth * LocalMuiK.current >= 1100.dp
-                Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        MuiPill(page.backLabel, false, height = 38.dp, requester = back, vector = Icons.AutoMirrored.Filled.ArrowBack, onClick = page.onBack)
-                        Spacer(Modifier.weight(1f))
-                        FullscreenActionButton(buttonSize = 30.dp, iconSize = 17.dp, contentColor = Mui.Dim)
-                    }
-                    if (page.games.size >= 2) GamesStrip(page.games, ev.id, page.hideScores, page.use24h, page.onPickGame)
-                    // Keep one player attachment when tabs or window size change.
-                    if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        Column(Modifier.weight(0.95f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            header(false)
-                            titleBlock()
-                            preview?.let { it(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))) }
-                            actionsBlock()
-                            if (preview == null) GameSummary(page, sides, tabKinds[tabs[tabIndex].title])
-                        }
-                        MuiGamePanelCard(Modifier.weight(1.05f).fillMaxHeight()) {
-                            Column(Modifier.fillMaxSize().padding(12.dp)) {
-                                tabBar()
-                                GameDetailList(state, Modifier.weight(1f), content)
+            Box(Modifier.fillMaxSize()) {
+                MuiGameDrawer(page.active && !page.modalOpen, close, if (sortMenu || delayMenu) close else page.onBack) {
+                    Column(Modifier.fillMaxSize()) {
+                        // Keep the player outside the lazy list and at one composition site across resizes.
+                        if (preview != null) BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 28.dp, top = 24.dp, end = 28.dp)) {
+                            val videoWidth = minOf(330.dp, (maxWidth - 14.dp) / 2f)
+                            Row(Modifier.fillMaxWidth().height(videoWidth * 9f / 16f),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                preview(Modifier.width(videoWidth).fillMaxHeight().clip(RoundedCornerShape(18.dp)))
+                                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { header(true) }
                             }
                         }
-                    } else {
-                        if (preview != null) Row(Modifier.fillMaxWidth().height(186.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Box(Modifier.weight(1f).fillMaxHeight()) { preview(Modifier.fillMaxSize()) }
-                            Box(Modifier.weight(1f).fillMaxHeight()) { header(true) }
-                        }
-                        GameDetailList(state, Modifier.weight(1f)) {
+                        GameDetailList(state, Modifier.weight(1f), preview != null) {
                             if (preview == null) item("head") { header(false) }
                             item("title") { titleBlock() }
                             item("actions") { actionsBlock() }
                             item("tabs") { tabBar() }
                             content()
+                            if (page.games.size >= 2) item("games") {
+                                GamesStrip(page.games, ev.id, page.hideScores, page.use24h, page.onPickGame)
+                            }
+                        }
+                    }
+                    Row(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FullscreenActionButton(buttonSize = 22.dp, iconSize = 14.dp, contentColor = Mui.Dim)
+                        MuiFocusBox(Modifier.size(24.dp), requester = back, shape = CircleShape, scale = 1f,
+                            onClick = if (sortMenu || delayMenu) close else page.onBack) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                androidx.compose.material3.Icon(Icons.Filled.Close, stringResource(Res.string.action_close),
+                                    tint = Mui.Text, modifier = Modifier.size(15.dp))
+                            }
                         }
                     }
                 }
@@ -228,15 +232,14 @@ private fun GameActions(actions: List<SportsGameAction>) {
                 "follow" -> stringResource(if (action.selected) Res.string.msp_following_team else Res.string.msp_follow_team, action.label)
                 else -> action.label
             }
-            if (action.kind == "watch") MuiPill(action.label, true, vector = icon, onClick = action.onClick)
-            else {
+            run {
                 val interaction = remember { MutableInteractionSource() }
                 val hovered by interaction.collectIsHoveredAsState()
                 LaunchedEffect(hovered, label) {
                     if (hovered) hoveredLabel = label else if (hoveredLabel == label) hoveredLabel = null
                 }
                 MuiActionRound(icon, label, modifier = Modifier.testTag("game-action:${action.kind}").hoverable(interaction),
-                    size = 46.dp, selected = action.selected, onClick = action.onClick)
+                    size = 46.dp, tint = Mui.Live.takeIf { action.kind == "record" }, selected = action.selected, onClick = action.onClick)
             }
         }
     }
@@ -279,8 +282,8 @@ private fun GameHeader(
                 Row(Modifier.fillMaxSize().padding(horizontal = 26.dp), verticalAlignment = Alignment.CenterVertically) {
                     PreTeam(sides[0], pre[sides[0].team.id], Modifier.weight(1f), onTeam)
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (ev.hasTime) MuiText(formatClock(ev.startMs, use24h), size = 26, weight = FontWeight.Black)
-                        else MuiText(startLabel(ev, use24h), size = 20, weight = FontWeight.Black)
+                        if (ev.hasTime) MuiText(formatClock(ev.startMs, use24h), size = 26, weight = FontWeight.Normal)
+                        else MuiText(startLabel(ev, use24h), size = 20, weight = FontWeight.Normal)
                         if (ev.hasTime) MuiText(gameCountdown(ev.startMs, now), size = 14, weight = FontWeight.SemiBold, color = Color(0xFFE3E7EE))
                         Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 4.dp)) {
                             MuiText(league?.name ?: "", size = 12, weight = FontWeight.SemiBold)
@@ -298,7 +301,7 @@ private fun GameHeader(
             return
         }
     }
-    Box(Modifier.fillMaxWidth().height(if (compact) 186.dp else 130.dp).clip(RoundedCornerShape(22.dp)).sportsGradient(c1, c2)) {
+    Box(Modifier.fillMaxWidth().then(if (compact) Modifier.fillMaxHeight() else Modifier.height(130.dp)).clip(RoundedCornerShape(22.dp)).sportsGradient(c1, c2)) {
         Row(Modifier.fillMaxSize().padding(horizontal = if (compact) 20.dp else 32.dp), verticalAlignment = Alignment.CenterVertically) {
             GameCrest(sides[0].team, if (compact) 64.dp else 80.dp, onTeam)
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -308,8 +311,8 @@ private fun GameHeader(
                     GameState.POST -> MuiText((if (hideScores) stringResource(Res.string.livetv_sports_final) else cornerStatus(ev, use24h, false)).uppercase(Locale.getDefault()), size = 15, strong = true, color = Color(0xFFE6E8EC))
                     GameState.OFF -> MuiText(cornerStatus(ev, use24h, hideScores), size = 15, strong = true, color = Color(0xFFE6E8EC))
                 }
-                if (ev.hasScore && !hideScores) MuiText("${sides[0].score} – ${sides[1].score}", size = if (compact) 38 else 46, weight = FontWeight.Black)
-                else if (ev.state != GameState.PRE) MuiText(stringResource(Res.string.modern_game_versus), size = 30, weight = FontWeight.Black)
+                if (ev.hasScore && !hideScores) MuiText("${sides[0].score} – ${sides[1].score}", size = 46, weight = FontWeight.Normal)
+                else MuiText(stringResource(Res.string.modern_game_versus), size = 30, weight = FontWeight.Normal)
                 Row(
                     Modifier.clip(RoundedCornerShape(50)).background(Color(0xCC000000)).padding(horizontal = 14.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -330,7 +333,7 @@ private fun PreTeam(side: Side, t: PreGameTeam?, modifier: Modifier, onTeam: (Te
         if (!end) { GameCrest(side.team, 72.dp, onTeam); Spacer(Modifier.width(14.dp)) }
         if (t != null && !t.isEmpty) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                t.place?.let { Column { PreLabel(stringResource(Res.string.iptv_sports_table_fallback)); MuiText(it.toString(), size = 17, weight = FontWeight.Black) } }
+                t.place?.let { Column { PreLabel(stringResource(Res.string.iptv_sports_table_fallback)); MuiText(Standings.ordinal(it), size = 17) } }
                 t.win?.let { Column { PreLabel(stringResource(Res.string.iptv_sports_win_label)); MuiText("${Math.round(it)}%", size = 17, weight = FontWeight.Black) } }
             }
             t.form?.takeIf { it.isNotEmpty() }?.let { f ->
@@ -364,10 +367,10 @@ private fun scoreDelayText(seconds: Int): String = when {
 }
 
 @Composable
-private fun GameDetailList(state: LazyListState, modifier: Modifier, content: LazyListScope.() -> Unit) {
+private fun GameDetailList(state: LazyListState, modifier: Modifier, hasPreview: Boolean, content: LazyListScope.() -> Unit) {
     Box(modifier.fillMaxWidth()) {
         LazyColumn(state = state, modifier = Modifier.fillMaxSize().testTag("desktop-game-content"),
-            contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = if (hasPreview) 12.dp else 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
         NuvioDesktopVerticalScrollbar(state, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
     }
 }
