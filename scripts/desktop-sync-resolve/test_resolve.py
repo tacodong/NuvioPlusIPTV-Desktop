@@ -502,6 +502,8 @@ class RunTests(unittest.TestCase):
             self.job.gradle_checks(self.root, {}, 0)
         self.assertEqual([call.args[0][-1] for call in command.call_args_list],
                          [f":composeApp:{task}" for task in (*resolve.CHECKS[:3], "desktopTest", resolve.CHECKS[3])])
+        full = ["-Pnuvio.android.distribution=full" in call.args[0] for call in command.call_args_list]
+        self.assertEqual(full, [False] * 4 + [True])
         self.assertTrue(self.job.status["desktop_test_retried"])
         self.assertTrue(self.job.status["desktop_test_passed_on_retry"])
 
