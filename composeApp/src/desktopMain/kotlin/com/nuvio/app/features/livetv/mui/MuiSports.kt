@@ -379,7 +379,7 @@ private fun MyRows(
     SportsColumn(spacing = 12.dp, state = scroll) {
         if (hero != null && !showingPreview) item("spotlight") {
             MuiFocusBox(shape = RoundedCornerShape(20.dp), scale = 1f, onLong = { onMenu(hero) }, onClick = { onGame(hero) }) {
-                MuiMySpotlight(hero, follows, matches, use24h, settings.hideScores, Modifier.padding(end = 36.dp))
+                MuiMySpotlight(hero, follows, matches, use24h, settings.hideScores, Modifier.padding(end = 8.dp))
             }
         }
         if (follows.isEmpty) item("pick") { MuiPill(stringResource(Res.string.mfo_pick_your_teams), false, onClick = onPick) }
