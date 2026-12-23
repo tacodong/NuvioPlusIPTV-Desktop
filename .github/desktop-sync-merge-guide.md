@@ -7,6 +7,7 @@ The `desktop` branch is homelessbrian's Nuvio + IPTV (`dev`) merged with Nuvio D
 - Merge Nuvio + IPTV `dev` first ("Merge Nuvio + IPTV dev into desktop"), then Nuvio Desktop `Dev` ("Merge Nuvio Desktop Dev into desktop"), as two merge commits.
 - Keep both sides' features. Where they disagree about shared mobile behaviour, take upstream's, except for the Mac work listed below.
 - When upstream rewrote a function or screen we had changed, start from upstream's new version and re-apply our change to it, rather than keeping our old copy.
+- Files under `.github/`: keep `desktop`'s version of a conflicting file, and leave files we deleted deleted. Then check whether upstream's change is worth taking.
 - String resource files: keep every key from both sides, with no duplicate keys.
 - The result must build: `./gradlew :composeApp:compileKotlinDesktop`.
 
