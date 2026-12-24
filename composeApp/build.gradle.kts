@@ -696,6 +696,7 @@ val generateRuntimeConfigs = tasks.register<GenerateRuntimeConfigsTask>("generat
 
 val isMacHost = System.getProperty("os.name").contains("mac", ignoreCase = true)
 val isWindowsHost = System.getProperty("os.name").contains("win", ignoreCase = true)
+val macosSpeechBridgeSource = layout.projectDirectory.file("src/desktopMain/native/macos/speech_bridge.mm")
 val macosPlayerBridgeSource = layout.projectDirectory.file("src/desktopMain/native/macos/player_bridge.mm")
 val macosLibmpvHeaders = layout.projectDirectory.dir("src/desktopMain/native/macos/include")
 fun normalizedMacosArch(value: String): String =
@@ -772,6 +773,7 @@ val macosPlayerBridgeCommand = if (missingMacosPlayerBridgeInputs.isNotEmpty()) 
           -isysroot "${'$'}{SDKROOT}" \
           -mmacosx-version-min=12.0 \
           ${shellQuote(macosPlayerBridgeSourceFile.absolutePath)} \
+          ${shellQuote(macosSpeechBridgeSource.asFile.absolutePath)} \
           -o ${shellQuote(macosPlayerBridgeOutputFile.absolutePath)} \
           -I${shellQuote("$macosPlayerBridgeJavaHome/include")} \
           -I${shellQuote("$macosPlayerBridgeJavaHome/include/darwin")} \
@@ -787,6 +789,8 @@ val macosPlayerBridgeCommand = if (missingMacosPlayerBridgeInputs.isNotEmpty()) 
           -framework Metal \
           -framework Security \
           -framework MediaPlayer \
+          -framework Speech \
+          -framework AVFoundation \
           -lswiftCompatibility56 \
           -lswiftCompatibilityConcurrency \
           -lswiftCompatibilityPacks \
@@ -799,7 +803,7 @@ val macosPlayerBridgeCommand = if (missingMacosPlayerBridgeInputs.isNotEmpty()) 
 val buildMacosPlayerBridge = tasks.register<Exec>("buildMacosPlayerBridge") {
     notCompatibleWithConfigurationCache("Builds a host-local player bridge against the bundled macOS libmpv runtime.")
     enabled = isMacHost
-    inputs.file(macosPlayerBridgeSource)
+    inputs.files(macosPlayerBridgeSource, macosSpeechBridgeSource)
     inputs.file(bundledMacosLibmpvDylib)
     inputs.dir(macosLibmpvHeaders)
     outputs.file(macosPlayerBridgeOutput)
@@ -849,11 +853,11 @@ val windowsPlayerBridgeArch = when (System.getProperty("os.arch").lowercase()) {
     "x86" -> "x86"
     else -> "x64"
 }
+val windowsSpeechBridgeSource = layout.projectDirectory.file("src/desktopMain/native/windows/speech_bridge.cpp")
 val windowsPlayerBridgeSource = layout.projectDirectory.file("src/desktopMain/native/windows/player_bridge.cpp")
 val windowsPlayerBridgeOutput = layout.buildDirectory.file("native/windows/player_bridge.dll")
 val windowsPlayerBridgeImportLib = layout.buildDirectory.file("native/windows/player_bridge.lib")
 val windowsPlayerBridgePdb = layout.buildDirectory.file("native/windows/player_bridge.pdb")
-val windowsPlayerBridgeObj = layout.buildDirectory.file("native/windows/player_bridge.obj")
 val windowsPlayerBridgeScript = layout.buildDirectory.file("native/windows/build-player-bridge.bat")
 val windowsPlayerRuntimeOutput = layout.buildDirectory.dir("native/windows-runtime")
 if (isWindowsHost) {
@@ -929,7 +933,6 @@ val windowsPlayerBridgeCommand = if (missingWindowsPlayerBridgeInputs.isNotEmpty
     val outputFile = windowsPlayerBridgeOutput.get().asFile
     val importLibFile = windowsPlayerBridgeImportLib.get().asFile
     val pdbFile = windowsPlayerBridgePdb.get().asFile
-    val objFile = windowsPlayerBridgeObj.get().asFile
     val javaIncludeDir = File(windowsPlayerBridgeJavaHome, "include")
     val javaWin32IncludeDir = File(javaIncludeDir, "win32")
     val compileCommand = listOf(
@@ -944,10 +947,11 @@ val windowsPlayerBridgeCommand = if (missingWindowsPlayerBridgeInputs.isNotEmpty
         "/DWIN32_LEAN_AND_MEAN",
         "/permissive-",
         cmdQuote(sourceFile.absolutePath),
+        cmdQuote(windowsSpeechBridgeSource.asFile.absolutePath),
         "/I${cmdQuote(javaIncludeDir.absolutePath)}",
         "/I${cmdQuote(javaWin32IncludeDir.absolutePath)}",
         "/I${cmdQuote(windowsWebView2IncludeDir.absolutePath)}",
-        "/Fo${cmdQuote(objFile.absolutePath)}",
+        "/Fo${cmdQuote(outputFile.parentFile.absolutePath.replace('\\', '/') + "/")}",
         "/Fd${cmdQuote(pdbFile.absolutePath)}",
         "/Fe${cmdQuote(outputFile.absolutePath)}",
         "/link",
@@ -956,6 +960,7 @@ val windowsPlayerBridgeCommand = if (missingWindowsPlayerBridgeInputs.isNotEmpty
         "/IMPLIB:${cmdQuote(importLibFile.absolutePath)}",
         cmdQuote(windowsWebView2LoaderLib.absolutePath),
         "Ole32.lib",
+        "windowsapp.lib",
         "User32.lib",
         "Gdi32.lib",
         "Dwmapi.lib",
@@ -1005,7 +1010,7 @@ val windowsPlayerBridgeCommand = if (missingWindowsPlayerBridgeInputs.isNotEmpty
 val buildWindowsPlayerBridge = tasks.register<Exec>("buildWindowsPlayerBridge") {
     notCompatibleWithConfigurationCache("Builds a host-local player bridge against WebView2 and libmpv for Windows.")
     enabled = isWindowsHost
-    inputs.file(windowsPlayerBridgeSource)
+    inputs.files(windowsPlayerBridgeSource, windowsSpeechBridgeSource)
     if (windowsWebView2IncludeDir.exists()) {
         inputs.dir(windowsWebView2IncludeDir)
     }
@@ -1015,7 +1020,12 @@ val buildWindowsPlayerBridge = tasks.register<Exec>("buildWindowsPlayerBridge") 
     outputs.file(windowsPlayerBridgeOutput)
     outputs.file(windowsPlayerBridgeImportLib)
     outputs.file(windowsPlayerBridgePdb)
-    onlyIf { !windowsPlayerBridgeOutput.get().asFile.exists() }
+    // Reuse an existing DLL unless a bridge source is newer (the speech bridge joined the same DLL).
+    onlyIf {
+        val output = windowsPlayerBridgeOutput.get().asFile
+        !output.exists() || listOf(windowsPlayerBridgeSource, windowsSpeechBridgeSource)
+            .any { it.asFile.lastModified() > output.lastModified() }
+    }
     commandLine(windowsPlayerBridgeCommand)
 }
 
@@ -1711,6 +1721,10 @@ compose.desktop {
                 iconFile.set(project.file("src/desktopMain/resources/icons/nuvio-app-icon-transparent.icns"))
                 infoPlist {
                     extraKeysRawXml = """
+                        <key>NSMicrophoneUsageDescription</key>
+                        <string>Nuvio uses the microphone when you start voice search.</string>
+                        <key>NSSpeechRecognitionUsageDescription</key>
+                        <string>Nuvio uses speech recognition to turn your voice into a search query.</string>
                         <key>CFBundleURLTypes</key>
                         <array>
                             <dict>
@@ -1726,6 +1740,7 @@ compose.desktop {
                     """.trimIndent()
                 }
                 if (macosSigningIdentity != null) {
+                    entitlementsFile.set(project.file("src/desktopMain/native/macos/entitlements.plist"))
                     signing {
                         sign.set(true)
                         identity.set(macosSigningIdentity)

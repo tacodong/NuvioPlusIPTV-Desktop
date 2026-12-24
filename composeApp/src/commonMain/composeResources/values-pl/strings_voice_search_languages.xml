@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from TV strings_voice_search_languages.xml; the desktop picker uses a dropdown. -->
+<resources>
+    <string name="voice_search_language_auto">Auto</string>
+    <string name="voice_search_language_device">Język urządzenia</string>
+    <string name="voice_search_languages_title">Języki wyszukiwania głosowego</string>
+    <string name="voice_search_languages_subtitle">Wybierz języki, w których wyszukujesz.</string>
+    <string name="cd_voice_search_language">Język wyszukiwania głosowego: %1$s</string>
+    <string name="voice_search_language_unsupported">To urządzenie nie rozpoznaje języka: %1$s. Wybierz inny język lub dodaj go w ustawieniach głosowych urządzenia.</string>
+</resources>

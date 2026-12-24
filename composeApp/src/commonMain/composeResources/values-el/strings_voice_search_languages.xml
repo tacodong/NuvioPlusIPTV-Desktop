@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from TV strings_voice_search_languages.xml; the desktop picker uses a dropdown. -->
+<resources>
+    <string name="voice_search_language_auto">Αυτόματα</string>
+    <string name="voice_search_language_device">Γλώσσα συσκευής</string>
+    <string name="voice_search_languages_title">Γλώσσες φωνητικής αναζήτησης</string>
+    <string name="voice_search_languages_subtitle">Επιλέξτε τις γλώσσες στις οποίες κάνετε αναζήτηση.</string>
+    <string name="cd_voice_search_language">Γλώσσα φωνητικής αναζήτησης: %1$s</string>
+    <string name="voice_search_language_unsupported">Αυτή η συσκευή δεν μπορεί να αναγνωρίσει %1$s. Επιλέξτε άλλη γλώσσα ή προσθέστε τη στις ρυθμίσεις φωνής της συσκευής.</string>
+</resources>
