@@ -1,0 +1,113 @@
+/* Android TV Modern play bar and panels. Only used while playing a live channel. */
+.modern-live-tv { position:absolute; inset:0; z-index:3; pointer-events:none; color:#fff; font-size:15px; }
+.modern-live-tv [hidden], .modern-live-tv[hidden] { display:none !important; }
+.modern-live-bar { position:absolute; inset:auto 0 0; padding:30px 40px 16px; display:grid; gap:9px; box-sizing:border-box; pointer-events:auto; transition:opacity .22s, visibility .22s; background:linear-gradient(transparent, #000b 26%, #000f); }
+.modern-live-bar.modern-live-bar-hidden { opacity:0; visibility:hidden; pointer-events:none; }
+.modern-live-bar.modern-live-glass { inset:auto 18px 18px; padding:14px 18px; border:1px solid #ffffff24; border-radius:20px; background:var(--ml-bg); }
+.modern-live-head, .modern-live-meta, .modern-live-actions, .modern-live-tabs, .modern-live-quick { display:flex; align-items:center; gap:10px; min-width:0; }
+.modern-live-meta { justify-content:space-between; font-size:12px; color:#fffd; }
+.modern-live-name, .modern-live-now, .modern-live-next, .modern-live-card span:last-child, .modern-live-copy strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.modern-live-copy { min-width:0; display:grid; gap:3px; flex:1; }
+.modern-live-head strong { font-size:15px; }
+.modern-live-now, .modern-live-tag { font-size:12px; color:#ffffffb8; }
+.modern-live-tag, .modern-live-pages .modern-live-pill { padding:4px 8px; background:#ffffff19; border-radius:7px; }
+.modern-live-progress { width:100%; height:4px; appearance:none; border:0; border-radius:8px; background:#ffffff38; accent-color:var(--ml-accent); }
+.modern-live-progress::-webkit-progress-bar { background:#ffffff38; border-radius:8px; }
+.modern-live-progress::-webkit-progress-value { background:var(--ml-accent); border-radius:8px; }
+.modern-live-logo { display:grid; place-items:center; flex:0 0 44px; position:relative; overflow:hidden; width:44px; height:32px; border-radius:7px; background:#ffffff19; font-weight:700; font-size:12px; }
+.modern-live-logo img { position:absolute; inset:0; margin:auto; width:86%; height:82%; object-fit:contain; background:var(--ml-card); }
+.modern-live-actions, .modern-live-quick, .modern-live-tabs { overflow-x:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:3px; }
+.modern-live-actions { min-height:48px; padding-top:22px; margin-top:-8px; }
+.modern-live-tv button { box-sizing:border-box; border:1px solid transparent; border-radius:8px; color:inherit; background:var(--ml-card); cursor:pointer; font:inherit; flex-shrink:0; }
+.modern-live-tv button:hover, .modern-live-tv button:focus-visible { border-color:var(--ml-accent); outline:none; }
+.modern-live-tv button[aria-current=true], .modern-live-tv button[aria-pressed=true] { border-color:var(--ml-accent); }
+.modern-live-tv .modern-live-icon { width:43px; height:40px; position:relative; font-size:19px; font-weight:700; }
+.modern-live-tooltip { position:absolute; z-index:1; display:none; bottom:100%; left:0; white-space:nowrap; padding:3px 6px; font-size:12px; background:var(--ml-card); border-radius:5px; pointer-events:none; }
+.modern-live-tv button:is(:hover,:focus-visible) .modern-live-tooltip { display:block; }
+.modern-live-tv .modern-live-card { display:flex; align-items:center; gap:8px; width:157px; padding:6px; text-align:start; font-size:12px; }
+.modern-live-panel-open { background: #0004; }
+.modern-live-panel { position:absolute; inset:5vh 3vw 5vh auto; width:min(460px, 90vw); box-sizing:border-box; display:flex; flex-direction:column; gap:10px; padding:16px; pointer-events:auto; background:var(--ml-bg); border:1px solid #ffffff24; border-radius:20px; }
+.modern-live-panel-head { display:flex; align-items:center; justify-content:space-between; flex:0 0 auto; gap:12px; }
+.modern-live-panel-head strong { font-size:20px; }
+.modern-live-panel-head .modern-live-pill, .modern-live-list-line .modern-live-pill { position:relative; }
+.modern-live-panel-head .modern-live-tooltip, .modern-live-list-line .modern-live-tooltip { inset:auto 0 100% auto; }
+.modern-live-tv .modern-live-pill { padding:6px 10px; white-space:nowrap; }
+.modern-live-pages { display:flex; gap:8px; justify-content:flex-end; }
+.modern-live-list, .modern-live-details, .modern-live-menu { overflow:auto; min-height:0; overscroll-behavior:contain; scrollbar-width:thin; }
+.modern-live-list-line { display:flex; align-items:stretch; gap:5px; margin:0 0 5px; content-visibility:auto; contain-intrinsic-size:auto 53px; }
+.modern-live-list-row { display:flex; flex:1 1 auto !important; min-width:0; align-items:center; gap:10px; text-align:start; padding:8px; }
+.modern-live-heading { padding:8px 0; color:var(--ml-accent); font-size:13px; font-weight:700; }
+.modern-live-menu { display:grid; gap:7px; }
+.modern-live-menu-item { padding:10px; text-align:start; }
+.modern-live-score, .modern-live-goal { position:absolute; top:16px; left:26px; padding:10px 14px; border-radius:10px; max-width:320px; border:1px solid #ffffff26; background:#101012f1; }
+.modern-live-goal { display:grid; gap:4px; border-color:var(--ml-accent); }
+.modern-live-goal strong { color:var(--ml-accent); }
+@media (max-width:1050px) { .modern-live-bar { padding-inline:22px; } }
+.player.modern-live-active .progress { display:none !important; }
+.modern-live-action-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.modern-live-action-row .volume-control { pointer-events:auto; flex-shrink:0; }
+.player.modern-live-active .top-gradient { opacity:.35; }
+.modern-live-head { display:grid; grid-template-columns:minmax(145px, 30%) minmax(0, 1fr) auto; gap:18px; }
+.modern-live-station { display:flex; align-items:center; gap:15px; min-width:0; }
+.modern-live-station .modern-live-logo { width:56px; height:46px; flex-basis:56px; }
+.modern-live-head strong { font-size:clamp(18px, 2.1vw, 26px); }
+.modern-live-quality, .modern-live-times { color:#ffffffba; font-size:14px; }
+.modern-live-times { white-space:nowrap; }
+.modern-live-epg { display:grid; align-items:center; grid-template-columns:76px 60px minmax(0,1fr); gap:10px; font-size:clamp(14px,1.3vw,19px); }
+.modern-live-epg + .modern-live-epg { margin-top:6px; opacity:.72; }
+.modern-live-epg-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.modern-live-epg .modern-live-tag { color:inherit; text-align:center; font-size:11px; font-weight:700; text-transform:uppercase; }
+.modern-live-current .modern-live-tag { background:#b72f4b; }
+.modern-live-timeline { position:relative; z-index:1; display:flex; align-items:center; min-height:10px; }
+.modern-live-timeline .scrub { position:static; margin:0; width:100%; --theme-accent-gradient:linear-gradient(var(--ml-accent),var(--ml-accent)); }
+.modern-live-tv .modern-live-icon { border-radius:50%; width:44px; height:44px; display:grid; place-items:center; }
+.modern-live-tv button svg { height:22px; width:22px; fill:currentColor; display:block; }
+.modern-live-tv .modern-live-pill svg { width:18px; height:18px; }
+.modern-live-bar:not(.modern-live-glass) .modern-live-icon { background:transparent; }
+.modern-live-panel { inset:0 0 0 auto; width:min(420px, 93vw); border:0; border-radius:0; background:var(--ml-card); padding:22px 16px; }
+.modern-live-panel.modern-live-backups { width:min(380px, 93vw); }
+.modern-live-panel button { background:var(--ml-bg); }
+.modern-live-panel .modern-live-tabs { flex:0 0 auto; }
+.modern-live-list { flex:1 1 auto; }
+.modern-live-virtual-rows { position:relative; }
+.modern-live-list-line { position:absolute; inset-inline:0; height:59px; }
+.modern-live-row-tag { font-size:11px; color:var(--ml-accent); flex:0 1 auto; max-width:21%; min-width:0; text-align:end; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.modern-live-row-quality { flex:0 0 auto; color:var(--ml-accent); font-size:11px; }
+.modern-live-menu { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.modern-live-menu-item { display:flex; align-items:center; gap:8px; min-height:45px; }
+.modern-live-menu-item svg { flex:0 0 22px; }
+.modern-live-menu-item.modern-live-gear-tile { min-height:70px; align-items:flex-start; flex-direction:column; }
+.modern-live-menu-item.modern-live-menu-style { grid-column:1 / -1; }
+.modern-live-edit { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.modern-live-edit input { grid-column:1 / -1; min-width:0; border:1px solid #ffffff26; border-radius:8px; color:inherit; background:var(--ml-bg); padding:10px; font:inherit; }
+.modern-live-edit input:focus { outline:1px solid var(--ml-accent); }
+.modern-live-edit button:disabled { opacity:.45; cursor:default; }
+.modern-live-option-channel { color:#ffffffbd; }
+.modern-live-goal { pointer-events:none; cursor:inherit; }
+.modern-live-bar { grid-template-columns:minmax(0, 1fr); min-width:0; max-width:100%; }
+.modern-live-action-row { min-width:0; max-width:100%; }
+.modern-live-actions { flex:1 1 auto; min-width:0; }
+.modern-live-action-row .volume-control { position:relative; }
+.modern-live-volume-compact .volume-button { margin:0; width:44px; }
+.modern-live-volume-compact .volume-slider { position:absolute; right:0; bottom:100%; width:144px; max-width:50vw; height:30px; padding:0 8px; border-radius:8px; background:var(--ml-card); opacity:0; pointer-events:none; }
+.modern-live-volume-compact .volume-control:is(:hover,:focus-within) .volume-slider { opacity:1; pointer-events:auto; }
+@media (max-width:480px) {
+  .modern-live-bar { padding:10px 10px 6px; gap:5px; }
+  .modern-live-bar.modern-live-glass { inset:auto 4px 4px; padding:8px 6px; }
+  .modern-live-head { grid-template-columns:minmax(0, 1fr); gap:3px; }
+  .modern-live-station .modern-live-logo { width:38px; height:28px; flex-basis:38px; }
+  .modern-live-station .modern-live-copy { display:flex; align-items:center; gap:6px; }
+  .modern-live-epg { grid-template-columns:53px 45px minmax(0,1fr); gap:5px; }
+  .modern-live-epg + .modern-live-epg { margin-top:1px; }
+  .modern-live-times { display:none; }
+  .modern-live-actions { gap:4px; min-height:36px; padding-top:4px; margin-top:0; }
+  .modern-live-tv .modern-live-icon, .modern-live-volume-compact .volume-button { width:34px; height:34px; }
+}
+@media (max-height:250px) { .modern-live-bar :is(.modern-live-quick,.modern-live-tabs) { display:none; } }
+.modern-live-actions > button[data-modern-action="more"] .modern-live-tooltip { left:auto; right:0; }
+@media (max-width:480px) {
+  .modern-live-score, .modern-live-goal { top:4px; left:8px; padding:4px 8px; font-size:12px; max-width:48vw; }
+  .player.modern-live-active .header { top:4px; }
+  .player.modern-live-active .header-button { width:30px; height:30px; }
+  .player.modern-live-active .header-button svg { width:17px; height:17px; }
+}

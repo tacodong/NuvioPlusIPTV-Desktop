@@ -5,6 +5,9 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import com.nuvio.app.controller.ControllerFocusEngine
 import com.nuvio.app.controller.ControllerManager
+import com.nuvio.app.features.livetv.ui.musicSettingsContent
+import com.nuvio.app.features.livetv.ui.nuTubeSettingsContent
+import com.nuvio.app.phoneMenuSettingsContent
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.ui.FocusPresence
 import com.nuvio.app.core.ui.nuvioDesktopDragScroll
@@ -116,6 +119,7 @@ import com.nuvio.app.navigation.LocalUseNativeNavigation
 import com.nuvio.app.features.party.PartyRepository
 import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.isIos
+import com.nuvio.app.features.downloads.downloadsSettingsContent
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_settings_page_root
 import kotlinx.coroutines.delay
@@ -149,6 +153,10 @@ private fun SettingsPage.isEnabledByPolicy(): Boolean =
         SettingsPage.PlaybackPlayer -> playerSelectionAvailable
         SettingsPage.PlaybackBuffer -> !isIos && !isDesktop
         SettingsPage.Notifications -> AppFeaturePolicy.notificationsEnabled
+        SettingsPage.NuTube -> com.nuvio.app.features.livetv.ui.MediaPages.videosAvailable
+        SettingsPage.Music -> com.nuvio.app.features.livetv.ui.MediaPages.available
+        SettingsPage.PhoneMenu -> com.nuvio.app.PhoneMenu.supported
+        SettingsPage.Downloads -> !isIos
         else -> true
     }
 
@@ -706,6 +714,7 @@ private fun MobileSettingsScreen(
         val watchPartyRowClick = watchPartyRow(onWatchPartyClick)
         SettingsSearchLanding(settingTitle, listState, headerPadding = if (showInternalHeader) 68.dp else 0.dp) {
         NuvioScreen(
+            titleAddsStatusBar = showInternalHeader,
             modifier = Modifier.nestedScroll(rootSearchRevealConnection),
             topPadding = if (topChromePadding != null) 0.dp else null,
             listState = listState,
@@ -925,6 +934,10 @@ private fun MobileSettingsScreen(
                     isTablet = false,
                     onOpenSync = ::launchSharingSync,
                 )
+                SettingsPage.NuTube -> nuTubeSettingsContent(isTablet = false)
+                SettingsPage.Music -> musicSettingsContent(isTablet = false)
+                SettingsPage.PhoneMenu -> phoneMenuSettingsContent(isTablet = false)
+                SettingsPage.Downloads -> downloadsSettingsContent(isTablet = false)
             }
         }
         }
@@ -1200,6 +1213,10 @@ private fun TabletSettingsScreen(
                                 isTablet = true,
                                 onOpenSync = ::launchSharingSync,
                             )
+                            SettingsPage.NuTube -> nuTubeSettingsContent(isTablet = true)
+                            SettingsPage.Music -> musicSettingsContent(isTablet = true)
+                            SettingsPage.PhoneMenu -> phoneMenuSettingsContent(isTablet = true)
+                            SettingsPage.Downloads -> downloadsSettingsContent(isTablet = true)
                             SettingsPage.Sharing -> sharingSettingsContent(
                                 sharingState,
                                 isTablet = true,

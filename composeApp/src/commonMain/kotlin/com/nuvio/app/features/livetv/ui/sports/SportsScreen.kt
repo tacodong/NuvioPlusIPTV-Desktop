@@ -167,6 +167,13 @@ private enum class SportsTab { MINE, ALL, FOLLOWING, NETWORKS }
 
 private const val SPORTS_HUB_TICK_MS = 15_000L
 
+internal fun interface SportsHubRenderer {
+    @Composable
+    fun Render(onBack: () -> Unit, actions: SportsActions, modifier: Modifier)
+}
+
+internal expect val sportsHubRenderer: SportsHubRenderer?
+
 /**
  * The Sports hub: My Sports (your teams' big card, then a row per team, league and name you
  * follow), All Events (every game by day: the big card, live on your channels, then each league
@@ -179,7 +186,6 @@ fun SportsScreen(
     actions: SportsActions,
     modifier: Modifier = Modifier,
 ) {
-    val tokens = MaterialTheme.nuvio
     val repo = SportsRepository
     val screenActive = LocalScreenActive.current
     ScreenActivityEffect { active ->
@@ -187,6 +193,11 @@ fun SportsScreen(
     }
     SportsViewingEffect(repo::setViewing)
 
+    sportsHubRenderer?.let { renderer ->
+        renderer.Render(onBack, actions, modifier)
+        return
+    }
+    val tokens = MaterialTheme.nuvio
     val settings by repo.settings.collectAsStateWithLifecycle()
     val follows by repo.follows.collectAsStateWithLifecycle()
     val events by repo.events.collectAsStateWithLifecycle()
@@ -303,7 +314,7 @@ internal fun SportsHubHeader(
             NuvioScreenHeader(
                 title = title,
                 onBack = onBack,
-                includeStatusBarPadding = false,
+                topPadding = MaterialTheme.nuvio.spacing.screenTop,
                 modifier = Modifier.padding(horizontal = NuvioTokens.Space.s8),
                 actions = {
                     if (inlineClock) SportsHubClock(time, Modifier.padding(end = NuvioTokens.Space.s8))

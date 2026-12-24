@@ -1,4 +1,5 @@
 const root = document.getElementById("playerRoot");
+let modernLiveTv;
 const seek = document.getElementById("seek");
 const positionLabel = document.getElementById("position");
 const durationLabel = document.getElementById("duration");
@@ -77,7 +78,6 @@ const nextEpisodeExit = document.getElementById("nextEpisodeExit");
 const nextEpisodeExitLabel = document.getElementById("nextEpisodeExitLabel");
 const sourcesButton = document.getElementById("sourcesButton");
 const episodesButton = document.getElementById("episodesButton");
-const externalPlayerButton = document.getElementById("externalPlayerButton");
 const chaptersButton = document.getElementById("chaptersButton");
 const chaptersLabel = document.getElementById("chaptersLabel");
 const chapterTitle = document.getElementById("chapterTitle");
@@ -547,6 +547,7 @@ const chromeInteractionSelector = [
   ".center-controls",
   ".progress",
   ".modal-layer",
+  ".modern-live-tv button",
   ".skip-prompt",
   ".next-episode-card",
 ].join(",");
@@ -2730,6 +2731,7 @@ const canAutoHideChrome = showOpening => Boolean(
   state.controlsVisible &&
   !state.isLoading &&
   !activeModal &&
+  !modernLiveTv?.panelOpen() &&
   !isScrubbing &&
   !isInteractingWithChrome() &&
   !playbackErrorText() &&
@@ -2834,8 +2836,19 @@ const renderChrome = () => {
   root.classList.toggle("modal-open", Boolean(activeModal));
   root.classList.toggle("info-open", activeModal === "streamInfo");
   root.classList.toggle("source-visible", Boolean(!showError && !isPlaying && !state.isLoading && (state.streamTitle || state.providerName)));
-  root.classList.toggle("cursor-hidden", !showError && !state.controlsVisible && !activeModal);
+  root.classList.toggle("cursor-hidden", !showError && !state.controlsVisible && !activeModal && !modernLiveTv?.panelOpen());
   const showOpening = renderOpeningOverlay(showError);
+  if (state.modernLiveTv && !modernLiveTv) {
+    modernLiveTv = ModernLiveTv.create(root, {
+      send, focusRoot: focusShortcutRoot, refresh: renderChrome,
+      seek, volumeControl, step: forward => fineSeek(forward, 30000),
+      play: () => requestPlaybackState("setPlaybackState", true), existing: openPlayerModal,
+      menu: () => ["videoSettingsButton", "fullscreenButton", "pipButton", "externalPlayerButton", "streamInfoButton", "backButton"]
+        .map(id => document.getElementById(id)).filter(b => b && !b.hidden && !b.disabled)
+        .map(b => ({ label: b.getAttribute("aria-label"), symbol: b.querySelector("use")?.getAttribute("href"), run: () => b.click() })).filter(i => i.label),
+    });
+  }
+  modernLiveTv?.render(state.modernLiveTv, state, Boolean(showError || activeModal), showOpening);
   if (state.pauseOverlayEnabled || showError) renderPauseMetadataOverlay(showOpening || showError);
   syncParentalGuide(showOpening || showError);
 
@@ -2883,8 +2896,6 @@ const renderChrome = () => {
   setTextContent(document.getElementById("playbackStatsText"), state.playbackStatsText || "");
   setVisible(sourcesButton, Boolean(state.showSources));
   setVisible(episodesButton, Boolean(state.showEpisodes));
-  setVisible(externalPlayerButton, Boolean(state.showExternalPlayer));
-  setActionButtonLabel("external", state.externalPlayerLabel || "Open in external player");
   const hasChapters = Array.isArray(state.chapters) && state.chapters.length > 0;
   setVisible(chaptersButton, hasChapters);
   setTextContent(chaptersLabel, state.chaptersLabel || "Chapters");
@@ -3912,13 +3923,15 @@ window.playerControls = nextState => {
 
 
 const isControlsSurfaceEvent = event => {
-  if (activeModal) return true;
-  if (event.target.closest("button, input, textarea, select, a, .action-pill, .volume-control, .modal-layer, .skip-prompt, .next-episode-card")) {
+  if (activeModal || modernLiveTv?.panelOpen()) return true;
+  if (event.target.closest("button, input, textarea, select, a, .action-pill, .volume-control, .modal-layer, .skip-prompt, .next-episode-card, .modern-live-bar")) {
     return true;
   }
 
   const seekEl = document.getElementById("seek");
-  if (seekEl && event.clientY >= seekEl.getBoundingClientRect().top - 6) {
+  if (seekEl && (!state.modernLiveTv || seekEl.getClientRects().length) &&
+      (!state.modernLiveTv || event.target.closest(".progress")) &&
+      event.clientY >= seekEl.getBoundingClientRect().top - 6) {
     return true;
   }
 
@@ -4278,6 +4291,7 @@ document.addEventListener("keyup", event => {
 });
 
 document.addEventListener("keydown", event => {
+  if (modernLiveTv?.key(event)) { event.preventDefault(); return; }
   if (event.key === "Escape" && isPartyConfirmOpen()) {
     event.preventDefault();
     closePartyConfirm();

@@ -1,8 +1,9 @@
 # Keeps the desktop branch current with both projects it's built from: homelessbrian's Nuvio + IPTV
-# (dev) and Nuvio Desktop (Dev). Each is merged in on its own; a clean merge is pushed, and a
-# conflicting one is left alone and reported as an issue listing the files both sides changed.
+# (dev) and Nuvio Desktop (Dev). Each is merged in and pushed on its own. A merge that conflicts, or
+# that changes workflow files (GitHub never lets this job's token push those), is left alone and
+# reported as an issue listing the files.
 #
-# On a conflict, the DX Mac mini job uses Codex to propose a merge as a draft pull request for a
+# For either, the DX Mac mini job uses Codex to propose a merge as a draft pull request for a
 # person to review. See scripts/desktop-sync-resolve/README.md for setup and the review gate.
 #
 # If desktop contains a homelessbrian release with no desktop build yet, publish all three
@@ -60,42 +61,56 @@ jobs:
           git fetch --no-tags desktop Dev
           gh label create sync-conflict --color B60205 --description "The desktop sync needs a person" 2>/dev/null || true
 
-          before=$(git rev-parse HEAD)
           failed=0
-          merge_source() {
-            local ref="$1" name="$2"
-            if [ "$(git rev-list --count HEAD.."$ref")" = "0" ]; then
-              echo "$name: nothing new." >> "$GITHUB_STEP_SUMMARY"
-              return 0
-            fi
-            if git merge --no-edit -m "Merge $name into desktop" "$ref"; then
-              echo "$name: merged $(git rev-list --count HEAD^1.."$ref") commits." >> "$GITHUB_STEP_SUMMARY"
-              return 0
-            fi
-            local files
-            files=$(git diff --name-only --diff-filter=U)
-            git merge --abort
-            local title="Desktop sync: $name conflicts"
-            local body
-            body=$(printf 'The daily sync could not merge **%s** into `desktop` because both changed these files:\n\n%s\n\nThe DX Mac mini job proposes a merge as a draft pull request (see scripts/desktop-sync-resolve/README.md). If needed, merge it by hand following .github/desktop-sync-merge-guide.md, then the sync carries on.' \
-              "$name" "$(echo "$files" | sed 's/^/- `/; s/$/`/')")
+          # Report a merge that needs a person. The open issue is also what starts the DX job.
+          report() {
+            local title="$1" reason="$2" files="$3" body existing
+            body=$(printf '%s\n\n%s\n\nThe DX Mac mini job proposes a merge as a draft pull request (see scripts/desktop-sync-resolve/README.md). If needed, merge it by hand following .github/desktop-sync-merge-guide.md, then the sync carries on.' \
+              "$reason" "$(echo "$files" | sed 's/^/- `/; s/$/`/')")
             existing=$(gh issue list --label sync-conflict --state open --search "$title in:title" --json number -q '.[0].number')
             if [ -n "$existing" ]; then
               gh issue comment "$existing" --body "$body"
             else
               gh issue create --title "$title" --label sync-conflict --body "$body"
             fi
-            echo "$name: conflicts, issue opened." >> "$GITHUB_STEP_SUMMARY"
             failed=1
+          }
+          merge_source() {
+            local ref="$1" name="$2" before files pushed
+            before=$(git rev-parse HEAD)
+            if [ "$(git rev-list --count HEAD.."$ref")" = "0" ]; then
+              echo "$name: nothing new." >> "$GITHUB_STEP_SUMMARY"
+              return 0
+            fi
+            if git merge --no-edit -m "Merge $name into desktop" "$ref"; then
+              # .lfsconfig points LFS at Nuvio Desktop's store, which this token can't push to or
+              # verify locks on; merged LFS files already live there, so skip the LFS pre-push hook.
+              if pushed=$(git push --no-verify origin HEAD:desktop 2>&1); then
+                echo "$pushed"
+                echo "$name: merged $(git rev-list --count "$before".."$ref") commits." >> "$GITHUB_STEP_SUMMARY"
+                return 0
+              fi
+              echo "$pushed"
+              # Any other refusal (a race, an outage) is a plain failure.
+              grep -q 'refusing to allow .* workflow' <<< "$pushed" || exit 1
+              files=$(git diff --name-only "$before" HEAD -- .github/workflows)
+              git reset --hard "$before"
+              report "Desktop sync: $name changes workflow files" \
+                "The daily sync merged **$name** cleanly but could not push it to \`desktop\`: GitHub does not let the sync's token change workflow files. Files:" \
+                "$files"
+              echo "$name: changes workflow files, issue opened." >> "$GITHUB_STEP_SUMMARY"
+              return 0
+            fi
+            files=$(git diff --name-only --diff-filter=U)
+            git merge --abort
+            report "Desktop sync: $name conflicts" \
+              "The daily sync could not merge **$name** into \`desktop\` because both changed these files:" \
+              "$files"
+            echo "$name: conflicts, issue opened." >> "$GITHUB_STEP_SUMMARY"
           }
           merge_source refs/remotes/iptv/dev "Nuvio + IPTV dev"
           merge_source refs/remotes/desktop/Dev "Nuvio Desktop Dev"
 
-          if [ "$(git rev-parse HEAD)" != "$before" ]; then
-            # .lfsconfig points LFS at Nuvio Desktop's store, which this token can't push to or
-            # verify locks on; merged LFS files already live there, so skip the LFS pre-push hook.
-            git push --no-verify origin HEAD:desktop
-          fi
           exit $failed
 
       # A conflict on one upstream does not undo a successful merge from the other.
@@ -195,6 +210,8 @@ jobs:
           ref: ${{ needs.prepare.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
+          # shared/nuvio-fork-features: code shared with the Android TV and Smart TV forks.
+          submodules: true
       # Fetch after checkout so git-lfs uses the upstream store in .lfsconfig.
       - name: Fetch native player runtime
         if: runner.os != 'Linux'

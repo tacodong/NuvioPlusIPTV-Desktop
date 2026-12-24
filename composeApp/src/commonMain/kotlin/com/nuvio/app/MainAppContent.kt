@@ -76,6 +76,8 @@ import com.nuvio.app.core.sync.ProfileSettingsSync
 import com.nuvio.app.core.sync.SyncManager
 import com.nuvio.app.core.ui.DisintegrationRequestController
 import com.nuvio.app.core.ui.NativeTabBridge
+import com.nuvio.app.features.livetv.ui.LiveTvOpening
+import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.features.livetv.sports.SportsRepository
 import com.nuvio.app.core.ui.NuvioCardDepthSurface
 import com.nuvio.app.core.ui.NuvioContinueWatchingActionSheet
@@ -508,6 +510,9 @@ internal fun MainAppContent(
     fun handleRootTabClick(tab: AppScreenTab) {
         if (selectedTab != tab) {
             activateTab(tab)
+            if (tab == AppScreenTab.LiveTv && LiveTvOpening.startsOnGuide(LiveTvPreferences.settings.value)) {
+                navController.navigate(LiveTvGuideRoute(liveTvGuideTitle)) { launchSingleTop = true }
+            }
             return
         }
 
@@ -521,6 +526,7 @@ internal fun MainAppContent(
             AppScreenTab.LiveTv -> liveTvScrollToTopRequests.tryEmit(Unit)
             AppScreenTab.Sports -> Unit // Keep the chosen Sports filter and position on reselect.
             AppScreenTab.Settings -> settingsRootActionRequests.tryEmit(Unit)
+            AppScreenTab.More -> Unit
         }
     }
 
@@ -1708,6 +1714,9 @@ internal fun MainAppContent(
                 )
             } else {
                 WatchProgressRepository.removeProgress(contentId = item.parentMetaId)
+                // Live TV fork: the same title's other copies (provider / addons) go with it.
+                com.nuvio.app.features.livetv.ondemand.VodContinueTwins.twinsOf(item.parentMetaId)
+                    .forEach { WatchProgressRepository.removeProgress(contentId = it) }
             }
         }
 
@@ -1797,8 +1806,9 @@ internal fun MainAppContent(
                     },
                     onBumperLeft = {
                         if (currentRoute is TabsRoute) {
-                            val tabs = AppScreenTab.entries
-                            activateTab(tabs[(selectedTab.ordinal - 1 + tabs.size) % tabs.size])
+                            val tabs = desktopNavigationTabs
+                            val index = tabs.indexOf(selectedTab).coerceAtLeast(0)
+                            activateTab(tabs[(index - 1 + tabs.size) % tabs.size])
                             true
                         } else {
                             false
@@ -1806,8 +1816,9 @@ internal fun MainAppContent(
                     },
                     onBumperRight = {
                         if (currentRoute is TabsRoute) {
-                            val tabs = AppScreenTab.entries
-                            activateTab(tabs[(selectedTab.ordinal + 1) % tabs.size])
+                            val tabs = desktopNavigationTabs
+                            val index = tabs.indexOf(selectedTab).coerceAtLeast(0)
+                            activateTab(tabs[(index + 1) % tabs.size])
                             true
                         } else {
                             false
@@ -2015,6 +2026,22 @@ internal fun MainAppContent(
                                 onLiveTvMultiviewClick = { navController.navigate(LiveTvMultiviewRoute()) { launchSingleTop = true } },
                                 onLiveTvManageClick = { navController.navigate(LiveTvManageRoute(liveTvManageTitle)) },
                                 onLiveTvCalendarClick = { navController.navigate(LiveTvCalendarRoute(liveTvCalendarTitle)) },
+                                onOpenMenuPage = { page ->
+                                    val tab = page.tab
+                                    when {
+                                        tab != null -> activateTab(tab)
+                                        page == MenuPage.OnDemand -> navController.navigate(LiveTvOnDemandRoute(liveTvOnDemandTitle))
+                                        page == MenuPage.Calendar -> navController.navigate(LiveTvCalendarRoute(liveTvCalendarTitle))
+                                        page == MenuPage.Recordings -> navController.navigate(LiveTvRecordingsRoute(liveTvRecordingsTitle))
+                                        page == MenuPage.Downloads -> navController.navigate(DownloadsRoute(downloadsTitle))
+                                        page == MenuPage.NuTube -> com.nuvio.app.features.livetv.ui.MediaPages.open(com.nuvio.app.features.livetv.ui.MediaPages.VIDEOS)
+                                        page == MenuPage.Music -> com.nuvio.app.features.livetv.ui.MediaPages.open(com.nuvio.app.features.livetv.ui.MediaPages.MUSIC)
+                                    }
+                                },
+                                onEditMenuClick = {
+                                    requestedSettingsPageName = "PhoneMenu"
+                                    activateTab(AppScreenTab.Settings)
+                                },
                                 onLiveTvSettingsClick = {
                                     if (useNativeNavigation && !isTabletLayout) {
                                         activateTab(AppScreenTab.Settings)
@@ -2208,6 +2235,9 @@ internal fun MainAppContent(
                         onPlayCatchup = ::openLiveCatchup,
                         onOpenTitle = { type, tmdbId, title -> navController.navigate(DetailRoute(type = type, id = "tmdb:$tmdbId", title = title)) },
                         onOpenRecordings = { navController.navigate(LiveTvRecordingsRoute(liveTvRecordingsTitle)) },
+                        // Settings is a tab, so the guide closes to show it.
+                        onOpenSettings = { onBack(); requestedSettingsPageName = "LiveTv"; activateTab(AppScreenTab.Settings) },
+                        onOpenMultiview = { navController.navigate(LiveTvMultiviewRoute()) { launchSingleTop = true } },
                     )
                 }
                 entry<LiveTvRecordingsRoute> { route ->
@@ -2264,6 +2294,7 @@ internal fun MainAppContent(
                             AppScreenTab.LiveTv -> "Live TV"
                             AppScreenTab.Sports -> "Sports"
                             AppScreenTab.Settings -> "Settings"
+                            AppScreenTab.More -> "More"
                         }
                     SportsGameScreen(
                         eventId = route.eventId,
@@ -2296,6 +2327,10 @@ internal fun MainAppContent(
                         useNativeNavigation = useNativeNavigation,
                         onOpenDownload = ::openDownloadedItem,
                     )
+                }
+                entry<DownloadsSettingsRoute> { route ->
+                    val onBack = rememberGuardedPopBackStack(navController, route)
+                    com.nuvio.app.features.downloads.DownloadsSettingsScreen(onBack = onBack)
                 }
                 entry<CalendarRoute> { route ->
                     CalendarDestination(route = route, navController = navController)
@@ -2391,6 +2426,9 @@ internal fun MainAppContent(
                 }
             }
             }
+
+            // NuTube and Music open over everything, from the menu bar, More, Live TV or Settings.
+            com.nuvio.app.features.livetv.ui.MediaPagesHost()
 
             selectedPosterActionTarget?.let { posterActionTarget ->
                 key(posterActionTarget) {

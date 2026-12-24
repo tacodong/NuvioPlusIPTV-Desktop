@@ -37,6 +37,8 @@ CHECKS = ("checkDuplicateStrings", "compileKotlinDesktop", "desktopTest", "compi
 # Homebrew Python: macOS lets launchd jobs run by it reach the external drive (DX's other jobs use it).
 PYTHON = "/opt/homebrew/bin/python3"
 PRE_TASKS = {"desktopTest": (":composeApp:prepareMacosPlayerAppResources", ":composeApp:prepareAppResources")}
+# Shared Android code uses :mobile-media, which only the full distribution includes.
+TASK_ARGS = {"compileAndroidMain": ("-Pnuvio.android.distribution=full",)}
 GRADLE_JVM = "-Xmx3g -XX:MaxMetaspaceSize=1g"
 GRADLE_ARGS = ("--max-workers=2", f"-Dorg.gradle.jvmargs={GRADLE_JVM}")
 
@@ -245,6 +247,17 @@ def report_text(worktree):
         return ""
 
 
+def keep_desktop_github(git, paths):
+    """Resolve conflicts under .github/ to desktop's version; Codex must not edit these files."""
+    kept = [path for path in paths if path.startswith(".github/")]
+    for path in kept:
+        if git("cat-file", "-e", f"HEAD:{path}", allowed=(0, 1, 128)).returncode == 0:
+            git("--literal-pathspecs", "checkout", "HEAD", "--", path)
+        else:
+            git("--literal-pathspecs", "rm", "--force", "--ignore-unmatch", "--", path)
+    return kept
+
+
 def stage_edits(git):
     if git("ls-files", "-z", "--", "local.properties", REPORT).stdout:
         raise JobError(f"local.properties or {REPORT} is tracked")
@@ -401,6 +414,14 @@ class Run:
                 paths = conflict_paths(git)
                 if not paths:
                     raise JobError("Git merge failed without any conflicted paths; see the local log")
+                kept = keep_desktop_github(git, paths)
+                if kept:
+                    with (worktree / REPORT).open("a", encoding="utf-8") as stream:
+                        stream.write(f"\n{name}: kept desktop's version of these conflicting .github files "
+                                     "(files desktop deleted stay deleted); check for upstream changes worth taking:\n"
+                                     + "".join(f"- {json.dumps(path)}\n" for path in kept))
+                    paths = [path for path in paths if path not in kept]
+            if result.returncode != 0 and paths:
                 before = report_text(worktree)
                 self.edit_with_codex(worktree, env, f"codex-{step}", merge_prompt(name, sha, paths))
                 markers = worktree_marker_files(worktree, paths)
@@ -422,8 +443,13 @@ class Run:
             # Atomic replacement preserves restrictive permissions and does not follow a worktree symlink.
             atomic_write(worktree / "local.properties", properties.read_bytes())
 
-        self.status["step"] = "lfs"
+        # shared/nuvio-fork-features: code shared with the Android TV and Smart TV forks, which the
+        # Gradle build compiles. A linked worktree starts with its submodules empty.
+        self.status["step"] = "submodules"
         git = git_command(worktree, self.log())
+        git("submodule", "update", "--init", env=env)
+
+        self.status["step"] = "lfs"
         if lfs_available:
             git("lfs", "pull", env=env)
         elif has_lfs_files(git, "HEAD"):
@@ -434,7 +460,7 @@ class Run:
         for task in CHECKS:
             self.status["step"] = task
             log = self.log(f"{task}{suffix}")
-            argv = ["./gradlew", *GRADLE_ARGS, *PRE_TASKS.get(task, ()), f":composeApp:{task}"]
+            argv = ["./gradlew", *GRADLE_ARGS, *TASK_ARGS.get(task, ()), *PRE_TASKS.get(task, ()), f":composeApp:{task}"]
             try:
                 if task == "desktopTest":
                     self.status["desktop_test_passed_on_retry"] = False

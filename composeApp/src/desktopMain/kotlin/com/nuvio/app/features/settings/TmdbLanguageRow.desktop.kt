@@ -34,33 +34,29 @@ import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioBottomSheetActionRow
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
-import com.nuvio.app.features.player.AvailableLanguageOptions
 import com.nuvio.app.features.player.LanguagePreferenceOption
 import com.nuvio.app.features.tmdb.normalizeLanguage
-import com.nuvio.app.features.tmdb.normalizeOriginalLanguageOnly
 import kotlinx.coroutines.launch
+import nuvio.forkfeatures.language.LanguageOption
+import nuvio.forkfeatures.language.TmdbLanguage
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_cancel
 import nuvio.composeapp.generated.resources.action_save
+import nuvio.composeapp.generated.resources.allStringResources
 import nuvio.composeapp.generated.resources.settings_tmdb_language_picker_all
-import nuvio.composeapp.generated.resources.settings_tmdb_language_picker_chinese_cantonese
 import nuvio.composeapp.generated.resources.settings_tmdb_language_picker_default
-import nuvio.composeapp.generated.resources.settings_tmdb_language_picker_english_australia
-import nuvio.composeapp.generated.resources.settings_tmdb_language_picker_english_canada
-import nuvio.composeapp.generated.resources.settings_tmdb_language_picker_english_uk
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-// Android TV's TMDB catalog is the shared player list plus these three regional choices.
-private val metadataLanguages = AvailableLanguageOptions + listOf(
-    LanguagePreferenceOption("en-AU", Res.string.settings_tmdb_language_picker_english_australia),
-    LanguagePreferenceOption("en-CA", Res.string.settings_tmdb_language_picker_english_canada),
-    LanguagePreferenceOption("en-GB", Res.string.settings_tmdb_language_picker_english_uk),
-)
+// The pickers' catalogues come from shared/nuvio-fork-features (TmdbLanguage), shared with the
+// Android TV and Smart TV forks: the player's list plus three regional English choices, and the
+// two-letter originals with Chinese shown as "Chinese and Cantonese".
+private fun LanguageOption.toPreferenceOption() =
+    LanguagePreferenceOption(code, Res.allStringResources.getValue(labelKey))
 
-private val originalLanguages = AvailableLanguageOptions.filter { it.code.length == 2 }.map {
-    if (it.code == "zh") it.copy(labelRes = Res.string.settings_tmdb_language_picker_chinese_cantonese) else it
-}
+private val metadataLanguages = TmdbLanguage.metadataChoices.map { it.toPreferenceOption() }
+
+private val originalLanguages = TmdbLanguage.originalChoices.map { it.toPreferenceOption() }
 
 internal data class TmdbLanguageChoice(val code: String, val label: String)
 
@@ -71,7 +67,7 @@ internal fun tmdbLanguageChoice(choices: List<TmdbLanguageChoice>, code: String)
         ?: TmdbLanguageChoice(code, code)
 }
 
-internal fun tmdbOriginalLanguageCodes(value: String): List<String> = normalizeOriginalLanguageOnly(value.split(','))
+internal fun tmdbOriginalLanguageCodes(value: String): List<String> = TmdbLanguage.originalLanguageCodes(value)
 
 @Composable
 internal actual fun PlatformTmdbLanguageRow(

@@ -15,6 +15,8 @@ import com.nuvio.app.features.livetv.data.optString
 import com.nuvio.app.features.livetv.data.parseBackupFile
 import com.nuvio.app.features.livetv.data.parseObject
 import com.nuvio.app.features.livetv.model.PlaylistSource
+import com.nuvio.app.features.sharing.SharingBackup
+import com.nuvio.app.features.sharing.SharingPlatform
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -283,7 +285,12 @@ class LiveTvBackupFileTest {
 
         // Legacy global offsets migrate onto sources and reset to zero. Every other key and
         // type tag must round-trip unchanged; source records are checked in full below.
+        val sharingAvailable = SharingPlatform.available
+        assertEquals(sharingAvailable, SharingBackup.decode(exported) != null, "sharing metadata presence")
         val canonical = buildJsonObject {
+            if (sharingAvailable) {
+                put(SharingBackup.KEY, SharingBackup.encode(SharingPlatform.export(backup = true)))
+            }
             original.forEach { (key, value) -> put(key, value) }
             put(LiveTvKeys.epgOffset, int(0))
             put(LiveTvKeys.catchupShift, int(0))
@@ -348,7 +355,9 @@ class LiveTvBackupFileTest {
         // The same file into another device gives the same export.
         val other = TestStore()
         importBackupFile(exportedText, other) {}.getOrThrow()
-        assertEquals(exported.toString(), parseObject(exportBackupFileText(other, deviceId = "x", deviceName = "y", nowMs = 1L)).optJSONObject("data").toString())
+        // The order of independently exported owner keys is immaterial. Compare every typed
+        // value, including the full serialized settings documents and ordered playlist arrays.
+        assertEquals(exported, parseObject(exportBackupFileText(other, deviceId = "x", deviceName = "y", nowMs = 1L)).optJSONObject("data"))
     }
 
     @Test

@@ -12,6 +12,8 @@ import com.nuvio.app.features.livetv.data.parseBackupFile
 import com.nuvio.app.features.livetv.sync.LiveTvDriveSync
 import com.nuvio.app.features.livetv.sync.SyncPart
 import com.nuvio.app.features.livetv.sync.SyncParts
+import com.nuvio.app.features.sharing.SharingBackup
+import com.nuvio.app.features.sharing.SharingPlatform
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -46,8 +48,12 @@ class UsenetBackupCompatibilityTest {
         val exported = exportBackupFileText(phone, deviceId = "synthetic-phone", deviceName = "Phone", nowMs = 1L)
         val exportedData = parseBackupFile(exported).getOrThrow().data
         assertEquals(incoming[key], exportedData[key], "The typed opaque Usenet payload stays byte-for-byte intact")
-        assertEquals(JsonObject(incoming + cleanupDefault + (LiveTvKeys.onDemandArtworkSource to entry("TMDB"))),
-            JsonObject(exportedData - "device_settings_v1"))
+        val expectedPortable = incoming + cleanupDefault + (LiveTvKeys.onDemandArtworkSource to entry("TMDB"))
+        val expected = if (SharingPlatform.available) {
+            expectedPortable + (SharingBackup.KEY to SharingBackup.encode(SharingPlatform.export(backup = true)))
+        } else expectedPortable
+        assertEquals(JsonObject(expected), JsonObject(exportedData - "device_settings_v1"))
+        assertEquals(SharingPlatform.available, SharingBackup.decode(exportedData) != null)
         // Explicit backups include untouched phone defaults; compare their JSON values rather
         // than the order in which the nested device-settings string happened to be serialized.
         val device = exportedData.getValue("device_settings_v1") as JsonObject

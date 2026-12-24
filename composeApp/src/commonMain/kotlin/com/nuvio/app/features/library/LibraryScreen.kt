@@ -330,6 +330,7 @@ fun LibraryScreen(
         }
 
         NuvioScreen(
+            titleAddsStatusBar = true,
             modifier = Modifier.fillMaxSize(),
             horizontalPadding = 0.dp,
             topPadding = if (topChromePadding != null) 0.dp else null,

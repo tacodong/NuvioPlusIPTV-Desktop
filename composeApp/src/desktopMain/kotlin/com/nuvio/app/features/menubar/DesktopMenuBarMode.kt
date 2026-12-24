@@ -9,6 +9,7 @@ import androidx.compose.runtime.snapshotFlow
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.deeplink.handleAppUrl
 import com.nuvio.app.core.storage.DesktopStorage
+import com.nuvio.app.features.settings.DesktopTraySettings
 import com.nuvio.app.features.livetv.record.DesktopRecordingNotifications
 import com.nuvio.app.features.livetv.record.LiveTvRecorder
 import com.nuvio.app.features.livetv.record.RecordingPlatform
@@ -48,8 +49,15 @@ internal object DesktopMenuBarMode {
     /** Bumped to bring the open window to the front. */
     val focusRequests = mutableIntStateOf(0)
     /** Started at login: stay resident in the menu bar. */
-    var resident = false
-        private set
+    private var startedAtLogin = false
+
+    /**
+     * Stay in the menu bar / tray after the window closes, with or without work left: started at
+     * login, or Nuvio Desktop's Settings › Advanced › Close to system tray (Windows) is on. That
+     * setting uses this tray rather than adding a second icon.
+     */
+    val resident: Boolean
+        get() = startedAtLogin || DesktopTraySettings.closeToTray.value
 
     private var quit: (() -> Unit)? = null
     private val autoQuit = DesktopMenuBarPolicy.AutoQuit()
@@ -61,9 +69,9 @@ internal object DesktopMenuBarMode {
         DesktopMenuBarTray.configureBeforeAwt()
         MacosPowerOff.install()
         Runtime.getRuntime().addShutdownHook(Thread(::stopRecordingsForShutdown, "Nuvio recordings shutdown"))
-        resident = DesktopMenuBarPolicy.isBackgroundLaunch(args)
-        val hidden = DesktopMenuBarPolicy.startHidden(resident, traySupported())
-        if (resident && !hidden) log.i { "started at login, but there's no system tray here: opening the window" }
+        startedAtLogin = DesktopMenuBarPolicy.isBackgroundLaunch(args)
+        val hidden = DesktopMenuBarPolicy.startHidden(startedAtLogin, traySupported())
+        if (startedAtLogin && !hidden) log.i { "started at login, but there's no system tray here: opening the window" }
         windowOpen.value = !hidden
         DesktopStartupSettings.openAtLogin = object : DesktopStartupSettings.Toggle {
             // Without a tray icon a login launch would have no way back to the window.
