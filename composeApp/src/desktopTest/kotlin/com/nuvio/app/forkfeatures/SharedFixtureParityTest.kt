@@ -12,6 +12,7 @@ import com.nuvio.app.features.player.normalizeLanguageCode
 import com.nuvio.app.features.search.DEVICE_LANGUAGE
 import com.nuvio.app.features.search.VoiceSearchLanguages
 import com.nuvio.app.features.search.tvLanguageOptions
+import com.nuvio.app.features.search.voiceSearchLanguageCode
 import com.nuvio.app.features.tmdb.normalizeLanguage
 import com.nuvio.app.features.tmdb.normalizeOriginalLanguageOnly
 import com.nuvio.app.features.tmdb.normalizeTmdbLanguage
@@ -75,6 +76,20 @@ class SharedFixtureParityTest {
             assertEquals(expected.getValue("chosen").strings(), actual.chosen, case.toString())
             assertEquals(expected.str("active"), actual.active, case.toString())
             assertEquals(case.str("nextActive"), actual.cycle().active, case.toString())
+        }
+    }
+
+    @Test
+    fun voiceSearchLanguageCodes() {
+        for (case in voice.list("codes")) {
+            val chosen = case.getValue("chosen").strings()
+            val expected = case.obj("expected")
+            // Device language has no code: its button says "Auto".
+            assertEquals(
+                expected.mapValues { (tag, _) -> expected.str(tag) },
+                chosen.filter { it != DEVICE_LANGUAGE }.associateWith { voiceSearchLanguageCode(it, chosen) },
+                case.toString(),
+            )
         }
     }
 }
