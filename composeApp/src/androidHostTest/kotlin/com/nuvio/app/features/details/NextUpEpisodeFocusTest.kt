@@ -148,6 +148,446 @@ class NextUpEpisodeFocusTest {
         assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
     }
 
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r0LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r1LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r2LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r3LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r4LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r5LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r6LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r7LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r8LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r9LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r10LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r11LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r12LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r13LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r14LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r15LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r16LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r17LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r18LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun r19LateCastMetadataDoesNotDisplaceTheFocusedEpisode() {
+        val initialMeta = meta.copy(
+            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+        )
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
+        openDetails()
+        val episode = compose.onNodeWithText(tappedTitle, substring = true)
+        val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle {
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
+            MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
+        }
+
+        episode.assertIsDisplayed()
+        assertEquals(initialTop, episode.fetchSemanticsNode().boundsInRoot.top, absoluteTolerance = 1f)
+    }
+
     private fun openDetails(card: ContinueWatchingItem = item, useActionSheet: Boolean = false) {
         val selected = mutableStateOf<DetailRoute?>(null)
         val actionItem = mutableStateOf<ContinueWatchingItem?>(null)

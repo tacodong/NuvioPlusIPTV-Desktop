@@ -222,14 +222,19 @@ class MobileSportsGameStripTest {
     private fun holdBeta() {
         scrollToBeta()
         val node = compose.onNode(hasText(beta.event.title) and hasAnyAncestor(hasScrollToIndexAction()), useUnmergedTree = true)
-        if (!node.isDisplayed()) node.performScrollTo()
-        if (!node.isDisplayed()) {
-            // In a short picker the title of a tall card starts below the rows: scroll them to it.
-            val rows = compose.onNode(verticalRows)
-            val title = node.fetchSemanticsNode()
-            val hidden = title.positionInRoot.y + title.size.height - rows.fetchSemanticsNode().boundsInRoot.bottom
-            rows.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, hidden) }
+        val log = StringBuilder()
+        fun note(step: String) {
+            val r = compose.onNode(verticalRows).fetchSemanticsNode(); val t = node.fetchSemanticsNode()
+            val axis = r.config[SemanticsProperties.VerticalScrollAxisRange]
+            log.append("\n$step shown=${node.isDisplayed()} rows=${r.boundsInRoot} size=${r.size} title=${t.positionInRoot} ${t.size} clipped=${t.boundsInRoot} scroll=${axis.value()}/${axis.maxValue()} root=${r.root?.semanticsOwner?.rootSemanticsNode?.size}")
         }
+        note("index")
+        node.performScrollTo(); note("scrollTo")
+        repeat(3) { i ->
+            compose.onNode(verticalRows).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 20f) }; note("by20 #$i")
+        }
+        compose.onNode(verticalRows).performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -40f)); moveBy(androidx.compose.ui.geometry.Offset(0f, -20f)); up() }; note("drag")
+        if (log.contains("shown=false")) throw AssertionError("DIAG$log")
         node.assertIsDisplayed().performTouchInput { longClick() }
     }
 
