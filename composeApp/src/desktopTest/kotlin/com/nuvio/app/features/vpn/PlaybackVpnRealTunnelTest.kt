@@ -32,9 +32,10 @@ class PlaybackVpnRealTunnelTest {
                     ).forEach { (name, value) -> mpv.mpv_set_option_string(player, name, value) }
                     check(mpv.mpv_initialize(player) >= 0)
                     check(mpv.mpv_command(player, arrayOf("loadfile", relay.url, null)) >= 0)
-                    fun position(): Double = mpv.mpv_get_property_string(player, "time-pos")?.let {
+                    fun seconds(name: String): Double = mpv.mpv_get_property_string(player, name)?.let {
                         try { it.getString(0).toDoubleOrNull() } finally { mpv.mpv_free(it) }
                     } ?: -1.0
+                    fun position() = seconds("time-pos")
                     fun waitUntil(seconds: Int, done: () -> Boolean): Boolean {
                         val end = System.nanoTime() + seconds * 1_000_000_000L
                         while (System.nanoTime() < end) { if (done()) return true; Thread.sleep(100) }
@@ -46,11 +47,19 @@ class PlaybackVpnRealTunnelTest {
                     val drop = Request.Builder().url(media.substringBeforeLast('/') + "/drop").build()
                     session.protect(OkHttpClient()).newCall(drop).execute().close()
                     val dropped = position()
+                    val length = seconds("duration")
+                    // What had already arrived still plays. Then it has to stop, well before the end of the video.
                     val seen = mutableSetOf<String>()
-                    waitUntil(12) { seen += remoteConnections(); false }
-                    val end = position()
-                    println("VPN player check: played to $dropped s, tunnel dropped, stopped at $end s, direct connections $seen")
-                    assertTrue(end < dropped + 6, "video went on without the tunnel, from $dropped to $end")
+                    var last = dropped
+                    var moved = System.nanoTime()
+                    val stopped = waitUntil(50) {
+                        seen += remoteConnections()
+                        val now = position()
+                        if (now > last) { last = now; moved = System.nanoTime() }
+                        now < 0 || System.nanoTime() - moved > 5_000_000_000L
+                    }
+                    println("VPN player check: played to $dropped s, tunnel dropped, stopped at $last s of $length s, direct connections $seen")
+                    assertTrue(stopped && last < length - 5, "video went on without the tunnel, from $dropped to $last of $length")
                     assertTrue(seen.isEmpty(), "direct connections after the tunnel dropped: $seen")
                 } finally { mpv.mpv_terminate_destroy(player) }
             }

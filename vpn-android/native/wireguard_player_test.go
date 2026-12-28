@@ -10,7 +10,9 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,7 +23,8 @@ import (
 )
 
 // Serves a real video inside a WireGuard tunnel while the app's own player test runs. The address
-// exists only in the tunnel, and /drop ends the tunnel.
+// exists only in the tunnel, and /drop ends the tunnel. What had already arrived may still play, so
+// this also checks that nothing followed. The app's side checks for direct connections and that playback ends.
 func TestDesktopPlayerThroughWireGuard(t *testing.T) {
 	video, command := os.Getenv("NUVIO_VPN_TEST_VIDEO"), os.Getenv("NUVIO_VPN_TEST_COMMAND")
 	if video == "" || command == "" {
@@ -54,10 +57,24 @@ func TestDesktopPlayerThroughWireGuard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sentBytes := func() int64 {
+		state, _ := peer.IpcGet()
+		for line := range strings.SplitSeq(state, "\n") {
+			if value, found := strings.CutPrefix(line, "tx_bytes="); found {
+				count, _ := strconv.ParseInt(value, 10, 64)
+				return count
+			}
+		}
+		return -1
+	}
+	var atDrop atomic.Int64
 	go http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/drop" {
 			w.WriteHeader(http.StatusNoContent)
-			time.AfterFunc(200*time.Millisecond, func() { peer.Down() })
+			time.AfterFunc(200*time.Millisecond, func() {
+				peer.Down()
+				atDrop.Store(sentBytes())
+			})
 			return
 		}
 		http.ServeFile(w, r, video)
@@ -74,5 +91,13 @@ func TestDesktopPlayerThroughWireGuard(t *testing.T) {
 	t.Logf("%s", output)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(string(output), "VPN player check: ") {
+		t.Fatal("the player test did not run")
+	}
+	sent, after := atDrop.Load(), sentBytes()
+	t.Logf("the tunnel carried %d bytes before the drop and %d after", sent, after-sent)
+	if sent <= 0 || after != sent {
+		t.Fatalf("the tunnel carried %d more bytes after the drop", after-sent)
 	}
 }
