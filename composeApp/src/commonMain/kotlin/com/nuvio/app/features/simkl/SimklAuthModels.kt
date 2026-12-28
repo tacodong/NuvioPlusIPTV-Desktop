@@ -46,13 +46,15 @@ internal data class SimklStoredAuthState(
     val grantedScope: String? = null,
     val pendingAuthorizationState: String? = null,
     val pendingAuthorizationStartedAtEpochMs: Long? = null,
+    val pendingPinDeviceCode: String? = null,
     val pendingPinUserCode: String? = null,
     val pendingPinVerificationUrl: String? = null,
     val pendingPinIntervalSeconds: Int? = null,
     val pendingPinExpiresAtEpochMs: Long? = null,
 ) {
     val hasPendingPinAuthorization: Boolean
-        get() = !pendingPinUserCode.isNullOrBlank() &&
+        get() = !pendingPinDeviceCode.isNullOrBlank() &&
+            !pendingPinUserCode.isNullOrBlank() &&
             !pendingPinVerificationUrl.isNullOrBlank() &&
             pendingPinIntervalSeconds != null &&
             pendingPinExpiresAtEpochMs != null

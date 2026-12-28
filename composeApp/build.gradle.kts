@@ -134,6 +134,16 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
         val props = Properties()
         localPropertiesFile.asFile.orNull?.takeIf { it.exists() }?.inputStream()?.use { props.load(it) }
 
+        // Every value is optional, but a wrong one would ship an app that can't sign in to Simkl.
+        // The value itself stays out of the message: build logs are public.
+        val simklClientId = props.getProperty("SIMKL_CLIENT_ID", "")
+        if (simklClientId.isNotEmpty() && !Regex("[0-9a-f]{64}").matches(simklClientId)) {
+            throw GradleException(
+                "SIMKL_CLIENT_ID is not a Simkl client ID (64 characters, 0-9 and a-f). " +
+                    "Correct it in local.properties, or in the repository secret for release builds."
+            )
+        }
+
         val outDir = outputDir.get().asFile
         outDir.resolve("com/nuvio/app/core/network").apply {
             mkdirs()
@@ -200,7 +210,7 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
                 |package com.nuvio.app.features.simkl
                 |
                 |object SimklConfig {
-                |    const val CLIENT_ID = "${props.getProperty("SIMKL_CLIENT_ID", "")}"
+                |    const val CLIENT_ID = "$simklClientId"
                 |    const val REDIRECT_URI = "${props.getProperty("SIMKL_REDIRECT_URI", "nuvio://auth/simkl")}"
                 |    const val APP_NAME = "${props.getProperty("SIMKL_APP_NAME", "nuvio")}"
                 |}
