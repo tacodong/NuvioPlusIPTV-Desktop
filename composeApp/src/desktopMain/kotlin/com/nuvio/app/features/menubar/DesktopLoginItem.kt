@@ -1,5 +1,6 @@
 package com.nuvio.app.features.menubar
 
+import com.nuvio.app.core.build.DesktopAppCopy
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.player.desktop.DesktopHostOs
 import java.io.File
@@ -44,7 +45,7 @@ internal class DesktopLoginItem(
     }
 
     /** Offered only on an installed build (there's a launcher to point at) on a known OS. */
-    val isAvailable: Boolean get() = os != DesktopHostOs.UNKNOWN && launcher() != null
+    val isAvailable: Boolean get() = !DesktopAppCopy.isTest && os != DesktopHostOs.UNKNOWN && launcher() != null
 
     fun isEnabled(): Boolean = when (os) {
         DesktopHostOs.MACOS -> launchAgentFile().isFile

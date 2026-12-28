@@ -90,8 +90,10 @@ internal data class PendingWork(
     val upcoming: List<UpcomingItem> = emptyList(),
     /** A followed game is on now, so score alerts are coming. */
     val liveGames: Int = 0,
+    /** Songs still copying or downloading, which this profile asked to finish with the window closed. */
+    val musicTransfers: Boolean = false,
 ) {
-    val hasWork: Boolean get() = recordings.isNotEmpty() || writers > 0 || upcoming.isNotEmpty() || liveGames > 0
+    val hasWork: Boolean get() = recordings.isNotEmpty() || writers > 0 || upcoming.isNotEmpty() || liveGames > 0 || musicTransfers
 }
 
 internal data class ActiveRecording(val id: String, val title: String, val channel: String, val endsAtMs: Long)
@@ -111,7 +113,7 @@ internal data class TrayMenuModel(
     data class Line(val id: String, val text: String)
 
     companion object {
-        const val APP_NAME = "Nuvio+IPTV"
+        val APP_NAME = com.nuvio.app.core.build.DesktopAppCopy.name("Nuvio+IPTV")
 
         fun build(work: PendingWork, nowMs: Long, time: (Long) -> String): TrayMenuModel {
             val recordingLines = work.recordings.map { r ->

@@ -125,4 +125,11 @@ class DesktopMenuBarPolicyTest {
         assertEquals(DesktopMenuBarPolicy.QuitDecision.STOP_AND_QUIT,
             DesktopMenuBarPolicy.quitDecision(recordings = 1, systemShuttingDown = false, alreadyAsking = true))
     }
+
+    /** The app reports song transfers here only when the user chose to let them finish. */
+    @Test fun songTransfersKeepTheAppRunning() {
+        val transfer = PendingWork(musicTransfers = true)
+        assertEquals(DesktopMenuBarPolicy.CloseAction.HIDE, DesktopMenuBarPolicy.closeAction(transfer, true, false))
+        assertEquals(DesktopMenuBarPolicy.CloseAction.QUIT, DesktopMenuBarPolicy.closeAction(transfer, false, false))
+    }
 }

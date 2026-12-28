@@ -16,7 +16,7 @@ internal actual object SportsPlatform {
         java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC)
 
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        OkHttpClient.Builder().addInterceptor(com.nuvio.app.features.vpn.appWebVpn())
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .callTimeout(40, TimeUnit.SECONDS)

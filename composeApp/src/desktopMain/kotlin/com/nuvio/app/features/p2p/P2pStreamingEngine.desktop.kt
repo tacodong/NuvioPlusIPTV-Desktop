@@ -1,5 +1,6 @@
 package com.nuvio.app.features.p2p
 
+import com.nuvio.app.features.vpn.WindowsPlaybackVpn
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.i18n.localizedP2pUnknownTorrentError
 import com.nuvio.app.core.storage.DesktopStorage
@@ -81,7 +82,34 @@ actual object P2pStreamingEngine {
     }
 
     actual suspend fun startStream(request: P2pStreamRequest): String = withContext(Dispatchers.IO) {
-        startMutex.withLock { startStreamLocked(request) }
+        val ticket = directTicket()
+        startMutex.withLock {
+            requireDirect(ticket)
+            startStreamLocked(request).also { requireDirect(ticket) }
+        }
+    }
+
+    // Torrent peers cannot be reached through the playback VPN, so torrents stay off while it is on.
+    private fun directTicket() = WindowsPlaybackVpn.current().also { requireDirect(it) }
+
+    private fun requireDirect(ticket: WindowsPlaybackVpn.Ticket) {
+        if (ticket.enabled || !WindowsPlaybackVpn.isCurrent(ticket)) {
+            throw P2pStreamingException("Torrents cannot use the playback VPN.")
+        }
+    }
+
+    internal fun stopForPlaybackVpn() {
+        scheduleStop(shutdownEngine = false)
+        scope.launch {
+            startMutex.withLock {
+                cleanupJob?.join()
+                stopStreamNow()
+                val active = engine
+                downloadStreamIds.toList().forEach { stopPreparedStream(active, it) }
+                downloadStreamIds.clear()
+                closeEngine(active)
+            }
+        }
     }
 
     actual suspend fun clearCache(): P2pCacheClearResult = withContext(Dispatchers.IO) {
@@ -114,6 +142,7 @@ actual object P2pStreamingEngine {
     }
 
     actual suspend fun openDownloadStream(request: P2pStreamRequest): P2pDownloadStream {
+        val ticket = directTicket()
         val torrentHash = canonicalP2pInfoHash(request.infoHash)
         var opened: P2pDownloadStream? = null
         try {
@@ -122,18 +151,20 @@ actual object P2pStreamingEngine {
                 withContext(Dispatchers.IO) {
                     startMutex.withLock {
                         cleanupJob?.join()
+                        requireDirect(ticket)
                         if (currentTorrentId != torrentHash) {
                             val stream = ensureEngine().prepareDownloadStream(request, knownTorrentIds, DEFAULT_TRACKERS)
                             downloadStreamIds += stream.id
                             opened = stream
+                            requireDirect(ticket)
                         }
                     }
                 }
                 opened?.let { return it }
             }
-        } catch (cancellation: CancellationException) {
+        } catch (failure: Throwable) {
             opened?.let { closeDownloadStream(it.id) }
-            throw cancellation
+            throw failure
         }
     }
 
@@ -353,6 +384,7 @@ actual object P2pStreamingEngine {
     }
 
     private suspend fun ensureEngine(): NuvioEngine {
+        val ticket = directTicket()
         P2pSettingsRepository.ensureLoaded()
         val settings = P2pSettingsRepository.uiState.value
         val configurationKey = EngineConfigurationKey(
@@ -392,6 +424,7 @@ actual object P2pStreamingEngine {
         ).also { created ->
             engine = created
             engineConfigurationKey = configurationKey
+            requireDirect(ticket)
             observeEngineEvents(created)
             log.i { "Using Nuvio Engine ${activeRuntime.version} (${activeRuntime.protocolBackendVersion})" }
         }

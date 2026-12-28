@@ -799,6 +799,7 @@ val macosPlayerBridgeCommand = if (missingMacosPlayerBridgeInputs.isNotEmpty()) 
           -framework Metal \
           -framework Security \
           -framework MediaPlayer \
+          -framework Network \
           -framework Speech \
           -framework AVFoundation \
           -lswiftCompatibility56 \
@@ -1175,6 +1176,46 @@ val prepareMacosPlayerAppResources = tasks.register<Sync>("prepareMacosPlayerApp
     into(macosPlayerAppResourcesRoot.map { it.dir("macos/native/macos") })
 }
 
+// ---- Playback VPN helper (macOS) ----
+// The app runs without it, and then says the VPN is unavailable. A DMG may not be built that way.
+val vpnToolsOutput = layout.buildDirectory.dir("native/macos-vpn-tools")
+val isMacosPackagingRequested = requestedGradleTasks.any { "dmg" in it || "distributable" in it }
+val hasGoToolchain = (System.getenv("PATH").orEmpty().split(File.pathSeparator) + listOf("/opt/homebrew/bin", "/usr/local/go/bin", "/usr/local/bin"))
+    .any { File(it, "go").canExecute() }
+val buildMacosVpnTools = tasks.register<Exec>("buildMacosVpnTools") {
+    notCompatibleWithConfigurationCache("Builds host-local VPN tools with Go and CMake.")
+    enabled = isMacHost && (hasGoToolchain || isMacosPackagingRequested)
+    inputs.files(rootProject.fileTree("vpn-android") {
+        include("native/**", "openvpn/desktop/**", "openvpn/windows/**", "openvpn2/desktop/**", "ci/build-desktop-vpn.sh")
+        exclude("**/*_test.go")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(vpnToolsOutput)
+    commandLine(rootProject.file("vpn-android/ci/build-desktop-vpn.sh").absolutePath, vpnToolsOutput.get().asFile.absolutePath)
+}
+val prepareMacosVpnTools = tasks.register<Sync>("prepareMacosVpnTools") {
+    enabled = isMacHost
+    dependsOn(buildMacosVpnTools)
+    from(vpnToolsOutput)
+    into(macosPlayerAppResourcesRoot.map { it.dir("macos/vpn-tools") })
+}
+prepareMacosPlayerAppResources.configure { dependsOn(prepareMacosVpnTools) }
+
+// Packaging copies resources without their execute permission, and macOS then refuses to start them.
+// The permission is not part of the signature, so it can be restored on the signed app.
+if (isMacHost) {
+    tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }.configureEach {
+        val apps = layout.buildDirectory.dir("compose/binaries/${if ("Release" in name) "main-release" else "main"}/app")
+        doLast {
+            val programs = apps.get().asFile.listFiles { file -> file.extension == "app" }.orEmpty().flatMap { app ->
+                listOf("vpn-tools/nuvio-wireguard", "vpn-tools/nuvio-openvpn2", "native/macos/nuvio-usenet")
+                    .map { app.resolve("Contents/app/resources/$it") }.filter(File::isFile)
+            }
+            check(programs.isNotEmpty()) { "No bundled programs found in ${apps.get().asFile}" }
+            programs.forEach { check(it.setExecutable(true, false)) { "Could not make $it executable" } }
+        }
+    }
+}
+
 tasks.withType<Jar>().configureEach {
     if (isWindowsHost && name == "desktopJar") {
         dependsOn(buildWindowsPlayerBridge, prepareWindowsPlayerRuntime, generateWindowsPlayerRuntimeIndex)
@@ -1364,6 +1405,8 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "deskt
     systemProperty("nuvio.featuresRoot", forkFeaturesDir.dir("features").asFile.absolutePath)
     inputs.dir(forkFeaturesDir.dir("features")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("forkFeatures")
     inputs.dir(forkFeaturesDir.dir("strings")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("forkFeatureStrings")
+    // The saved sign-in is in Java preferences, which the profile folder below does not cover.
+    systemProperty("java.util.prefs.PreferencesFactory", "com.nuvio.app.core.storage.TestPreferences")
     jvmArgs("--add-opens=java.desktop/java.awt.event=ALL-UNNAMED")
     providers.systemProperty("SPORTS_RENDER_DIR").orNull?.let { systemProperty("SPORTS_RENDER_DIR", it) }
     inputs.property("sportsRenderDir", providers.environmentVariable("SPORTS_RENDER_DIR").orElse(""))
@@ -1371,6 +1414,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "deskt
     doFirst {
         val profile = Files.createTempDirectory(temporaryDir.toPath(), "profile-").toFile()
         systemProperty("user.home", profile.absolutePath)
+        systemProperty("nuvio.secrets.keyfile", profile.resolve("secrets.key").absolutePath)
         environment("HOME", profile.absolutePath)
         environment("XDG_CONFIG_HOME", profile.resolve("config").absolutePath)
         environment("XDG_CACHE_HOME", profile.resolve("cache").absolutePath)
@@ -1581,6 +1625,10 @@ kotlin {
                 implementation(libs.ksoup)
                 implementation(libs.sentry.jvm)
                 implementation(libs.jna)
+                implementation("net.java.dev.jna:jna-platform:${libs.versions.jna.get()}")
+                // NuTube sign-in and Music listening-party codes, and the playback VPN's profiles.
+                implementation("com.google.zxing:core:3.5.3")
+                implementation(project(":vpn-core"))
                 implementation(libs.dbus.java.core)
                 implementation(libs.dbus.java.transport.native.unixsocket)
                 implementation(files("libs/nuvio-engine-jvm-0.1.9.jar"))
@@ -1673,6 +1721,8 @@ compose.desktop {
         javaHome = desktopLauncher.get().metadata.installationPath.asFile.absolutePath
         mainClass = "com.nuvio.app.MainKt"
         val smokePlayerUrl = providers.gradleProperty("nuvio.desktop.smokePlayerUrl").orNull
+        // A test app that runs beside the installed one and shares nothing with it. See DesktopAppCopy.
+        val testCopy = providers.gradleProperty("nuvio.desktop.testCopy").orNull == "true"
             ?: System.getenv("NUVIO_DESKTOP_SMOKE_PLAYER_URL")
         jvmArgs += listOfNotNull(
             "-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua",
@@ -1707,12 +1757,13 @@ compose.desktop {
             // ids). Sharing their contents cut the live heap from 158 to 100 MB on a Mac.
             "-XX:+UseStringDeduplication",
             smokePlayerUrl?.takeIf { it.isNotBlank() }?.let { "-Dnuvio.desktop.smokePlayerUrl=$it" },
+            "-Dnuvio.desktop.testCopy=true".takeIf { testCopy },
         )
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             if (isLinuxHost) targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
-            packageName = "Nuvio+IPTV"
+            packageName = if (testCopy) "Nuvio+IPTV Test" else "Nuvio+IPTV"
             packageVersion = desktopReleasePackageVersion
             vendor = "Nuvio Media"
             if (isMacHost) {
@@ -1731,7 +1782,7 @@ compose.desktop {
                 "jdk.unsupported",
             )
             macOS {
-                bundleID = "com.nuvio.iptv.desktop"
+                bundleID = if (testCopy) "com.nuvio.iptv.desktop.test" else "com.nuvio.iptv.desktop"
                 iconFile.set(project.file("src/desktopMain/resources/icons/nuvio-app-icon-transparent.icns"))
                 infoPlist {
                     extraKeysRawXml = """
@@ -1739,6 +1790,7 @@ compose.desktop {
                         <string>Nuvio uses the microphone when you start voice search.</string>
                         <key>NSSpeechRecognitionUsageDescription</key>
                         <string>Nuvio uses speech recognition to turn your voice into a search query.</string>
+                    """.trimIndent() + if (testCopy) "" else "\n" + """
                         <key>CFBundleURLTypes</key>
                         <array>
                             <dict>

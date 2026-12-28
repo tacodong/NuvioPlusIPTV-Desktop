@@ -1,5 +1,7 @@
 package com.nuvio.app.features.details.components
 
+import androidx.compose.runtime.collectAsState
+import com.nuvio.app.features.vpn.WindowsPlaybackVpn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -33,6 +35,12 @@ actual fun HeroTrailerPlayerSurface(
     onEnded: () -> Unit,
     onError: () -> Unit,
 ) {
+    // Inline trailers use their own small player, which cannot use the VPN. Never play them directly.
+    val ticket by WindowsPlaybackVpn.changes.collectAsState()
+    if (ticket.enabled || !WindowsPlaybackVpn.isCurrent(ticket)) {
+        LaunchedEffect(sourceUrl) { onError() }
+        return
+    }
     key(sourceUrl, sourceAudioUrl, startPositionMillis) {
         WindowsMpvTrailerPlayerSession(
             sourceUrl = sourceUrl,

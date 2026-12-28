@@ -59,6 +59,8 @@ internal val desktopHttpClient = OkHttpClient.Builder()
             chain.proceed(request)
         }
     }
+    // Last, so the header rules above still apply.
+    .addInterceptor(com.nuvio.app.features.vpn.appWebVpn())
     .build()
 
 private const val truncationSuffix = "\n...[truncated]"
@@ -121,6 +123,10 @@ actual suspend fun httpRequestRaw(
         desktopHttpClient.newBuilder()
             .followRedirects(false)
             .followSslRedirects(false)
+            .apply {
+                interceptors().removeAll { it is com.nuvio.app.features.vpn.ProviderVpnInterceptor }
+                addInterceptor(com.nuvio.app.features.vpn.appWebVpn(redirects = false))
+            }
             .build()
     }
     val request = buildDesktopRequest(method, url, headers, body, bodyBytes)

@@ -362,6 +362,14 @@ internal val MenuPage.vector: ImageVector
         MenuPage.Settings -> Icons.Rounded.Settings
     }
 
+/** NuTube and Music in the desktop navigation, which has no menu editor: shown while their page is on. */
+@Composable
+internal fun desktopMediaPages(): List<MenuPage> =
+    if (isDesktop) rememberVisibleMenuPages().filter { it == MenuPage.NuTube || it == MenuPage.Music } else emptyList()
+
+internal val MenuPage.mediaTarget: String
+    get() = if (this == MenuPage.NuTube) MediaPages.VIDEOS else MediaPages.MUSIC
+
 /** The More tab's icon: four squares ("all pages"), not three dots (those mean "options"). */
 internal val MoreTabIcon: ImageVector get() = Icons.Filled.GridView
 

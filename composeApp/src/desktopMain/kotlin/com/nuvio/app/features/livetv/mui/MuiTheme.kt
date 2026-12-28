@@ -167,7 +167,7 @@ private fun decodeSampled(bytes: ByteArray, longest: Int): Bitmap? {
 
 /** Small logo downloads for the colour and silhouette work, two at a time so the logos on screen come first. */
 private val logoHttp: okhttp3.OkHttpClient by lazy {
-    okhttp3.OkHttpClient.Builder().callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+    okhttp3.OkHttpClient.Builder().addInterceptor(com.nuvio.app.features.vpn.appWebVpn()).callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
         .dns(com.nuvio.app.features.livetv.data.ForkDns.app)
         .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 4 }).build()
 }

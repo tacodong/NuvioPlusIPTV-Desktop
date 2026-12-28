@@ -32,6 +32,11 @@ version="$base.desktop.$build"
 
 app="composeApp/build/compose/binaries/main/app/Nuvio+IPTV.app"
 out="composeApp/build/compose/binaries/main/dmg/Nuvio+IPTV-macOS-arm64-$version.dmg"
+# The VPN cannot start if packaging dropped these permissions.
+for tool in nuvio-wireguard nuvio-openvpn2; do
+  [ -x "$app/Contents/app/resources/vpn-tools/$tool" ] || { echo "$tool is missing or cannot run" >&2; exit 1; }
+done
+codesign --verify --deep --strict "$app"
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 ditto "$app" "$staging/Nuvio+IPTV.app"

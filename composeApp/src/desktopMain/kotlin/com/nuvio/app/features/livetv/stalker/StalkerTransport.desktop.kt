@@ -19,24 +19,30 @@ private val portalHttp by lazy {
     OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(65, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false)
-        .retryOnConnectionFailure(false).dns(com.nuvio.app.features.livetv.data.ForkDns.provider).build()
+        .retryOnConnectionFailure(false).dns(com.nuvio.app.features.livetv.data.ForkDns.provider)
+        .addInterceptor(com.nuvio.app.features.vpn.ProviderVpnInterceptor()).build()
 }
 private val portalGuideHttp by lazy {
     OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
-        .dns(com.nuvio.app.features.livetv.data.ForkDns.provider).build()
+        .dns(com.nuvio.app.features.livetv.data.ForkDns.provider)
+        .addInterceptor(com.nuvio.app.features.vpn.ProviderVpnInterceptor()).build()
 }
 
-private const val DesktopStalkerRoute = "desktop-system"
+// A portal session belongs to the connection that opened it.
+private fun desktopStalkerRoute(): String {
+    val ticket = com.nuvio.app.features.vpn.WindowsPlaybackVpn.current()
+    return if (ticket.includeProviderData) "desktop-vpn:${ticket.revision}:${ticket.settingsRevision}" else "desktop-system"
+}
 
-internal actual suspend fun stalkerRouteIdentity(): String = DesktopStalkerRoute
+internal actual suspend fun stalkerRouteIdentity(): String = desktopStalkerRoute()
 
 internal actual suspend fun stalkerCheckMediaRoute(url: String, route: String, portalUrl: String) =
     stalkerCheckRouteNow(route, portalUrl, url)
 
 internal actual fun stalkerCheckRouteNow(route: String, portalUrl: String?, actualUrl: String) {
-    if (route != DesktopStalkerRoute) throw StalkerException(StalkerError.STALE_SESSION)
+    if (route != desktopStalkerRoute()) throw StalkerException(StalkerError.STALE_SESSION)
     val target = actualUrl.toHttpUrlOrNull() ?: throw StalkerException(StalkerError.LINK_UNAVAILABLE)
     if (target.username.isNotEmpty() || target.password.isNotEmpty()) throw StalkerException(StalkerError.LINK_UNAVAILABLE)
 }

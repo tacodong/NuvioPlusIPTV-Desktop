@@ -464,7 +464,13 @@ internal object SharingCatalog {
         SharingField("native:nuvio_player_settings","still_watching_enabled","Are you still watching?",SharingCategory.PLAYBACK,"Player preferences",true,false,null,emptyList(),false,"player_settings",null,false),
         SharingField("native:nuvio_player_settings","still_watching_episode_threshold","Ask after (episodes)",SharingCategory.PLAYBACK,"Player preferences",true,false,null,emptyList(),false,"player_settings",null,false),
         SharingField("native:nuvio_home_catalog_settings","catalog_settings_payload","Follow addon order",SharingCategory.HOME,"Home & discovery",true,false,null,listOf("followAddonsOrder"),false,"home_catalog_settings",null,false),
-    )
+    ) + if (isDesktop) listOf(
+        // The player choices on the desktop Music page. The page switches already travel with the menu.
+        SharingField("native:media_menu", "autoplay", "Play the next local track", SharingCategory.PLAYBACK, "Music", profiled = true, valueType = "b"),
+        SharingField("native:media_menu", "speed", "Local music playback speed", SharingCategory.PLAYBACK, "Music", profiled = true, valueType = "f"),
+        SharingField("native:media_menu", "skip_silence", "Skip silence in local music", SharingCategory.PLAYBACK, "Music", profiled = true, valueType = "b"),
+        SharingField("native:media_menu", "equalizer", "Local music equalizer", SharingCategory.PLAYBACK, "Music", profiled = true, valueType = "str"),
+    ) else emptyList()
     val byId=fields.associateBy { it.id }
     val byOwner=fields.groupBy { it.owner }
 }
