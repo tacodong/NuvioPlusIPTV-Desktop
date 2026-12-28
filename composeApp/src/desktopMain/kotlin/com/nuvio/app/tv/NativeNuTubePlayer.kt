@@ -307,6 +307,10 @@ internal fun NativeNuTubePlayer(
         }
         if (source != null && !loading) key(recoveryAttempt) {
             androidx.compose.foundation.layout.Box(modifier) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.nuvio.app.features.player.desktop.LocalYouTubeQuality provides
+                    com.nuvio.app.features.player.desktop.YouTubeQuality(targetHeight, targetCodec),
+            ) {
             PlatformPlayerSurface(
                 sourceUrl = source!!.videoUrl,
                 sourceAudioUrl = source!!.audioUrl,
@@ -399,6 +403,7 @@ internal fun NativeNuTubePlayer(
                     }
                 },
             )
+            }
             // The picture is a native window: these go in one of their own, over its place.
             if (ask != null || notice.isNotEmpty() || chatVisible || chatSettingsOpen) {
                 com.nuvio.app.features.player.OverVideoHere(Modifier.matchParentSize()) {

@@ -150,8 +150,18 @@ internal class NativePlayerController(
     @Synchronized
     override fun setOutputGainDb(db: Int) {
         outputGainDb = db.coerceIn(-12, 6)
-        if (handle != 0L) NativePlayerBridge.setVolume(handle, desktopOutputVolume(currentVolumeLevel, outputGainDb))
+        if (handle != 0L) NativePlayerBridge.setVolume(handle, outputVolume(currentVolumeLevel))
     }
+
+    private var muted = false
+
+    @Synchronized
+    override fun setMuted(muted: Boolean) {
+        this.muted = muted
+        if (handle != 0L) NativePlayerBridge.setVolume(handle, outputVolume(currentVolumeLevel))
+    }
+
+    private fun outputVolume(level: Float): Float = if (muted) 0f else desktopOutputVolume(level, outputGainDb)
 
     private var pendingSubtitleDelayMs: Int? = null
     private var pendingSubtitleStyle: SubtitleStyleState? = null
@@ -912,7 +922,7 @@ internal class NativePlayerController(
             rememberedVolumeLevel = nextLevel
             currentVolumeLevel = nextLevel
             DesktopPlayerVolumeStorage.saveVolumeLevel(nextLevel)
-            NativePlayerBridge.setVolume(current, desktopOutputVolume(nextLevel, outputGainDb))
+            NativePlayerBridge.setVolume(current, outputVolume(nextLevel))
             controlsState = controlsState.copy(volumeLevel = nextLevel)
             updateControls(controlsState)
         }
@@ -924,7 +934,7 @@ internal class NativePlayerController(
         if (current != 0L) {
             val nextLevel = level.coerceDesktopPlayerVolumeLevel()
             currentVolumeLevel = nextLevel
-            NativePlayerBridge.setVolume(current, desktopOutputVolume(nextLevel, outputGainDb))
+            NativePlayerBridge.setVolume(current, outputVolume(nextLevel))
             controlsState = controlsState.copy(volumeLevel = nextLevel)
             updateControls(controlsState)
         }
@@ -936,7 +946,7 @@ internal class NativePlayerController(
         if (current == 0L) return
         val level = rememberedVolumeLevel.coerceDesktopPlayerVolumeLevel()
         currentVolumeLevel = level
-        NativePlayerBridge.setVolume(current, desktopOutputVolume(level, outputGainDb))
+        NativePlayerBridge.setVolume(current, outputVolume(level))
         controlsState = controlsState.copy(volumeLevel = level)
         log.d { "applied remembered volume level=$level handle=$current" }
     }

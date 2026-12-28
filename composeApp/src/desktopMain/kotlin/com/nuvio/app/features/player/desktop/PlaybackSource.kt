@@ -11,7 +11,9 @@ internal fun mpvPlaybackSource(videoUrl: String, audioUrl: String?): String {
     return "edl://${video.edlEntry()};!new_stream;${audio.edlEntry()}"
 }
 
-private fun String.edlEntry() = "!no_clip;%${encodeToByteArray().size}%$this"
+private fun String.edlEntry() = "!no_clip;${edlValue()}"
+
+internal fun String.edlValue() = "%${encodeToByteArray().size}%$this"
 
 private fun String.toMpvPath(): String {
     if (!startsWith("file:", ignoreCase = true)) return this
