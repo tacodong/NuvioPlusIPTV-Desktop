@@ -1190,6 +1190,23 @@ val prepareMacosVpnTools = tasks.register<Sync>("prepareMacosVpnTools") {
 }
 prepareMacosPlayerAppResources.configure { dependsOn(prepareMacosVpnTools) }
 
+// Packaging copies resources without their execute permission, and macOS then refuses to start them.
+// The permission is not part of the signature, so it can be restored on the signed app.
+if (isMacHost) {
+    tasks.withType<AbstractJPackageTask>()
+        .matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }
+        .configureEach {
+            doLast {
+                (this as AbstractJPackageTask).destinationDir.get().asFile.walk()
+                    .filter { it.isFile && it.path.substringAfter("/Contents/app/resources/", "").let { path ->
+                        path == "vpn-tools/nuvio-wireguard" || path == "vpn-tools/nuvio-openvpn2" ||
+                            path.startsWith("native/macos/") && "usenet" in path && !path.endsWith(".dylib")
+                    } }
+                    .forEach { check(it.setExecutable(true, false)) { "Could not make $it executable" } }
+            }
+        }
+}
+
 tasks.withType<Jar>().configureEach {
     if (isWindowsHost && name == "desktopJar") {
         dependsOn(buildWindowsPlayerBridge, prepareWindowsPlayerRuntime, generateWindowsPlayerRuntimeIndex)
