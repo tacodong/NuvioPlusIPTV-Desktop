@@ -81,8 +81,8 @@ internal object AppUpdaterRepository {
         isLenient = true
     }
 
-    suspend fun getLatestChannelUpdate(channel: UpdateChannel): Result<AppUpdate> =
-        if (UpdateConfig.IS_TEST_BUILD) getLatestTestUpdate() else getLatestGitHubUpdate(channel)
+    suspend fun getLatestChannelUpdate(channel: UpdateChannel, manual: Boolean): Result<AppUpdate> =
+        if (UpdateConfig.IS_TEST_BUILD) getLatestTestUpdate() else getLatestGitHubUpdate(channel, manual)
 
     /** The test app asks the private test service (tester key) instead of GitHub. */
     private suspend fun getLatestTestUpdate(): Result<AppUpdate> = runCatching {
@@ -124,11 +124,11 @@ internal object AppUpdaterRepository {
         )
     }
 
-    private suspend fun getLatestGitHubUpdate(channel: UpdateChannel): Result<AppUpdate> = runCatching {
+    private suspend fun requestRelease(path: String): String {
         val source = AppUpdaterPlatform.releaseSource
         val response = httpRequestRaw(
             method = "GET",
-            url = "https://api.github.com/repos/${source.owner}/${source.repo}/${releasePath(channel)}",
+            url = "https://api.github.com/repos/${source.owner}/${source.repo}/$path",
             headers = mapOf(
                 "Accept" to "application/vnd.github+json",
                 "User-Agent" to source.userAgent,
@@ -140,13 +140,30 @@ internal object AppUpdaterRepository {
         if (response.status !in 200..299) {
             error(getString(Res.string.updates_github_api_error, response.status))
         }
-        selectUpdate(
-            responseBody = response.body,
+        return response.body
+    }
+
+    private suspend fun getLatestGitHubUpdate(channel: UpdateChannel, manual: Boolean): Result<AppUpdate> = runCatching {
+        val update = selectUpdate(
+            responseBody = requestRelease(releasePath(channel)),
             channel = channel,
             supportedAbis = AppUpdaterPlatform.getSupportedAbis(),
             selector = AppUpdaterPlatform.assetSelector,
+        ) ?: throw NoChannelReleaseException()
+        if (!manual || channel != UpdateChannel.STABLE) return@runCatching update
+        val installed = AppUpdaterPlatform.currentVersionName
+        val tag = ReleaseSelector.returnTag(installed, update.tag) ?: return@runCatching update
+        val beta = json.decodeFromString<GitHubReleaseDto>(requestRelease("releases/tags/$tag"))
+        val suffix = update.assetName.removePrefix("NuvioMobilePlusIPTV-${update.tag}-")
+        val asset = ReleaseSelector.returnAssets(installed, update.tag, beta)
+            .firstOrNull { it.name.endsWith("-$suffix") } ?: return@runCatching update
+        update.copy(
+            assetName = asset.name,
+            assetUrl = asset.browserDownloadUrl,
+            assetSizeBytes = asset.size,
+            sha256 = UpdateChecksum.fromDigest(asset.digest),
+            returnsToStable = true,
         )
-            ?: throw NoChannelReleaseException()
     }
 
     internal fun releasePath(channel: UpdateChannel): String = when (channel) {

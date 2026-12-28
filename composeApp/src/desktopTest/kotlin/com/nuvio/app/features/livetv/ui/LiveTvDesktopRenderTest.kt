@@ -566,7 +566,7 @@ class LiveTvDesktopRenderTest {
                             onOpenMultiview = {}, onOpenCalendar = {}, onOpenOnDemand = {}, onOpenSports = {}, onOpenRecordings = {}, onOpenSettings = {})
                     }
                 }
-                item { EmptyLiveTv(onOpenSettings = {}, wide = wide) }
+                item { EmptyLiveTv(onAddPlaylist = {}, wide = wide) }
             }
         }.withScene {
             png("livetv-compact", 420, 900)
@@ -577,12 +577,12 @@ class LiveTvDesktopRenderTest {
     @Test
     fun teamPickerReflowsAndTogglesFollows() {
         val leagues = listOf(
-            League("fixture/pro", Sport.BASKETBALL, "National Basketball League", "NBL"),
-            League("fixture/college", Sport.BASKETBALL, "College Basketball", "College"),
-            League("fixture/hockey", Sport.HOCKEY, "National Hockey League", "NHL"),
-            League("fixture/soccer", Sport.FOOTBALL, "Premier League", "EPL"),
-            League("fixture/baseball", Sport.BASEBALL, "Major League Baseball", "MLB"),
-            League("fixture/rugby", Sport.RUGBY, "Super Rugby", "SR"),
+            League("tsdb/fixture-pro", Sport.BASKETBALL, "National Basketball League", "NBL"),
+            League("tsdb/fixture-college", Sport.BASKETBALL, "College Basketball", "College"),
+            League("tsdb/fixture-hockey", Sport.HOCKEY, "National Hockey League", "NHL"),
+            League("tsdb/fixture-soccer", Sport.FOOTBALL, "Premier League", "EPL"),
+            League("tsdb/fixture-baseball", Sport.BASEBALL, "Major League Baseball", "MLB"),
+            League("tsdb/fixture-rugby", Sport.RUGBY, "Super Rugby", "SR"),
         )
         val teamNames = listOf(
             "Boston Harbors", "Brooklyn Towers", "Chicago Flyers", "Cleveland Captains", "Dallas Outlaws",

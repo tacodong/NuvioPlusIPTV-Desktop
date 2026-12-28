@@ -27,6 +27,7 @@ import com.nuvio.app.core.auth.DesktopAccountRelaunch
 import com.nuvio.app.core.deeplink.DesktopLaunchLinks
 import com.nuvio.app.core.deeplink.handleAppUrl
 import com.nuvio.app.core.deeplink.isDesktopAppUrl
+import com.nuvio.app.core.diagnostics.NativeCrashReporter
 import com.nuvio.app.core.diagnostics.SentryInitializer
 import com.nuvio.app.core.storage.DesktopJnaBootstrap
 import com.nuvio.app.core.storage.DesktopStorage
@@ -57,6 +58,7 @@ import com.nuvio.app.features.player.desktop.trackMaximizedBoundsForCurrentScree
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.settings.AppIconRepository
 import com.nuvio.app.features.settings.LocalAppIconPreview
+import com.nuvio.app.features.settings.MacAppIconUpdater
 import com.nuvio.app.features.settings.WindowsAppShortcutIconUpdater
 import com.nuvio.app.features.settings.applyDesktopRendererPreference
 import com.nuvio.app.features.settings.transparentPreviewResource
@@ -92,6 +94,9 @@ fun main(args: Array<String>) {
 
 @OptIn(ExperimentalComposeUiApi::class)
 private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String>>) {
+    // Before any native library loads, so a native crash from here on can be
+    // reported on the next launch.
+    NativeCrashReporter.recordCurrentSession()
     // On Linux, initialize GTK BEFORE AWT/Compose/Skia to prevent GdkDisplayManager
     // type registration conflict (Skiko partially loads GDK without full GTK init).
     if (System.getProperty("os.name", "").lowercase().contains("linux")) {
@@ -221,6 +226,7 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
                 if (images.isNotEmpty()) window.iconImages = images
                 WindowsAppShortcutIconUpdater.refreshCachedIcon(appIconState.selected)
             }
+            LaunchedEffect(Unit) { MacAppIconUpdater.restoreAfterUpdate(appIconState.selected) }
 
             LaunchedEffect(window) {
                 applyNativeDesktopWindowChrome(window)

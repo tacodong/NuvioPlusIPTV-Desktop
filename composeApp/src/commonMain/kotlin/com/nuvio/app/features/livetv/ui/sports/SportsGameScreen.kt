@@ -1,6 +1,8 @@
 package com.nuvio.app.features.livetv.ui.sports
 
 import com.nuvio.app.core.ui.onDesktopSecondaryClick
+import nuvio.composeapp.generated.resources.livetv_lc_pin
+import nuvio.composeapp.generated.resources.livetv_lc_unpin
 import com.nuvio.app.features.livetv.ui.liveTvSideInsets
 import com.nuvio.app.features.livetv.ui.localizedGuideTitle
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -582,7 +584,8 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
     val finished = ev.state == GameState.POST
     val catchups = remember(ownChannels, finished) { if (finished) ownChannels.filter { it.catchup }.distinctBy { it.channel.key }.take(3) else emptyList() }
     val recordedList by com.nuvio.app.features.livetv.record.LiveTvRecorder.recordings.collectAsStateWithLifecycle()
-    val ownRecording = remember(recordedList, ev.id, finished) { if (finished) SportsRecordings.recordingFor(ev, recordedList) else null }
+    val openList = com.nuvio.app.features.livetv.ui.rememberOpenRecordings(recordedList)
+    val ownRecording = remember(openList, ev.id, finished) { if (finished) SportsRecordings.recordingFor(ev, openList) else null }
     val reminded = follows.reminders.any { it.eventId == ev.id }
     val recording = remember(schedules, ev.id) { SportsRecordings.forEvent(ev, schedules) }
     var askRecord by remember(ev.id) { mutableStateOf(false) }
@@ -827,7 +830,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
                 val pinned by SportsLive.pins.collectAsStateWithLifecycle()
                 val selected = ev.id in pinned.visible(profileId, settings)
                 androidx.compose.material3.TextButton(onClick = { SportsLive.toggleScore(profileId, ev.id) }) {
-                    Text(if (selected) "Unpin score" else "Pin score during playback")
+                    Text(stringResource(if (selected) Res.string.livetv_lc_unpin else Res.string.livetv_lc_pin))
                 }
             }
             if (!sportsDesktopSkin && (main != null || (isMultiviewSupported && ev.state == GameState.LIVE))) {
@@ -1289,9 +1292,15 @@ private fun Scoreboard(
 ) {
     val league = SportsCatalog.league(ev.leagueId)
     val showScore = ev.hasScore && !hide
+    val style = sportsCardStyle()
+    val tones = rememberCardTones(sides, league)
+    val plates = sides.size == 2 && (style == SportsCardStyle.STACKED || style == SportsCardStyle.TILES)
+    // Without two teams the words are in the middle, where the designs have no colour: the league's fade stays.
+    val fade = featuredBrush(sides, league)
     Column(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(NuvioTokens.Radius.xl)).background(featuredBrush(sides, league))
-            .background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.35f)))
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(NuvioTokens.Radius.xl))
+            .let { if (sides.size == 2) it.gameCardBack(style, tones, MaterialTheme.nuvio.colors.surface, event = false) else it.background(fade) }
+            .background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = if (plates) 0f else 0.35f)))
             .padding(horizontal = NuvioTokens.Space.s10, vertical = NuvioTokens.Space.s14),
         verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s10),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1324,7 +1333,9 @@ private fun Scoreboard(
                         else -> null
                     }
                     Column(
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(NuvioTokens.Radius.md)).clickable(onClickLabel = s.team.name) { onTeam(s.team) }.padding(vertical = NuvioTokens.Space.s4),
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(NuvioTokens.Radius.md))
+                            .let { if (plates) it.plate(style, if (i == 0) tones.a0 else tones.b0, if (i == 0) tones.a1 else tones.b1, 12.dp) else it }
+                            .clickable(onClickLabel = s.team.name) { onTeam(s.team) }.padding(horizontal = if (plates) 4.dp else 0.dp, vertical = if (plates) 10.dp else NuvioTokens.Space.s4),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
                     ) {
@@ -1522,7 +1533,7 @@ internal fun SportsChannelRow(row: SportsChannelRowInfo, guide: GuideLine? = nul
                         rate?.let { QualityBadge(it, solid = quality.measured, top = false) }
                     }
                 } else {
-                    SportsBadge(quality.label, tokens.colors.surfaceElevated, tokens.colors.textSecondary)
+                    SportsBadge("\u2066${quality.label}\u2069", tokens.colors.surfaceElevated, tokens.colors.textSecondary)
                 }
             }
             when {

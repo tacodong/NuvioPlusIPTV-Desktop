@@ -72,6 +72,8 @@ internal data class SettingsSearchEntry(
     val category: String,
     val icon: ImageVector,
     val target: SettingsSearchTarget,
+    /** Where in Live TV & extras the setting is. */
+    val extrasHeading: ExtrasHeading? = null,
 ) {
     val searchableText: String = listOf(title, description, page, section, category)
         .joinToString(separator = " ")
@@ -680,6 +682,11 @@ internal fun settingsSearchEntries(
                 "touch-gestures",
                 stringResource(Res.string.settings_playback_touch_gestures),
                 stringResource(Res.string.settings_playback_touch_gestures_description),
+            ) else null,
+            if (!isDesktop) PlaybackSearchRow(
+                "remember-brightness",
+                stringResource(Res.string.settings_playback_remember_brightness),
+                stringResource(Res.string.settings_playback_remember_brightness_description),
             ) else null,
             if (!isDesktop) PlaybackSearchRow("hold-speed", stringResource(Res.string.settings_playback_hold_speed)) else null,
             PlaybackSearchRow("exo-chapters", stringResource(Res.string.settings_playback_exo_chapters), stringResource(if (isDesktop) Res.string.settings_playback_chapters_description else Res.string.settings_playback_exo_chapters_description)),

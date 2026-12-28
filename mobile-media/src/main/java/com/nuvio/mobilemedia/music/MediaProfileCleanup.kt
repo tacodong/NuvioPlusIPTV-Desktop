@@ -38,11 +38,11 @@ internal class MediaProfileCleanup(private val app: Context) : ProfileScopedCred
                 app.deleteSharedPreferences(file.removeSuffix(".xml"))
             }
         }
-        for (base in listOf("music_curation.json_p", "music_feed_cache.json_p")) {
+        for (base in listOf("music_curation.json_p", "music_feed_cache.json_p", "music_account_library.json_p")) {
             File(app.filesDir, base + id).delete()
         }
-        // The list of songs saved as files (the files themselves are the person's, in their Music folder).
-        File(app.filesDir, "music_song_files_p$id.json").delete()
+        // Saved songs belong to the phone: a removed profile's older list is merged in, not deleted.
+        songListFile(app.filesDir)
         File(app.cacheDir, "MusicStream_p$id").deleteRecursively()
         val folder = app.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: File(app.filesDir, "Music")
         File(folder, "NuvioDownloads_p$id").deleteRecursively()

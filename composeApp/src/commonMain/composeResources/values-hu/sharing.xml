@@ -228,7 +228,7 @@
     <string name="sharing_f_live_show_preview">Előnézet megjelenítése</string>
     <string name="sharing_f_live_show_program_details">Műsor részleteinek megjelenítése</string>
     <string name="sharing_f_live_show_program_times">Műsoridők megjelenítése</string>
-    <string name="sharing_f_live_show_quality_badges">Minőségjelvények megjelenítése</string>
+    <string name="sharing_f_live_show_quality_badges">Minőségi jelvények</string>
     <string name="sharing_f_live_show_recent_group">Nemrég nézett csoport megjelenítése</string>
     <string name="sharing_f_live_small_header">Kis fejléc</string>
     <string name="sharing_f_live_solid_highlight">Tömör kiemelés</string>
@@ -508,7 +508,7 @@
     <string name="sharing_sec_playlists">Lejátszási listák</string>
     <string name="sharing_sec_backup_channels">Tartalék csatornák</string>
     <string name="sharing_sec_channel_list_look">Csatornalista megjelenése</string>
-    <string name="sharing_sec_play_bar">Lejátszósáv és \"Gyorscsatornák\</string>
+    <string name="sharing_sec_play_bar">Lejátszósáv és "Gyorscsatornák"</string>
     <string name="sharing_sec_search">Keresés</string>
     <string name="sharing_sec_start_up">Indítás és csatornaváltás</string>
     <string name="sharing_sec_tv_home_screen">TV kezdőképernyő</string>
@@ -516,4 +516,17 @@
     <string name="sharing_sec_video_hdr">Videó és HDR</string>
     <string name="sharing_sec_sources_autoplay">Források, automatikus lejátszás és következő rész</string>
     <string name="sharing_sec_subtitle_look">Feliratok megjelenése</string>
+    <string name="sharing_page_subtitle">Profilok, szinkronizálás a többi eszközzel és biztonsági mentések egy helyen.</string>
+    <string name="sharing_section_profiles">Profilok</string>
+    <string name="sharing_section_profiles_summary">Válthat profilt és másolhat beállításokat közöttük</string>
+    <string name="sharing_section_sync_summary">Azonos lejátszási listák és beállítások a tévéken és telefonokon</string>
+    <string name="sharing_section_backups">Biztonsági mentések</string>
+    <string name="sharing_section_backups_summary">Biztonsági mentés fájl mentése vagy visszaállítása</string>
+    <string name="sharing_section_choices">Választás minden beállításhoz</string>
+    <string name="sharing_section_choices_summary">Mely beállításokon osztoznak a profilok, és melyek szinkronizálódnak</string>
+    <string name="sharing_copy_choose_label">Másolandó beállítások</string>
+    <string name="live_sync_shortcut_title">Szinkronizálás és biztonsági mentések</string>
+    <string name="live_sync_shortcut_on">A szinkronizálás be van kapcsolva</string>
+    <string name="live_sync_shortcut_off">A szinkronizálás ki van kapcsolva</string>
+    <string name="live_sync_shortcut_opens">Megnyitja: Beállítások › Profilok és szinkronizálás</string>
 </resources>

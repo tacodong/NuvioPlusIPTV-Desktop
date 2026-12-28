@@ -45,11 +45,21 @@ internal fun launchExternalPlayer(
         return process
     }
     scope.launch(start = CoroutineStart.UNDISPATCHED) {
-        val tracker = ExternalPlaybackTracker(session, this)
+        val tracker = ExternalPlaybackTracker(
+            session = session,
+            scope = this,
+            startPositionMs = intent.request.resumePositionMs,
+            contentEndSeconds = intent.request.contentEndSeconds,
+        )
         monitor.use {
             monitor.samples(process).collect { tracker.update(it) }
         }
-        onResult(tracker.finish())
+        onResult(
+            tracker.finish()?.copy(
+                startPositionMs = intent.request.resumePositionMs,
+                contentEndSeconds = intent.request.contentEndSeconds,
+            ),
+        )
     }
     return process
 }

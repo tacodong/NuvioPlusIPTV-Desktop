@@ -1,21 +1,20 @@
 # Test build notes
 
 <!--
-What's changed on dev since the last test build. When Build Test App's "What changed" box is left
-empty, the test build uses this list (headings with nothing under them are left out), and then
-removes the lines it used, so the next test build only shows what's new since. Add lines under the
-headings as changes land on dev. Typing in the box uses the box instead and leaves this file alone.
+Public Beta notes: what's changed on dev since the last public Beta (Release Beta to Users). Users read
+these, so write them like release notes: short, what's new and what's fixed, no "To test" steps and nothing
+internal. The same change goes in PRIVATE_TEST_NOTES.md too, with its "To test" steps. When the "What
+changed" box is left empty, the Beta uses this list (headings with nothing under them are left out) and then
+removes the lines it used. Lines that went out in a Stable release (Release Stable to Users) are removed
+too. Typing in the box uses the box instead and leaves this file alone.
 -->
 
-## Live TV
+## New
 
-## Recordings
+## From Nuvio Mobile 1.1.0-beta.11
 
+## Good to know
 
-## Faster and lighter
+## Fixed
 
-
-## Sports
-
-## Other
-
+## Thanks

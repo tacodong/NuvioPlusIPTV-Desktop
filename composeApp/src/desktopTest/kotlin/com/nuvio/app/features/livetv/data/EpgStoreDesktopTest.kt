@@ -8,6 +8,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -109,5 +110,38 @@ class EpgStoreDesktopTest {
         assertEquals(1_600, seen.size)
         assertEquals(1_600, seen.toSet().size)
         assertEquals(seen.map { it.second }.sorted(), seen.map { it.second })
+    }
+
+    @Test
+    fun replacingInPartsKeepsWhatIsAskedForAndCleansUpTheStage() {
+        EpgStore.replaceAll("old", guide, emptyMap())
+        val stage = EpgStore.openStage()
+        stage.add(0, "xml.b", listOf(show(5, 1, "Staged")))
+        EpgStore.replaceInParts(
+            "new", listOf("a", "b"), mapOf("b" to EpgAssignment("src", "xml.b")), keep = setOf("a"), keepFrom = t0, keepTo = t0 + hour,
+        ) { channels, stored ->
+            assertEquals(listOf("a", "b"), channels)
+            mapOf("a" to stored.getValue("a"), "b" to stage.read(0, "xml.b"))
+        }
+        stage.close()
+        assertEquals("new", EpgStore.fingerprint())
+        assertEquals(mapOf("a" to listOf(show(0, 2, "Morning")), "b" to listOf(show(5, 1, "Staged"))), EpgStore.range(t0, t0 + 10 * hour))
+        assertEquals(2L, EpgStore.countRange(t0, t0 + 10 * hour))
+        val titles = ArrayList<String>()
+        EpgStore.forEachChannelTitle(listOf("a", "b"), titles::add)
+        assertEquals(setOf("Morning", "Staged"), titles.toSet())
+        assertTrue(Files.list(dir).use { files -> files.noneMatch { "stage" in it.fileName.toString() } })
+    }
+
+    @Test
+    fun aCutOffUpdateLeavesTheOldGuide() {
+        EpgStore.replaceAll("old", guide, mapOf("a" to EpgAssignment("src", "xml.a")))
+        val before = EpgStore.range(t0, t0 + 10 * hour)
+        assertFailsWith<IllegalStateException> {
+            EpgStore.replaceInParts("new", listOf("a"), emptyMap(), emptySet(), t0, t0) { _, _ -> error("cut off") }
+        }
+        assertEquals("old", EpgStore.fingerprint())
+        assertEquals(before, EpgStore.range(t0, t0 + 10 * hour))
+        assertEquals(1, EpgStore.autoMatches().size)
     }
 }

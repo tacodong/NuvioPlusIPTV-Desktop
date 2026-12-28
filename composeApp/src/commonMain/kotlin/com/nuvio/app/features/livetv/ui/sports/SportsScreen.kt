@@ -221,6 +221,9 @@ fun SportsScreen(
     }
     var showSettings by remember { mutableStateOf(false) }
     var showTeamPicker by remember { mutableStateOf(false) }
+    // The card designs, shown once per profile (here or on the TV).
+    var showStyles by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (!repo.storedFollows().cardStyleAsked) showStyles = true }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val findingHighlights = stringResource(Res.string.livetv_sports_finding_highlights)
@@ -298,7 +301,13 @@ fun SportsScreen(
 
     if (screenActive && showSettings) SportsSettingsSheet(settings, onDismiss = { showSettings = false })
     if (screenActive && showTeamPicker) PickYourTeamsSheet(settings, follows, onDismiss = { showTeamPicker = false })
-    if (screenActive) GameAlertsOffer()
+    if (screenActive && showStyles && !showTeamPicker && !showSettings) SportsStylePicker(
+        hideScores = settings.hideScores,
+        onHideScores = { hide -> repo.updateSettings { it.copy(hideScores = hide) } },
+        onPick = { style -> showStyles = false; repo.markCardStyleAsked(); repo.updateSettings { it.copy(cardDesign = style.id) } },
+        onDismiss = { showStyles = false; repo.markCardStyleAsked() },
+    )
+    if (screenActive && !showStyles) GameAlertsOffer()
 }
 
 @Composable
@@ -574,7 +583,8 @@ internal fun AllEventsTab(
     LaunchedEffect(day) { if (day < -1) repo.wantPast() }
     val dayStart = repo.dayStart(day)
     val dayEnd = repo.dayStart(day + 1)
-    val activeLeagues = remember(settings, follows) { repo.activeLeagues(settings, follows) }
+    val extraVersion by SportsCatalog.extraVersion.collectAsStateWithLifecycle()
+    val activeLeagues = remember(settings, follows, extraVersion) { repo.activeLeagues(settings, follows) }
     val active = remember(activeLeagues) { activeLeagues.map { it.id }.toSet() + SportsMatcher.OTHER_ID }
     // The league row: the picked sport's leagues (not the guide-only ones), when it has more than one.
     val sportLeagues = remember(activeLeagues, sportFilter) {
@@ -814,8 +824,9 @@ private fun LeaguesHeading(
 ) {
     val tokens = MaterialTheme.nuvio
     val repo = SportsRepository
-    val count = remember(settings, follows) { repo.activeLeagues(settings, follows).size }
-    val hidden = remember(settings, follows) { repo.hiddenLeagueCount(settings, follows) }
+    val extraVersion by SportsCatalog.extraVersion.collectAsStateWithLifecycle()
+    val count = remember(settings, follows, extraVersion) { repo.activeLeagues(settings, follows).size }
+    val hidden = remember(settings, follows, extraVersion) { repo.hiddenLeagueCount(settings, follows) }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = NuvioTokens.Space.s4)) {
         Column(modifier = Modifier.weight(1f)) {
             Text(stringResource(Res.string.livetv_sports_leagues), style = MaterialTheme.typography.titleSmall, color = tokens.colors.textPrimary, fontWeight = FontWeight.Bold)

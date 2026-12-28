@@ -61,7 +61,7 @@
     <string name="cd_selected">Dipilih</string>
     <string name="collections_copy_json">Salin JSON</string>
     <string name="collections_count_summary">%1$d koleksi, %2$d folder</string>
-    <string name="collections_delete_message">Hapus \"%1$s\"? Tindakan ini tidak dapat dibatalkan.</string>
+    <string name="collections_delete_message">Hapus "%1$s"? Tindakan ini tidak dapat dibatalkan.</string>
     <string name="collections_delete_title">Hapus Koleksi</string>
     <string name="collections_editor_add_catalog">Tambah Katalog</string>
     <string name="collections_editor_add_folder">Tambah Folder</string>
@@ -106,7 +106,7 @@
     <string name="collections_editor_shape_square">Kotak</string>
     <string name="collections_editor_shape_wide">Lebar</string>
     <string name="collections_editor_show_all_tab_desc">Gabungkan semua katalog ke dalam satu tab</string>
-    <string name="collections_editor_show_all_tab">Tampilkan Tab \"Semua\"</string>
+    <string name="collections_editor_show_all_tab">Tampilkan Tab "Semua"</string>
     <string name="collections_editor_show_gif_when_configured_desc">Putar GIF yang dikonfigurasi sebagai pengganti sampul statis jika tersedia.</string>
     <string name="collections_editor_show_gif_when_configured">Tampilkan GIF Jika Dikonfigurasi</string>
     <string name="collections_editor_source_count">%1$d sumber · %2$s</string>
@@ -1160,7 +1160,7 @@
     <string name="profile_custom_avatar_url">URL avatar kustom</string>
     <string name="profile_custom_avatar_url_description">Tempelkan tautan gambar, atau kosongkan untuk menggunakan katalog avatar bawaan.</string>
     <string name="profile_custom_avatar_url_placeholder">https://example.com/avatar.png</string>
-    <string name="profile_delete_confirm_message">Semua data untuk \"%1$s\" akan dihapus secara permanen.</string>
+    <string name="profile_delete_confirm_message">Semua data untuk "%1$s" akan dihapus secara permanen.</string>
     <string name="profile_delete_title">Hapus Profil</string>
     <string name="profile_edit_add_title">Tambah Profil</string>
     <string name="profile_edit_edit_title">Edit Profil</string>
@@ -1550,11 +1550,11 @@
     <string name="livetv_guide_check_unchecked">Belum diperiksa</string>
     <string name="livetv_pause_rewind">Jeda dan putar mundur TV langsung</string>
     <string name="livetv_pause_rewind_description">Menyimpan TV langsung di ponsel ini saat dijeda. Hanya pemutar bawaan Android; siaran yang didukung memerlukan ruang kosong.</string>
-    <string name="livetv_rewind_anytime">Putar mundur sejak mulai menonton</string>
+    <string name="livetv_rewind_anytime">Mundur Kapan Saja</string>
     <string name="livetv_rewind_anytime_description">Menyimpan salinan lokal bergulir saat menonton agar bisa diputar mundur tanpa menjeda dulu.</string>
-    <string name="livetv_rewind_minutes">Lama penyimpanan</string>
+    <string name="livetv_rewind_minutes">Simpan Hingga</string>
     <string name="livetv_rewind_minutes_description">Waktu putar mundur yang tersedia juga bergantung pada ruang kosong dan ukuran siaran.</string>
-    <string name="livetv_catchup_cache_local">Cache tonton ulang di ponsel ini</string>
+    <string name="livetv_catchup_cache_local">Lompat Siaran Ulang Lebih Cepat</string>
     <string name="livetv_catchup_cache_local_description">Menyimpan salinan lokal sementara saat memutar tonton ulang yang didukung dengan pemutar bawaan Android.</string>
     <string name="livetv_player_go_live">Ke siaran langsung</string>
     <string name="livetv_player_buffer_starting">Menyiapkan buffer siaran langsung…</string>
@@ -1563,11 +1563,11 @@
     <string name="livetv_recording_commercial_cancel">Batalkan pencarian iklan</string>
     <string name="livetv_recording_commercial_progress">Mencari iklan: %1$d%%</string>
     <string name="livetv_recording_commercial_waiting">Menunggu aplikasi terbuka, mengisi daya, dingin, dan tidak aktif</string>
-    <string name="livetv_recording_commercial_show_title">Tampilkan «Lewati iklan» (BETA)</string>
+    <string name="livetv_recording_commercial_show_title">Tampilkan tombol Lewati iklan (BETA)</string>
     <string name="livetv_recording_commercial_show_description">Menampilkan «Lewati iklan» untuk penanda iklan yang tersimpan.</string>
     <string name="livetv_recording_commercial_auto_title">Lewati iklan otomatis (BETA)</string>
     <string name="livetv_recording_commercial_auto_description">Melewati setiap jeda yang ditandai sekali per tontonan. Putar mundur untuk menontonnya.</string>
-    <string name="livetv_recording_commercial_detect_title">Cari iklan di rekaman baru (BETA)</string>
+    <string name="livetv_recording_commercial_detect_title">Deteksi iklan di perangkat ini (BETA)</string>
     <string name="livetv_recording_commercial_detect_description">Untuk rekaman yang dimulai di perangkat ini. Berjalan saat aplikasi terbuka, mengisi daya, dingin, dan tidak aktif. Video tersimpan tidak diubah.</string>
     <string name="livetv_recording_open_failed">Tidak dapat membuka rekaman ini. Periksa penyimpanannya lalu coba lagi.</string>
     <string name="livetv_rec_document_choose">Pilih folder</string>
@@ -1691,8 +1691,8 @@
     <string name="livetv_calendar_phone_plans_waiting">Menunggu panduan</string>
     <string name="livetv_calendar_phone_plans_write_failed">Tidak dapat menyimpan tugas; rencana disimpan</string>
     <string name="livetv_playlist_rename_error">Tidak dapat mengganti nama playlist ini. Silakan coba lagi.</string>
-    <string name="streams_notice_addons_retrying">Add-on tidak merespons, jadi hanya On Demand yang ditampilkan. Mencoba lagi…</string>
-    <string name="streams_notice_addons_failed">Add-on tidak merespons, jadi hanya On Demand yang ditampilkan. Tekan Muat ulang untuk mencoba lagi.</string>
+    <string name="streams_notice_addons_retrying">Add-on tidak merespons, jadi hanya Sesuai Permintaan yang ditampilkan. Mencoba lagi…</string>
+    <string name="streams_notice_addons_failed">Add-on tidak merespons, jadi hanya Sesuai Permintaan yang ditampilkan. Tekan Muat ulang untuk mencoba lagi.</string>
     <string name="compose_nav_settings">Pengaturan</string>
     <string name="cw_airs_in_days_format">Tayang dalam %1$d hari</string>
     <string name="cw_airs_in_days_short_format">%1$d hari lagi</string>
@@ -1707,4 +1707,10 @@
     <string name="livetv_xtream_lineup_url">URL playlist M3U (opsional)</string>
     <string name="livetv_xtream_lineup_description">Gunakan nama saluran, grup, dan urutan dari M3U saat memutar melalui login Xtream ini. Entri yang tidak cocok dilewati. Kosongkan untuk memakai daftar Xtream. Tambahkan tautan XMLTV secara terpisah di Panduan.</string>
     <string name="livetv_xtream_lineup_invalid_url">Masukkan URL playlist HTTP atau HTTPS yang valid.</string>
+    <string name="livetv_sports_follow_league">Ikuti %1$s</string>
+    <string name="livetv_sports_following_league">Mengikuti %1$s</string>
+    <string name="livetv_rec_min_left">Sisa %1$d mnt</string>
+    <string name="livetv_rec_watched">Sudah ditonton</string>
+    <string name="livetv_rec_mark_watched">Tandai sudah ditonton</string>
+    <string name="livetv_rec_mark_unwatched">Tandai belum ditonton</string>
 </resources>

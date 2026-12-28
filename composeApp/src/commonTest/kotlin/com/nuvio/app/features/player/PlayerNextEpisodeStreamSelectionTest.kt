@@ -78,6 +78,30 @@ class PlayerNextEpisodeStreamSelectionTest {
         )
     }
 
+    @Test
+    fun `watched add-on gets the first chance until the wait runs out`() {
+        val other = stream("Fast", "fast", "current")
+        val coordinator = NextEpisodeStreamSelectionCoordinator(
+            selectAfterDelay = { streams -> streams.firstOrNull() },
+            selectPreferred = { streams -> streams.firstOrNull() },
+            holdSelection = { state -> state.groups.none { it.addonId == "watched" && !it.isLoading } },
+        )
+        val partialState = StreamsUiState(
+            groups = listOf(
+                AddonStreamGroup("Fast", "fast", listOf(other)),
+                AddonStreamGroup("Watched", "watched", emptyList(), isLoading = true),
+            ),
+            isAnyLoading = true,
+        )
+
+        assertEquals(NextEpisodeStreamSelectionDecision.Waiting, coordinator.onStreamsChanged(partialState))
+        assertEquals(NextEpisodeStreamSelectionDecision.Waiting, coordinator.onSelectionDelayElapsed(partialState))
+        assertEquals(
+            NextEpisodeStreamSelectionDecision.Selected(other),
+            coordinator.onSelectionDelayElapsed(partialState, timeIsUp = true),
+        )
+    }
+
     private fun stream(addonName: String, addonId: String, bingeGroup: String): StreamItem = StreamItem(
         name = addonName,
         url = "https://example.com/$addonId.mp4",

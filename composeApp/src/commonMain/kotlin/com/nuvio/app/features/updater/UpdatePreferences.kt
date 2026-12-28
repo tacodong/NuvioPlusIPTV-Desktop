@@ -6,19 +6,15 @@ import com.nuvio.app.features.livetv.data.PrefValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-internal class UpdatePreferences(versionName: String = AppUpdaterPlatform.currentVersionName) {
-    private val storedChannel = UpdateChannel.fromStoredValue(AppUpdaterPlatform.getUpdateChannel())
+internal class UpdatePreferences {
     private val singleChannel = AppUpdaterPlatform.hasSingleUpdateChannel
-    private val defaultChannel = if (singleChannel) {
-        UpdateChannel.ALL_RELEASES
-    } else {
-        storedChannel ?: UpdateChannel.defaultForVersion(versionName)
-    }
-    private val _channel = MutableStateFlow(defaultChannel)
+    private val storedChannel = UpdateChannel.fromStoredValue(AppUpdaterPlatform.getUpdateChannel())
+    private val defaultChannel = if (singleChannel) UpdateChannel.ALL_RELEASES else UpdateChannel.STABLE
+    private val _channel = MutableStateFlow(if (singleChannel) defaultChannel else storedChannel ?: defaultChannel)
     val channel = _channel.asStateFlow()
 
     init {
-        if (AppUpdaterPlatform.isSupported && (storedChannel == null || storedChannel != defaultChannel)) {
+        if (AppUpdaterPlatform.isSupported && storedChannel != _channel.value) {
             AppUpdaterPlatform.setUpdateChannel(_channel.value.storedValue)
         }
     }
@@ -35,8 +31,8 @@ internal class UpdatePreferences(versionName: String = AppUpdaterPlatform.curren
     }
 
     fun reloadAfterRestore() {
-        val restored = if (singleChannel) UpdateChannel.ALL_RELEASES
-            else UpdateChannel.fromStoredValue(AppUpdaterPlatform.getUpdateChannel()) ?: return
+        val restored = if (singleChannel) defaultChannel
+            else UpdateChannel.fromStoredValue(AppUpdaterPlatform.getUpdateChannel()) ?: defaultChannel
         if (_channel.value != restored) {
             AppUpdaterPlatform.setIgnoredTag(null)
             _channel.value = restored

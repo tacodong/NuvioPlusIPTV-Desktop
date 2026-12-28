@@ -84,6 +84,8 @@ internal object TrailerExtractionPlatform {
     fun supportsSeparateAudio(candidate: StreamCandidate): Boolean =
         com.nuvio.app.isWindows || candidate.ext == "m4a"
 
+    suspend fun <T : Any> lookUpTrailer(lookup: suspend () -> T?): T? = lookup()
+
     fun diagnostic(message: String) {
         if (diagnosticsEnabled) {
             println("[TrailerDebug] $message")

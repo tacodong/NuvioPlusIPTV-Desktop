@@ -14,11 +14,14 @@ internal actual object OnDemandStore {
     private fun key(pl: String, kind: VodKind) = "$pl|${kind.key}"
 
     @Synchronized
-    actual fun replace(playlistId: String, kind: VodKind, categories: List<Pair<String, String>>, items: Sequence<VodItem>, publication: ((() -> Unit) -> Unit)?): Int {
+    actual fun replace(playlistId: String, kind: VodKind, categories: List<Pair<String, String>>, items: Sequence<VodItem>, publication: ((() -> Unit) -> Unit)?, keepUnlisted: Boolean): Int {
         val incoming = items.toList()
         val publish = {
-            this.items.filterKeys { it.startsWith(key(playlistId, kind) + "|") }.forEach { (k, item) -> removeTidy(k, item) }
-            this.items.keys.removeAll { k -> k.startsWith(key(playlistId, kind) + "|") }
+            val prefix = key(playlistId, kind) + "|"
+            val listed = incoming.mapTo(HashSet()) { prefix + it.id }
+            val dropped = this.items.filterKeys { it.startsWith(prefix) && (!keepUnlisted || it in listed) }
+            dropped.forEach { (k, item) -> removeTidy(k, item) }
+            this.items.keys.removeAll(dropped.keys)
             val names = categories.toMap()
             incoming.forEach {
                 val k = key(playlistId, kind) + "|" + it.id
@@ -27,8 +30,9 @@ internal actual object OnDemandStore {
                 tidyNames.getOrPut("${kind.key}:${VodTitles.normalize(it.name)}") { HashSet() } += k
                 addTidyGenres(k, OnDemandTidyGenres.fromText(it.genre) or OnDemandTidyGenres.fromText(names[it.categoryId]))
             }
+            val counts = this.items.filterKeys { it.startsWith(prefix) }.values.groupingBy { it.categoryId }.eachCount()
             this.categories[key(playlistId, kind)] = categories.map { (id, name) ->
-                VodCategory(playlistId, kind, id, name, incoming.count { it.categoryId == id })
+                VodCategory(playlistId, kind, id, name, counts[id] ?: 0)
             }
         }
         if (publication != null) publication(publish) else publish()
@@ -171,6 +175,14 @@ internal actual object OnDemandStore {
     @Synchronized
     actual fun categoryNames(playlistId: String, kind: VodKind): Map<String, String> =
         categories[key(playlistId, kind)].orEmpty().associate { it.id to it.name }
+
+    @Synchronized
+    actual fun savedCategories(playlistId: String, kind: VodKind): List<Pair<String, String>> =
+        categories[key(playlistId, kind)].orEmpty().map { it.id to it.name }
+
+    @Synchronized
+    actual fun hasTitles(playlistId: String, kind: VodKind): Boolean =
+        items.keys.any { it.startsWith(key(playlistId, kind) + "|") }
 
     @Synchronized
     actual fun item(playlistId: String, kind: VodKind, id: String): VodItem? = items[key(playlistId, kind) + "|" + id]

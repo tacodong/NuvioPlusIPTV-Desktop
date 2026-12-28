@@ -26,7 +26,10 @@ import com.nuvio.mobilemedia.music.MusicRuntime
 import com.nuvio.mobilemedia.music.MusicTheme
 import com.nuvio.mobilemedia.music.SongFolder
 import com.nuvio.mobilemedia.music.SongFolderSheet
+import com.nuvio.mobilemedia.music.byTrack
+import com.nuvio.mobilemedia.music.decodeFolders
 import com.nuvio.mobilemedia.music.songFromData
+import com.nuvio.mobilemedia.music.songListFile
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -72,21 +75,23 @@ data class SongDownloadInfo(
 /** Music's downloads for the app's Downloads page and Settings › Downloads. */
 object SongDownloads {
     /**
-     * The profile's song downloads: live from Music while it's open for this profile, else read once from the
+     * The phone's song downloads: live from Music while it's open for this profile, else read once from the
      * list Music keeps (songs can't be downloading then).
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun items(app: Context, profile: Int): Flow<List<SongDownloadInfo>> = MusicRuntime.live.flatMapLatest { runtime ->
         if (runtime != null && runtime.profile == profile) {
             val store = runtime.musicDownloads
-            combine(store.state, store.songFiles.waitingForWifi) { state, wifi ->
+            val index = store.songFiles.collections.map { it.byTrack() }
+            combine(store.state, store.songFiles.waitingForWifi, index) { state, wifi, folders ->
                 state.items.map { item ->
+                    val folder = folders[item.videoId]
                     SongDownloadInfo(
                         videoId = item.videoId,
                         title = item.song.title,
                         artist = item.song.artist,
-                        album = item.song.albumName,
-                        albumKey = item.song.albumId ?: item.song.albumName?.let { "${item.song.artist}\u0000$it" },
+                        album = folder?.title ?: item.song.albumName,
+                        albumKey = folder?.let { "folder:" + it.id } ?: item.song.albumId ?: item.song.albumName?.let { "${item.song.artist}\u0000$it" },
                         artwork = item.song.thumbnailUrl,
                         bytes = item.bytes,
                         total = item.totalBytes,
@@ -100,20 +105,22 @@ object SongDownloads {
 
     /** The songs in Music's saved list (files only; the older in-app ones need Music open to read). */
     private fun saved(app: Context, profile: Int): List<SongDownloadInfo> = runCatching {
-        val file = File(app.filesDir, "music_song_files_p$profile.json")
+        val file = songListFile(app.filesDir)
         if (!file.isFile) return@runCatching emptyList()
         val array = JSONArray(file.readText())
+        val folders = decodeFolders(array.optJSONObject(array.length() - 1)?.optString("folders").orEmpty()).byTrack()
         (0 until array.length()).mapNotNull { i ->
             val o = array.getJSONObject(i)
             val song = songFromData(o.optJSONObject("song")?.toString()?.toByteArray(Charsets.UTF_8)) ?: return@mapNotNull null
+            val folder = folders[song.videoId]
             val bytes = o.optLong("bytes")
             val status = o.optString("status").ifBlank { "FAILED" }
             SongDownloadInfo(
                 videoId = song.videoId,
                 title = song.title,
                 artist = song.artist,
-                album = song.albumName,
-                albumKey = song.albumId ?: song.albumName?.let { "${song.artist}\u0000$it" },
+                album = folder?.title ?: song.albumName,
+                albumKey = folder?.let { "folder:" + it.id } ?: song.albumId ?: song.albumName?.let { "${song.artist}\u0000$it" },
                 artwork = song.thumbnailUrl,
                 bytes = bytes,
                 total = if (status == "COMPLETE") bytes else o.optLong("total"),

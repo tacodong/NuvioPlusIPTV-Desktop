@@ -6,6 +6,9 @@ import com.nuvio.app.core.network.NetworkStatusRepository
 import com.nuvio.app.core.ui.LocalFold
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.party.PartyRepository
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.shuffle.EpisodeShuffleRepository
 import com.nuvio.app.features.shuffle.ShuffleSurface
@@ -28,6 +31,7 @@ import com.nuvio.app.features.p2p.P2pStreamingState
 import com.nuvio.app.features.player.skip.AutoSkipSegmentType
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
 import com.nuvio.app.features.player.skip.PlayerNextEpisodeRules
+import com.nuvio.app.features.player.skip.SkipInterval
 import com.nuvio.app.features.player.skip.SkipIntroRepository
 import com.nuvio.app.features.player.skip.SkipIntervalLookup
 import com.nuvio.app.features.player.skip.autoSkipKey
@@ -519,6 +523,13 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
 @Composable
 private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
     val folded = LocalFold.current != null
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (!playbackSnapshot.isPlaying && !playbackSnapshot.isLoading) {
+            emitBackgroundStopScrobble()
+        }
+    }
 
     // The engine publishes a playback snapshot every 250ms. Reading the raw snapshot here
     // would restart these effects four times per second, so the state flags and the position
@@ -605,8 +616,12 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         if (playbackSnapshot.isPlaying && playbackSnapshotKey == activePlaybackKey &&
             playerControllerSourceUrl == activeSourceUrl
         ) LiveTvPlayback.onPlaying(activeSourceUrl)
-        if (playbackSnapshot.isEnded) {
-            flushWatchProgress(TrackingScrobbleAction.STOP)
+        if (playbackSnapshot.isEnded || playbackSnapshot.endedEarly) {
+            // The end counts as 100%; a stream that died mid-way stops at its real position.
+            flushWatchProgress(
+                TrackingScrobbleAction.STOP,
+                completionPercent = 100f.takeIf { playbackSnapshot.isEnded },
+            )
             previousIsPlaying = false
             pendingSeekScrobbleRestart = false
             return@LaunchedEffect
@@ -615,6 +630,9 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         if (previousIsPlaying && !playbackSnapshot.isPlaying && !playbackSnapshot.isLoading) {
             pendingSeekScrobbleRestart = false
             flushWatchProgress(TrackingScrobbleAction.PAUSE)
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                emitBackgroundStopScrobble()
+            }
         }
 
         if (!previousIsPlaying && playbackSnapshot.isPlaying) {
@@ -698,8 +716,8 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         networkCondition,
     ) {
         skipIntervals = emptyList()
+        contentEndIntervals = emptyList()
         apiSkipIntervals = emptyList()
-        clearChapterSkipState()
         autoSkippedIntervals.clear()
         lastManualSkipSeekPositions = null
         activeSkipInterval = null
@@ -710,52 +728,14 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         nextEpisodeCardDismissed = false
         cancelNextEpisodeAutoPlay()
 
-        if (!playerSettingsUiState.skipIntroEnabled) return@LaunchedEffect
-
-        if ((contentType ?: parentMetaType).equals("movie", ignoreCase = true)) {
-            val api = SkipIntroRepository.getMovieSkipIntervals(parentMetaId, activeVideoId)
-            apiSkipIntervals = api
-            recomputeMergedSkipIntervals()
-            return@LaunchedEffect
-        }
-
-        val lookup = resolveSkipIntervalLookup(
-            videoId = activeVideoId,
-            season = activeSeasonNumber,
-            episode = activeEpisodeNumber,
-        ) ?: return@LaunchedEffect
+        recomputeMergedSkipIntervals()
         if (isNetworkOffline()) return@LaunchedEffect
-
-        launch {
-            val intervals = withTimeoutOrNull(SKIP_INTERVAL_RESOLVE_TIMEOUT_MS) {
-                val imdbFromContent = parentMetaId.takeIf { it.startsWith("tt") }
-                    ?: (metaUiState.meta ?: playerMeta)
-                        ?.takeIf { it.id == parentMetaId }
-                        ?.imdbId
-                        ?.takeIf { it.startsWith("tt") }
-                when (lookup) {
-                    is SkipIntervalLookup.Imdb -> SkipIntroRepository.getSkipIntervals(
-                        imdbId = lookup.imdbId,
-                        season = lookup.season,
-                        episode = lookup.episode,
-                    )
-                    is SkipIntervalLookup.Mal -> SkipIntroRepository.getSkipIntervalsForMal(
-                        malId = lookup.malId,
-                        episode = lookup.episode,
-                        imdbId = imdbFromContent,
-                        imdbSeason = activeSeasonNumber,
-                        imdbEpisode = activeEpisodeNumber ?: lookup.episode,
-                    )
-                    is SkipIntervalLookup.Kitsu -> SkipIntroRepository.getSkipIntervalsForKitsu(
-                        kitsuId = lookup.kitsuId,
-                        episode = lookup.episode,
-                        imdbId = imdbFromContent,
-                        imdbSeason = activeSeasonNumber,
-                        imdbEpisode = activeEpisodeNumber ?: lookup.episode,
-                    )
-                }
-            }
-            apiSkipIntervals = intervals ?: return@launch
+        val intervals = withTimeoutOrNull(SKIP_INTERVAL_RESOLVE_TIMEOUT_MS) {
+            resolvePlaybackIntervals()
+        } ?: return@LaunchedEffect
+        contentEndIntervals = intervals
+        if (playerSettingsUiState.skipIntroEnabled) {
+            apiSkipIntervals = intervals
             recomputeMergedSkipIntervals()
         }
     }
@@ -850,7 +830,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
                 if (!controller.trySeekTo(seekPositionMs)) return@LaunchedEffect
                 autoSkippedIntervalKeys.add(intervalKey)
                 autoSkippedIntervals.add(current)
-                scheduleProgressSyncAfterSeek()
+                scheduleProgressSyncAfterSeek(seekPositionMs)
                 publishPartyPlayback(positionMs = seekPositionMs)
                 skipIntervalDismissed = true
                 notification?.let {
@@ -994,6 +974,51 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
 
     LaunchedEffect(stillWatchingCountdown != null, playbackSnapshot.isPlaying) {
         onStillWatchingPlaybackChanged(playbackSnapshot.isPlaying)
+    }
+}
+
+/** Resolves credits for progress and tracking even when skip controls are disabled. */
+private suspend fun PlayerScreenRuntime.resolvePlaybackIntervals(): List<SkipInterval> {
+    if ((contentType ?: parentMetaType).equals("movie", ignoreCase = true)) {
+        return SkipIntroRepository.getMovieSkipIntervals(
+            contentId = parentMetaId,
+            videoId = activeVideoId,
+            requireSkipIntroEnabled = false,
+        )
+    }
+    val lookup = resolveSkipIntervalLookup(
+        videoId = activeVideoId,
+        season = activeSeasonNumber,
+        episode = activeEpisodeNumber,
+    ) ?: return emptyList()
+    val imdbFromContent = parentMetaId.takeIf { it.startsWith("tt") }
+        ?: (metaUiState.meta ?: playerMeta)
+            ?.takeIf { it.id == parentMetaId }
+            ?.imdbId
+            ?.takeIf { it.startsWith("tt") }
+    return when (lookup) {
+        is SkipIntervalLookup.Imdb -> SkipIntroRepository.getSkipIntervals(
+            imdbId = lookup.imdbId,
+            season = lookup.season,
+            episode = lookup.episode,
+            requireSkipIntroEnabled = false,
+        )
+        is SkipIntervalLookup.Mal -> SkipIntroRepository.getSkipIntervalsForMal(
+            malId = lookup.malId,
+            episode = lookup.episode,
+            requireSkipIntroEnabled = false,
+            imdbId = imdbFromContent,
+            imdbSeason = activeSeasonNumber,
+            imdbEpisode = activeEpisodeNumber ?: lookup.episode,
+        )
+        is SkipIntervalLookup.Kitsu -> SkipIntroRepository.getSkipIntervalsForKitsu(
+            kitsuId = lookup.kitsuId,
+            episode = lookup.episode,
+            requireSkipIntroEnabled = false,
+            imdbId = imdbFromContent,
+            imdbSeason = activeSeasonNumber,
+            imdbEpisode = activeEpisodeNumber ?: lookup.episode,
+        )
     }
 }
 
@@ -1187,10 +1212,14 @@ private fun PlayerScreenRuntime.retryLiveTvSourceAfterError(message: String?): B
     adaptiveBackupJob?.cancel()
     if (credentialRefreshJob?.isActive == true) return true
     val failedUrl = activeSourceUrl
-    val resumePosition = if (LiveTvPlayback.isPortalReplay(failedUrl)) playbackSnapshot.positionMs.coerceAtLeast(0) else 0L
+    val resumePosition = liveRetryResumeMs(
+        isReplay = LiveTvPlayback.isCatchup(failedUrl),
+        playedMs = playbackSnapshot.positionMs,
+        openedAtMs = activeInitialPositionMs,
+    )
     credentialRefreshJob = scope.launch {
         try {
-            val fallback = LiveTvPlayback.fallbackFor(failedUrl)
+            val fallback = LiveTvPlayback.fallbackFor(failedUrl, hadPlayed = resumePosition > 0L)
             if (fallback == null) {
                 errorMessage = LiveTvPlayback.describeError(message, failedUrl)
                 controlsVisible = !playerControlsLocked
@@ -1291,6 +1320,7 @@ private suspend fun PlayerScreenRuntime.applyLiveFallback(fallback: LiveFallback
         activeStreamTitle = fallback.channel.name
         activeProviderName = fallback.channel.sourceName
         activeVideoId = fallback.channel.key
+        trackPreferenceRestoreApplied = false // the other channel's own audio and captions choice
     }
     controlsVisible = true
     fallback.switchedFrom?.let { from ->

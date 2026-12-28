@@ -2,7 +2,7 @@ package com.nuvio.app.features.addons
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.nuvio.app.core.build.AppVersionConfig
+import com.nuvio.app.core.build.appUserAgent
 import com.nuvio.app.core.diagnostics.SentryNetworkBreadcrumbInterceptor
 import com.nuvio.app.core.network.API_RESPONSE_MAX_BYTES
 import com.nuvio.app.core.network.IPv4FirstDns
@@ -122,10 +122,7 @@ private fun buildAddonHttpClient(cache: Cache? = null): OkHttpClient =
             if (request.header("User-Agent") == null) {
                 chain.proceed(
                     request.newBuilder()
-                        .header(
-                            "User-Agent",
-                            "Nuvio/${AppVersionConfig.VERSION_NAME.ifBlank { "dev" }}",
-                        )
+                        .header("User-Agent", appUserAgent)
                         .build(),
                 )
             } else {
@@ -134,7 +131,10 @@ private fun buildAddonHttpClient(cache: Cache? = null): OkHttpClient =
         }
         .addInterceptor(NetworkErrorInterceptor())
         .addInterceptor(SentryNetworkBreadcrumbInterceptor())
-        .proxy(Proxy.NO_PROXY)
+        // Live TV fork: TMDB goes around a Full app VPN that cannot load it.
+        .addInterceptor(com.nuvio.app.features.livetv.sports.AroundVpn.interceptor(com.nuvio.app.features.livetv.sports.AroundVpn.SHARED_ADDONS + com.nuvio.app.features.livetv.sports.AroundVpn.ratingsHosts()))
+        // Direct, as before, but not past the Full app VPN's startup gate.
+        .proxySelector(com.nuvio.vpn.android.VpnStartupGate.withoutDeviceProxy())
         .apply {
             if (cache != null) {
                 cache(cache)

@@ -1079,6 +1079,12 @@ private fun LazyListScope.streamSection(
                 stream.needsLocalDebridResolve &&
                     !AppFeaturePolicy.p2pEnabled &&
                     !(debridEnabled && stream.isAddonDebridCandidate)
+            val canShowStreamActions = !downloadMode && (
+                stream.playableDirectUrl != null ||
+                    stream.shouldOpenExternally ||
+                    stream.isAddonDebridCandidate ||
+                    stream.needsServerPreparation
+                )
             StreamCard(
                 stream = stream,
                 enabled = isSelectable || isUnsupportedTorrentStream,
@@ -1093,18 +1099,10 @@ private fun LazyListScope.streamSection(
                         NuvioToastController.show(torrentNotSupportedText)
                     }
                 },
-                onLongClick = if (downloadMode) null else {
-                    {
-                        if (stream.playableDirectUrl != null || stream.shouldOpenExternally || stream.isAddonDebridCandidate) {
-                            onStreamLongPress(stream)
-                        }
-                    }
-                },
-                onSecondaryClick = { position ->
-                    if (!downloadMode && (stream.playableDirectUrl != null || stream.shouldOpenExternally || stream.isAddonDebridCandidate)) {
-                        onStreamSecondaryClick(stream, position)
-                    }
-                },
+                onLongClick = if (canShowStreamActions) ({ onStreamLongPress(stream) }) else null,
+                onSecondaryClick = if (canShowStreamActions) {
+                    { position -> onStreamSecondaryClick(stream, position) }
+                } else null,
             )
             Spacer(modifier = Modifier.height(10.dp))
         }

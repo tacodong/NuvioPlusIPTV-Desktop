@@ -102,6 +102,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -320,9 +321,11 @@ internal fun MusicNowPlayingScreen(
                     color = Color.White.copy(alpha = 0.62f),
                     fontSize = if (compact) 9.sp else 11.sp,
                     letterSpacing = if (compact) 1.6.sp else 2.4.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.weight(1f))
                 if (song != null && song.localUri.isNullOrBlank()) {
                     NowHeaderButton(
                         icon = when {
@@ -372,6 +375,7 @@ internal fun MusicNowPlayingScreen(
                             )
                         },
                     )
+                    Spacer(Modifier.width(8.dp))
                 }
                 NowHeaderButton(
                     icon = Icons.Default.Settings,
@@ -397,7 +401,10 @@ internal fun MusicNowPlayingScreen(
                             } else {
                                 stringResource(R.string.touch_music_ui_playing_from_nuvio)
                             },
-                            color = MusicPalette.accentTeal,
+                            color = Color.White,
+                            style = androidx.compose.material3.LocalTextStyle.current.copy(
+                                shadow = Shadow(Color.Black, Offset(0f, 1f), blurRadius = 4f)
+                            ),
                             fontSize = 10.sp,
                             letterSpacing = 1.8.sp,
                             fontWeight = FontWeight.Bold
@@ -586,7 +593,10 @@ internal fun MusicNowPlayingScreen(
                             } else {
                                 stringResource(R.string.touch_music_ui_playing_from_nuvio)
                             },
-                            color = MusicPalette.accentTeal,
+                            color = Color.White,
+                            style = androidx.compose.material3.LocalTextStyle.current.copy(
+                                shadow = Shadow(Color.Black, Offset(0f, 1f), blurRadius = 4f)
+                            ),
                             fontSize = 10.sp,
                             letterSpacing = 1.8.sp,
                             fontWeight = FontWeight.Bold
@@ -1183,7 +1193,7 @@ private fun SignalPathSection(title: String, value: String, detail: String) {
 private fun formatSignalSampleRate(sampleRateHz: Int): String {
     val khz = sampleRateHz / 1000f
     val text = if (sampleRateHz % 1000 == 0) (sampleRateHz / 1000).toString() else "%.1f".format(khz)
-    return "$text kHz"
+    return "\u2066$text\u00A0kHz\u2069"
 }
 
 @Composable
@@ -1346,7 +1356,7 @@ private fun QueuePanel(
         contentPadding = PaddingValues(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        item { com.nuvio.mobilemedia.Choice("Manage queue & sleep timer") { onManage() } }
+        item { com.nuvio.mobilemedia.Choice(androidx.compose.ui.res.stringResource(com.nuvio.mobilemedia.R.string.mcode_manage_queue_sleep_timer)) { onManage() } }
         if (state.upNext.isEmpty()) item {
             Text(
                 text = stringResource(if (state.repeatMode == RepeatMode.ALL)
@@ -1523,7 +1533,7 @@ internal fun LyricsPanel(
                 contentAlignment = Alignment.TopStart
             ) {
                 Text(
-                    text = state.message,
+                    text = stringResource(R.string.mcode_no_lyrics_found),
                     color = MusicPalette.textMuted,
                     fontSize = 13.sp
                 )
@@ -1925,7 +1935,10 @@ private fun TransportButton(
             icon,
             contentDescription = label,
             tint = if (active) MusicPalette.accent else Color.White,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(22.dp).graphicsLayer(
+                scaleX = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl &&
+                    (icon == Icons.Default.SkipPrevious || icon == Icons.Default.SkipNext)) -1f else 1f
+            )
         )
     }
 }

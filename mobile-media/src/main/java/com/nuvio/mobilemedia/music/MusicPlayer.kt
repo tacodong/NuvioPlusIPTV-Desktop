@@ -6,6 +6,7 @@
  */
 package com.nuvio.mobilemedia.music
 
+import com.nuvio.mobilemedia.inAppLanguage
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -35,6 +36,7 @@ import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.YtMusicRepository
 import com.nuvio.mobilemedia.R
 import com.nuvio.mobilemedia.youtube.HttpStreamRecovery
+import com.nuvio.mobilemedia.youtube.STREAM_REFRESH_TRIES
 import com.nuvio.mobilemedia.youtube.mediaHttpStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,7 +105,7 @@ class MusicPlayerStore internal constructor(private val library: MusicRuntime) {
     private var trackSelector: DefaultTrackSelector? = null
     private var audioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
     private var resolutionJob: Job? = null
-    private var recovery = HttpStreamRecovery("Music")
+    private var recovery = HttpStreamRecovery("Music", tries = STREAM_REFRESH_TRIES)
     private var onlineTrack: ResolvedMusicStream? = null
     private var prefetchJob: Job? = null
     private var videoJob: Job? = null
@@ -567,14 +569,14 @@ class MusicPlayerStore internal constructor(private val library: MusicRuntime) {
             result.fold(
                 onSuccess = { songs ->
                     if (songs.isEmpty()) {
-                        _state.update { it.copy(error = appContext?.getString(R.string.music_player_no_radio) ?: "No radio tracks were found.") }
+                        _state.update { it.copy(error = appContext?.inAppLanguage()?.getString(R.string.music_player_no_radio) ?: "No radio tracks were found.") }
                     } else {
                         playQueue(songs, 0)
                     }
                 },
                 onFailure = { error ->
                     _state.update {
-                        it.copy(error = error.message ?: appContext?.getString(R.string.music_player_radio_failed) ?: "Couldn't start the radio.")
+                        it.copy(error = error.message ?: appContext?.inAppLanguage()?.getString(R.string.music_player_radio_failed) ?: "Couldn't start the radio.")
                     }
                 }
             )
@@ -672,7 +674,7 @@ class MusicPlayerStore internal constructor(private val library: MusicRuntime) {
     private fun playCurrent() {
         recovery.cancel()
         onlineTrack = null
-        recovery = HttpStreamRecovery("Music")
+        recovery = HttpStreamRecovery("Music", tries = STREAM_REFRESH_TRIES)
         val song = _state.value.queue.getOrNull(_state.value.index) ?: return
         val p = player ?: return
         val paused = startPaused
@@ -773,7 +775,8 @@ class MusicPlayerStore internal constructor(private val library: MusicRuntime) {
                         it.copy(
                             isBuffering = false,
                             isPlaying = false,
-                            error = error.message ?: "This track couldn't be played."
+                            error = error.message
+                                ?: appContext?.getString(com.nuvio.mobilemedia.R.string.mcode_this_track_couldn_t_be_played) ?: "This track couldn't be played."
                         )
                     }
                 }
@@ -794,7 +797,7 @@ class MusicPlayerStore internal constructor(private val library: MusicRuntime) {
         return when {
             id.startsWith("webdav:") -> "WebDAV"
             id.startsWith("navidrome:") -> "Navidrome"
-            id.startsWith("local:") || song.localUri != null -> "This device"
+            id.startsWith("local:") || song.localUri != null -> appContext?.getString(R.string.touch_live_tv_ui_this_device) ?: "This device"
             MusicAddonRegistry.isAddonTrack(id) -> MusicAddonRegistry.sourceName(id) ?: "Addon"
             else -> "YouTube"
         }
@@ -816,7 +819,7 @@ class MusicPlayerStore internal constructor(private val library: MusicRuntime) {
             val addon = scope.async(Dispatchers.IO) {
                 runCatching { MusicAddonRegistry.substitute(song) }.getOrNull()
             }
-            val substitute = withTimeoutOrNull(2_500L) { addon.await() }
+            val substitute = withTimeoutOrNull(ADDON_SUBSTITUTION_BUDGET_MS) { addon.await() }
             if (substitute != null) {
                 youtube.cancel()
                 Result.success(
@@ -855,10 +858,14 @@ class MusicPlayerStore internal constructor(private val library: MusicRuntime) {
         }
         p.volume = 0f
         fadeJob = scope.launch {
-            val steps = seconds * 20
-            for (step in 0..steps) {
-                player?.volume = step / steps.toFloat()
+            var steps = seconds * 20
+            var step = 0
+            while (step <= steps) {
+                // The length is known only once it has loaded: a short song fades in over a third of it at most.
+                player?.duration?.takeIf { it > 0L }?.let { steps = minOf(steps, (it / 3 / 50).toInt().coerceAtLeast(1)) }
+                player?.volume = (step / steps.toFloat()).coerceAtMost(1f)
                 delay(50L)
+                step++
             }
             player?.volume = 1f
         }
@@ -872,7 +879,9 @@ class MusicPlayerStore internal constructor(private val library: MusicRuntime) {
         val duration = p.duration
         if (duration <= 0L) return
         val remaining = duration - p.currentPosition
-        val window = seconds * 1000L
+        // No more than a third of the song, and counted in listening time when it plays faster or slower.
+        val speed = p.playbackParameters.speed.coerceAtLeast(0.1f)
+        val window = (seconds * 1000L * speed).toLong().coerceAtMost(duration / 3)
         if (fadeOutStarted && remaining > window) {
             fadeOutStarted = false
             fadeJob?.cancel()
@@ -883,7 +892,7 @@ class MusicPlayerStore internal constructor(private val library: MusicRuntime) {
             fadeOutStarted = true
             fadeJob?.cancel()
             fadeJob = scope.launch {
-                val steps = (remaining / 50L).toInt().coerceAtLeast(1)
+                val steps = (remaining / speed / 50f).toInt().coerceAtLeast(1)
                 for (step in steps downTo 0) {
                     player?.volume = step / steps.toFloat()
                     delay(50L)
@@ -986,7 +995,7 @@ class MusicPlayerStore internal constructor(private val library: MusicRuntime) {
                 it.copy(
                     isPlaying = false,
                     isBuffering = false,
-                    error = appContext?.getString(R.string.music_player_playback_failed, error.mediaHttpStatus()?.let { "HTTP $it" } ?: error.errorCodeName)
+                    error = appContext?.inAppLanguage()?.getString(R.string.music_player_playback_failed, error.mediaHttpStatus()?.let { "HTTP $it" } ?: error.errorCodeName)
                         ?: "Playback failed: ${error.mediaHttpStatus()?.let { "HTTP $it" } ?: error.errorCodeName}"
                 )
             }
