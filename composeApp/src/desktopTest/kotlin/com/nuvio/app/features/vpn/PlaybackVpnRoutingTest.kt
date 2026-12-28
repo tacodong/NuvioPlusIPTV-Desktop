@@ -25,6 +25,7 @@ import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -32,6 +33,8 @@ import kotlin.test.assertTrue
 
 /** Uses a stand-in for the tunnel helper. vpn-android/ci/test-desktop-vpn.sh covers the real one. */
 class PlaybackVpnRoutingTest {
+    /** Two empty transport stream packets: the relay only passes on what looks like video. */
+    private val video = ByteArray(376) { if (it % 188 == 0) 0x47 else 0 }
     private val requests = CopyOnWriteArrayList<String>()
     private val directLookups = CopyOnWriteArrayList<String>()
     private lateinit var folder: Path
@@ -50,7 +53,7 @@ class PlaybackVpnRoutingTest {
                         val lines = generateSequence(it.getInputStream().bufferedReader()::readLine).takeWhile(String::isNotEmpty).toList()
                         requests += lines.joinToString("\n")
                         it.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n" +
-                            "Content-Length: 13\r\nConnection: close\r\n\r\nfixture-video").toByteArray())
+                            "Content-Length: ${video.size}\r\nConnection: close\r\n\r\n").toByteArray() + video)
                     }
                 }
             }
@@ -77,7 +80,7 @@ class PlaybackVpnRoutingTest {
         session().use { session ->
             val client = session.protect(direct)
             val request = Request.Builder().url("http://media.example.test/clip.ts").build()
-            client.newCall(request).execute().use { assertEquals("fixture-video", it.body!!.string()) }
+            client.newCall(request).execute().use { assertContentEquals(video, it.body.bytes()) }
             assertTrue(requests.single().startsWith("GET http://media.example.test/clip.ts "))
             assertTrue(requests.single().contains("Proxy-Authorization: Basic "))
             session.close()

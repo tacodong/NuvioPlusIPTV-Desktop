@@ -64,6 +64,7 @@ internal object SharingStrings {
         "Home & discovery" to Res.string.sharing_sec_home_discovery,
         "Home, menu & Calendar" to Res.string.sharing_sec_home_menu_calendar,
         "Live TV playback" to Res.string.sharing_sec_live_tv_playback,
+        "Music" to Res.string.wct_music,
         "Network" to Res.string.sharing_sec_network,
         "Organization & sources" to Res.string.sharing_sec_organization_sources,
         "Parental controls" to Res.string.sharing_sec_parental_controls,
@@ -88,6 +89,10 @@ internal object SharingStrings {
         "Manage the PIN in Parental controls. Its existing protected sync stays in charge." to Res.string.sharing_dev_manage_the_pin_in_parental_controls_its_existing,
     )
     private val labels: Map<String, StringResource> by lazy { mapOf(
+        "native:media_menu/autoplay" to Res.string.wct_play_the_next_local_track,
+        "native:media_menu/speed" to Res.string.compose_player_speed,
+        "native:media_menu/skip_silence" to Res.string.wct_skip_silence,
+        "native:media_menu/equalizer" to Res.string.wct_equalizer,
         "live/developer_tools" to Res.string.sharing_f_live_developer_tools,
         "native:nuvio_updater/update_channel" to Res.string.sharing_f_native_nuvio_updater_update_channel,
         "native:nuvio_sentry_settings/enabled" to Res.string.sharing_f_native_nuvio_sentry_settings_enabled,

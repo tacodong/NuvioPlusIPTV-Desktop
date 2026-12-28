@@ -8,6 +8,8 @@
 
 package com.nuvio.app.tv
 
+import com.nuvio.app.features.sharing.DesktopSharingKeys
+import com.nuvio.app.features.sharing.DesktopSharingValues
 import com.nuvio.app.features.sharing.SharingCatalog
 import java.io.File
 import kotlin.test.*
@@ -80,17 +82,18 @@ class WindowsMediaTest {
     }
 
     @Test fun onlyPortableMenuChoicesEnterSharing() {
-        val fields = SharingCatalog.fields.filter { it.owner == "native:windows_tv_menu" }
-        assertEquals(setOf("background", "modern", "first_click", "sports_split", "sports_rows", "sports_hero", "sports_clock", "tv_details", "autoplay",
-            "speed", "equalizer", "skip_silence", "discover"), fields.map { it.key }.toSet())
+        val fields = SharingCatalog.fields.filter { it.owner == "native:media_menu" }
+        assertEquals(setOf("autoplay", "speed", "skip_silence", "equalizer"), fields.map { it.key }.toSet())
+        val saved = mapOf("autoplay" to "false", "speed" to "1.5", "skip_silence" to "true", "equalizer" to "Rock")
         for (field in fields) {
             assertTrue(field.profiled)
             assertTrue(field.canCopy)
-        }
-        for (key in listOf("live/music_enabled", "live/videos_enabled")) {
-            val field = SharingCatalog.byId.getValue(key)
-            assertTrue(field.profiled)
-            assertTrue(field.canCopy)
+            assertTrue(DesktopSharingKeys.relevant("media_menu", DesktopSharingKeys.key(field, 3)))
+            // The key and format the Music page itself saves.
+            assertEquals("${field.key}_3", DesktopSharingKeys.key(field, 3))
+            val type = DesktopSharingValues.type(field)
+            val value = saved.getValue(field.key)
+            assertEquals(value, DesktopSharingValues.encode(DesktopSharingValues.decode(value, type)!!, type))
         }
     }
 }
