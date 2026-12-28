@@ -37,6 +37,7 @@ import com.nuvio.app.features.livetv.model.EpgProgram
 import com.nuvio.app.features.livetv.model.EpgSource
 import com.nuvio.app.features.livetv.model.EpgSourceChannels
 import com.nuvio.app.features.livetv.model.LiveChannel
+import com.nuvio.app.features.livetv.model.LiveStationIndex
 import com.nuvio.app.features.livetv.model.LiveTvClock
 import com.nuvio.app.features.livetv.model.LiveTvLoadReport as REPORT
 import com.nuvio.app.features.livetv.model.LiveTvSettings
@@ -53,6 +54,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.getAndUpdate
@@ -89,6 +91,20 @@ internal object LiveTvRepository {
     private val _channels = MutableStateFlow<List<LiveChannel>>(emptyList())
     /** Every channel from every enabled playlist, as the playlists have them. */
     val channels: StateFlow<List<LiveChannel>> = _channels.asStateFlow()
+
+    init {
+        // Which channels are copies of one another is worked out off the main thread as soon as
+        // the list is read, so the player and Backups don't wait for it.
+        scope.launch {
+            _channels.collectLatest { list ->
+                if (list.isEmpty()) return@collectLatest
+                delay(1_000) // a playlist refresh may publish several lists in a row
+                val started = LiveTvClock.nowMs()
+                LiveStationIndex.forChannels(list)
+                REPORT.add("Backups: ${list.size} channels compared in ${LiveTvClock.nowMs() - started} ms")
+            }
+        }
+    }
 
     /**
      * Listings around now (a few hours back, half a day ahead), by channel key, title and times
@@ -884,7 +900,7 @@ internal object LiveTvRepository {
                 val g0 = LiveTvClock.nowMs()
                 loadGuideWindow()
                 _autoMatches.value = withContext(Dispatchers.Default) { EpgStore.autoMatches() }
-                if (GuideDemand.compact) REPORT.add("Stored guide ready for on-demand display")
+                if (GuideDemand.onDemand) REPORT.add("Stored guide ready for on-demand display")
                 else REPORT.add("Stored guide used: ${_programs.value.size} channels with listings in ${LiveTvClock.nowMs() - g0} ms")
             } else if (_channels.value.isNotEmpty() && targets.any { LiveTvFiles.exists(LiveTvDirs.EPG, epgFile(it.fileId)) }) {
                 REPORT.add(when {
@@ -1174,9 +1190,10 @@ internal object LiveTvRepository {
     /** An Xtream login: the API's channel list written as an M3U; get.php when the API won't answer. */
     private suspend fun downloadXtream(pl: PlaylistSource, file: String): Boolean {
         val reading = getString(Res.string.livetv_repository_reading_playlist_count, pl.name, PROGRESS_MARK)
-        val viaApi = runCatching { xtream.livePlaylistM3u(pl) { count -> setStatus(loading = true, message = reading.replace(PROGRESS_MARK, count.toString())) } }
-        val playlist = viaApi.getOrNull()
-        if (playlist != null) {
+        suspend fun fromApi(withCategories: Boolean) = xtream.livePlaylistM3u(pl, withCategories) { count ->
+            setStatus(loading = true, message = reading.replace(PROGRESS_MARK, count.toString()))
+        }
+        suspend fun save(playlist: XtreamClient.LivePlaylist): Boolean {
             playlist.account.account?.let { a ->
                 prefs.setPlaylistAccount(pl.id, a)
                 a.daysLeftLabel()?.let { REPORT.add("Account for \"${pl.name}\": " + if (it == "expired") "expired" else "expires in $it") }
@@ -1188,15 +1205,27 @@ internal object LiveTvRepository {
             }
             return LiveTvFiles.writeText(LiveTvDirs.PLAYLISTS, file, playlist.m3u)
         }
+        val viaApi = runCatching { fromApi(withCategories = true) }
+        viaApi.getOrNull()?.let { return save(it) }
         val e = viaApi.exceptionOrNull()
+        val categoriesFailed = e is XtreamCategoriesError
         if (e is XtreamLoginError) throw e
+        // A refused category request alone doesn't mean the login is refused.
         if (e is HttpStatusException && (e.code == 401 || e.code == 403)) throw e
         if (e is kotlinx.coroutines.CancellationException) throw e
         // The panel's API failed: the plain playlist link usually still works.
         REPORT.add("Playlist \"${pl.name}\": the Xtream API didn't answer (${e?.message?.take(120) ?: "no reason given"}); trying the plain playlist link")
         val downloading = getString(Res.string.livetv_repository_downloading_playlist_size, pl.name, PROGRESS_MARK)
-        return LiveTvFiles.download(pl.resolvedUrl(), LiveTvDirs.PLAYLISTS, file, pl.userAgent) { bytes ->
-            setStatus(loading = true, message = downloading.replace(PROGRESS_MARK, sizeLabel(bytes)))
+        return try {
+            LiveTvFiles.download(pl.resolvedUrl(), LiveTvDirs.PLAYLISTS, file, pl.userAgent, checkPlaylist = true) { bytes ->
+                setStatus(loading = true, message = downloading.replace(PROGRESS_MARK, sizeLabel(bytes)))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (fallback: Exception) {
+            // With no saved list to protect, channels without their categories beat none.
+            if (categoriesFailed && !LiveTvFiles.exists(LiveTvDirs.PLAYLISTS, file)) save(fromApi(withCategories = false))
+            else error(e?.message ?: fallback.message ?: "The playlist couldn't be loaded")
         }
     }
 
@@ -1211,7 +1240,11 @@ internal object LiveTvRepository {
         val url = pl.resolvedUrl()
         val downloading = getString(Res.string.livetv_repository_downloading_playlist_size, pl.name, PROGRESS_MARK)
         val progress: (Long) -> Unit = { bytes -> setStatus(loading = true, message = downloading.replace(PROGRESS_MARK, sizeLabel(bytes))) }
-        if (pl.userAgent.isNotBlank()) return LiveTvFiles.download(url, LiveTvDirs.PLAYLISTS, file, pl.userAgent, onProgress = progress)
+        if (pl.userAgent.isNotBlank()) return try {
+            LiveTvFiles.download(url, LiveTvDirs.PLAYLISTS, file, pl.userAgent, checkPlaylist = true, onProgress = progress)
+        } catch (e: NotAPlaylistException) {
+            error("The link sent ${e.what} instead of a channel list. Check the user agent in this playlist's settings.")
+        }
         val first = pl.fallbackUserAgent.ifBlank { XtreamClient.DEFAULT_UA }
         val second = if (first == XtreamClient.DEFAULT_UA) PLAYER_UA else XtreamClient.DEFAULT_UA
         val firstProblem = try {
@@ -1612,6 +1645,8 @@ internal object LiveTvRepository {
         // (it was already taken out of the guide, and this would have put it back).
         val stillOn = prefs.currentPlaylists().filter { it.liveEnabled }.mapTo(HashSet()) { it.id }
         val kept = if (out.all { it.sourceId in stillOn }) out else out.filter { it.sourceId in stillOn }
+        // Before the list shows: a lock or a hidden group mustn't be missing for a moment.
+        prefs.moveGroupIds(groupIdMoves(oldBySource.values.flatten(), kept, multi))
         _channels.value = kept
         saveChannelsIfChanged(segments, kept)
         if (read < playlists.size) REPORT.add("Channel list: read $read playlist(s), kept ${playlists.size - read} unchanged")
@@ -1710,8 +1745,9 @@ internal object LiveTvRepository {
     fun guideShiftMs(channel: LiveChannel): Long {
         // A spot's own guide pick wins; otherwise the original's pick, then the automatic match.
         val overrides = prefs.currentUserState().epgOverrides
-        val a = overrides[channel.key]?.takeUnless { it.isNone }
-            ?: overrides[ChannelPlacement.baseKeyOf(channel.key)]?.takeUnless { it.isNone }
+        fun picked(key: String) = overrides[key]?.takeIf { !it.isNone && guidePickCounts(it, targetShifts.keys) }
+        val a = picked(channel.key)
+            ?: picked(ChannelPlacement.baseKeyOf(channel.key))
             ?: _autoMatches.value[ChannelPlacement.baseKeyOf(channel.key)]
         val named = a?.let { m -> prefs.currentEpgSources().firstOrNull { it.id == m.sourceId } }
         val source = named?.let { it.shiftMinutes * MINUTE }
@@ -1886,7 +1922,8 @@ internal object LiveTvRepository {
 
     private suspend fun loadGuideWindow() = withContext(Dispatchers.Default) {
         val (from, to) = defaultWindow()
-        _programs.value = if (GuideDemand.compact) emptyMap() else EpgStore.range(from, to, light = true)
+        GuideDemand.bigGuide = !GuideDemand.compact && EpgStore.countRange(from, to) > GuideDemand.MAX_WINDOW_LISTINGS
+        _programs.value = if (GuideDemand.onDemand) emptyMap() else EpgStore.range(from, to, light = true)
         _guideGeneration.value++
     }
 
@@ -1896,13 +1933,63 @@ internal object LiveTvRepository {
             _programs.value = emptyMap()
             return@withContext
         }
+        // Listings go to a scratch store on the device as they're read, not into memory.
+        val stage = CheckedStage()
+        try {
+            stage.open()
+            matchAndStore(settings, targets, all, stage)
+        } catch (e: GuideStageFailed) {
+            guideNotStored(e)
+        } finally { stage.close() }
+    }
+
+    private class GuideStageFailed(cause: Exception) : RuntimeException(cause.message, cause)
+
+    /**
+     * The scratch store, remembering that it failed (storage full, most likely). The guide reader
+     * takes anything thrown while it reads for a broken file and carries on, so it's asked for.
+     */
+    private class CheckedStage : GuideStage {
+        private var stage: GuideStage? = null
+        private var failure: GuideStageFailed? = null
+
+        private fun <T> checked(block: () -> T): T = try { block() } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            throw GuideStageFailed(e).also { failure = it }
+        }
+
+        fun open() = checked { stage = EpgStore.openStage() }
+        fun throwIfFailed() { failure?.let { throw it } }
+        override fun add(guide: Int, channel: String, programs: List<EpgProgram>) = checked { stage!!.add(guide, channel, programs) }
+        override fun read(guide: Int, channel: String): List<EpgProgram> = checked { stage!!.read(guide, channel) }
+        override fun close() { runCatching { stage?.close() } }
+    }
+
+    private suspend fun guideNotStored(e: Throwable) {
+        REPORT.add("Guide couldn't be stored (${e.message?.take(120) ?: e::class.simpleName}): the stored guide stays as it was until the next update")
+        // Storage full: say so (a failure always gets its own message), and keep the guide from before.
+        if (isStorageFull(e)) guideStoreError = getString(Res.string.livetv_repository_guide_update_storage_full)
+    }
+
+    /** What's known about one guide channel's listings without reading them back. */
+    private class StagedListings {
+        var usable = 0
+        var real = false
+        var ahead = 0
+        var lastStop = 0L
+        var parts = 0
+    }
+
+    private suspend fun matchAndStore(
+        settings: LiveTvSettings, targets: List<EpgTarget>, all: List<LiveChannel>, stage: CheckedStage,
+    ) {
         val t0 = LiveTvClock.nowMs()
         // The same guide files that were just kept back (see "kept the stored guide" below):
         // reading them again would only be kept back again, so the stored guide stays.
         readGuideCollapse()?.let { (fp, _) ->
             if (fp == guideFingerprint(settings, targets)) {
                 REPORT.add("Guide: same guide files as the read that was kept back; stored guide stays")
-                return@withContext
+                return
             }
         }
         val hidden = prefs.currentHiddenEverywhere()
@@ -1936,7 +2023,8 @@ internal object LiveTvRepository {
             else {
                 val present = HashSet<String>()
                 channels.forEach { if (it.key in picked) present += it.key }
-                picked.filterKeys { it in present }
+                val guides = targets.mapTo(HashSet()) { it.fileId }
+                picked.filter { (key, pick) -> key in present && guidePickCounts(pick, guides) }
             }
         }
 
@@ -1971,7 +2059,8 @@ internal object LiveTvRepository {
             }
         }
 
-        class Candidate(val score: Int, val sourceId: String, val xmltvId: String, val programs: List<EpgProgram>, val icon: String?)
+        // [guide] and [staged] say where the listings are in the stage; [repeated]: listed in several parts.
+        class Candidate(val score: Int, val sourceId: String, val xmltvId: String, val guide: Int, val staged: String, val repeated: Boolean, val icon: String?)
         val best = HashMap<String, Candidate>()
         // Every guide's whole channel list is only kept while a picker that shows them is open:
         // otherwise each big guide's list stayed in memory while the next guide was read.
@@ -2031,15 +2120,17 @@ internal object LiveTvRepository {
                 val used = HashSet<String>()
                 val directById = channels.filter { it.sourceId == portal.id && it.stalker != null && it.key !in overrides }.groupBy { it.stalker!!.providerId }
                 val channelsByKey = channels.associateBy { it.key }
+                val staged = HashSet<String>()
                 raw.forEach { remote ->
                     val list = native[remote.id]?.let { cleanListings(it).shiftedBy(target.shiftMs) } ?: return@forEach
                     if (list.isEmpty()) return@forEach
+                    if (staged.add(remote.id)) stage.add(order, remote.id, list)
                     val direct = directById[remote.id].orEmpty()
                     val pinned = pinnedHere[remote.id].orEmpty().mapNotNull { channelsByKey[it] }
                     (direct + pinned).forEach { channel ->
                         val score = (if (channel.key in overrides) 8 else 0) + (if (!isPlaceholderListing(list)) 2 else 0) + 1
                         if (best[channel.key]?.score?.let { it >= score } != true) {
-                            best[channel.key] = Candidate(score, src, remote.id, list, remote.logo)
+                            best[channel.key] = Candidate(score, src, remote.id, order, remote.id, false, remote.logo)
                             used += remote.id
                         }
                     }
@@ -2050,9 +2141,7 @@ internal object LiveTvRepository {
                 REPORT.add("Guide \"${target.name}\": ${raw.size} portal channels, ${native.size} with listings, ${used.size} used")
                 continue
             }
-            val collected = HashMap<String, MutableList<EpgProgram>>()
-            // Guide channels the file lists in more than one part (see oneSchedule).
-            val repeated = HashSet<String>()
+            val collected = HashMap<String, StagedListings>()
             var listed: Map<String, XmltvChannel> = emptyMap()
             val readT0 = LiveTvClock.nowMs()
             val result = runCatching {
@@ -2065,9 +2154,18 @@ internal object LiveTvRepository {
                         },
                         // This guide's own time shift, applied as it's stored.
                         onPrograms = { xid, list ->
-                            val had = collected[xid]
-                            if (had != null && had.isNotEmpty()) repeated += xid
-                            (had ?: ArrayList<EpgProgram>().also { collected[xid] = it }).addAll(list.shiftedBy(target.shiftMs))
+                            val moved = list.shiftedBy(target.shiftMs)
+                            stage.add(order, xid, moved)
+                            val had = collected.getOrPut(xid) { StagedListings() }
+                            had.parts++
+                            moved.forEach { p ->
+                                if (p.stopMs > p.startMs) {
+                                    had.usable++
+                                    if (!had.real && !isPlaceholderTitle(p.title)) had.real = true
+                                }
+                                if (p.stopMs > now) had.ahead++
+                                if (p.stopMs > had.lastStop) had.lastStop = p.stopMs
+                            }
                         },
                         selectChannels = { chans ->
                             listed = chans
@@ -2081,27 +2179,42 @@ internal object LiveTvRepository {
                 }
             }.onFailure { e ->
                 if (e is kotlinx.coroutines.CancellationException) throw e
+                stage.throwIfFailed()
                 REPORT.add("Guide \"${target.name}\" couldn't be read (${e.message?.take(140) ?: e::class.simpleName}); ${LiveTvFiles.size(LiveTvDirs.EPG, file) / 1024} KB")
             }.getOrNull() ?: continue
+            stage.throwIfFailed()
             // A guide file broken part-way (cut off, bad characters) is still used for what it has,
             // but not when the listings stored from it before reach further ahead: a short broken
             // copy then replaced a good one, leaving channels with empty guides for days.
             if (result.error != null) {
                 val mine = storedMatches.filterValues { it.sourceId == src }
                 if (mine.isNotEmpty()) {
-                    val newCount = collected.values.sumOf { l -> l.count { it.stopMs > now } }
-                    val newLast = collected.values.maxOfOrNull { l -> l.maxOfOrNull { it.stopMs } ?: 0L } ?: 0L
-                    val old = runCatching { EpgStore.range(now, windowEnd, light = true, channels = mine.keys) }.getOrDefault(emptyMap())
-                    val oldCount = old.values.sumOf { it.size }
-                    val oldLast = old.values.maxOfOrNull { l -> l.maxOfOrNull { it.stopMs } ?: 0L } ?: 0L
+                    val newCount = collected.values.sumOf { it.ahead }
+                    val newLast = collected.values.maxOfOrNull { it.lastStop } ?: 0L
+                    var oldCount = 0
+                    var oldLast = 0L
+                    mine.keys.chunked(GUIDE_STORE_PART).forEach { part ->
+                        val old = runCatching { EpgStore.range(now, windowEnd, light = true, channels = part) }.getOrDefault(emptyMap())
+                        old.values.forEach { l ->
+                            oldCount += l.size
+                            l.forEach { if (it.stopMs > oldLast) oldLast = it.stopMs }
+                        }
+                    }
                     if (oldLast > now && oldLast > newLast && newCount < oldCount) {
-                        val kept = runCatching { EpgStore.range(windowStart, windowEnd, channels = mine.keys) }.getOrDefault(emptyMap())
-                        kept.forEach { (key, list) ->
-                            val a = mine[key] ?: return@forEach
-                            // Stored listings already carry the playlist's tvg-shift, which is added again below.
-                            val shift = (channelsByKeyAll[key]?.tvgShiftMinutes ?: 0) * MINUTE
-                            val score = if (key in overrides) 9 else 3
-                            if (list.isNotEmpty() && (best[key]?.score ?: -1) < score) best[key] = Candidate(score, src, a.xmltvId, list.shiftedBy(-shift), null)
+                        // The stored listings are staged under each channel's own tag.
+                        val keptGuide = -(order + 1)
+                        mine.keys.chunked(GUIDE_STORE_PART).forEach { part ->
+                            val kept = runCatching { EpgStore.range(windowStart, windowEnd, channels = part) }.getOrDefault(emptyMap())
+                            kept.forEach { (key, list) ->
+                                val a = mine[key] ?: return@forEach
+                                // Stored listings already carry the playlist's tvg-shift, which is added again below.
+                                val shift = (channelsByKeyAll[key]?.tvgShiftMinutes ?: 0) * MINUTE
+                                val score = if (key in overrides) 9 else 3
+                                if (list.isNotEmpty() && (best[key]?.score ?: -1) < score) {
+                                    stage.add(keptGuide, key, list.shiftedBy(-shift))
+                                    best[key] = Candidate(score, src, a.xmltvId, keptGuide, key, false, null)
+                                }
+                            }
                         }
                         readFiles += src
                         if (keepLists) sourceLists += EpgSourceChannels(src, target.name, hostOf(target.url) ?: target.name,
@@ -2111,27 +2224,19 @@ internal object LiveTvRepository {
                     }
                 }
             }
-            if (repeated.isNotEmpty()) {
-                var fixed = 0
-                repeated.forEach { xid ->
-                    val before = collected[xid] ?: return@forEach
-                    val one = oneSchedule(before)
-                    if (one.size != before.size) { collected[xid] = one.toMutableList(); fixed++ }
-                }
-                if (fixed > 0) REPORT.add("Guide \"${target.name}\": $fixed channels listed more than once in the file now have one schedule")
-            }
+            val repeated = collected.values.count { it.parts > 1 }
+            if (repeated > 0) REPORT.add("Guide \"${target.name}\": $repeated channels are listed in more than one part of the file and are given one schedule")
             val entryCount = if (listed.isNotEmpty()) listed.size else result.programChannelIds.size
             val used = HashSet<String>()
             fun offer(xid: String, chans: Collection<LiveChannel>, idMatch: Boolean, pinned: Boolean) {
-                val list = collected[xid]?.let { cleanListings(it) } ?: return
-                if (list.isEmpty()) return
-                val real = !isPlaceholderListing(list)
-                val score = (if (pinned) 8 else 0) + (if (real) 2 else 0) + (if (idMatch) 1 else 0)
+                val listings = collected[xid] ?: return
+                if (listings.usable == 0) return
+                val score = (if (pinned) 8 else 0) + (if (listings.real) 2 else 0) + (if (idMatch) 1 else 0)
                 val icon = listed[xid]?.icon
                 chans.forEach { c ->
                     val cur = best[c.key]
                     if (cur == null || score > cur.score) {
-                        best[c.key] = Candidate(score, src, xid, list, icon)
+                        best[c.key] = Candidate(score, src, xid, order, xid, listings.parts > 1, icon)
                         used += xid
                     }
                 }
@@ -2150,14 +2255,11 @@ internal object LiveTvRepository {
             if (entryCount >= 20 && used.isEmpty()) REPORT.add("Guide \"${target.name}\" matched none of the channels: its channel ids and names don't match the playlist's")
         }
 
-        val programs = HashMap<String, List<EpgProgram>>(best.size)
         val auto = HashMap<String, EpgAssignment>(best.size)
         val logos = HashMap<String, String>()
         // Channels with a tvg-shift in the playlist: their listings moved by that too.
         val tvgShifts = channels.filter { it.tvgShiftMinutes != 0 }.associate { it.key to it.tvgShiftMinutes * MINUTE }
         best.forEach { (key, c) ->
-            // Entries that only say there's nothing listed aren't stored: the guide shows a gap the same way.
-            programs[key] = c.programs.let { l -> if (l.any { isEmptyListing(it) }) l.filterNot { isEmptyListing(it) } else l }.shiftedBy(tvgShifts[key] ?: 0L)
             if (key !in overrides) auto[key] = EpgAssignment(c.sourceId, c.xmltvId)
             c.icon?.takeIf { it.isNotBlank() }?.let { logos[key] = it }
         }
@@ -2166,25 +2268,14 @@ internal object LiveTvRepository {
         // put "No information" over yesterday): carried over from the stored guide, so the guide
         // and catch-up still show them for as long as Past Shows Kept says. Only for channels still
         // on the same guide channel.
-        runCatching {
+        val sameGuideChannel: Set<String> = runCatching {
             val storedMatches = EpgStore.autoMatches()
-            val same = programs.keys.filter { key ->
-                val c = best[key] ?: return@filter false
-                val before = overrides[key] ?: storedMatches[key] ?: return@filter false
+            best.keys.filterTo(HashSet()) { key ->
+                val c = best[key] ?: return@filterTo false
+                val before = overrides[key] ?: storedMatches[key] ?: return@filterTo false
                 before.sourceId == c.sourceId && before.xmltvId == c.xmltvId
             }
-            var carried = 0
-            for (part in same.chunked(400)) {
-                val old = EpgStore.range(windowStart, now, light = false, channels = part)
-                for (key in part) {
-                    val before = old[key] ?: continue
-                    carryAired(before, programs[key].orEmpty(), windowStart, now)?.let { (list, added) ->
-                        programs[key] = list; carried += added
-                    }
-                }
-            }
-            if (carried > 0) REPORT.add("Guide: kept $carried shows from before that the new guide no longer lists (within Past Shows Kept)")
-        }
+        }.getOrDefault(emptySet())
         // A re-read must never leave the guide worse off than it was. A provider's guide file
         // that's still being filled in matches almost nothing, and storing that replaced a guide
         // that worked (and the next update read the same half-empty file again). So when this
@@ -2215,42 +2306,47 @@ internal object LiveTvRepository {
                         "Guide: kept the stored guide — this read matched $after channels against the $before it had " +
                             "(the guide file is probably still being filled in; seen $seen time(s))"
                     )
-                    return@withContext
+                    return
                 }
                 REPORT.add("Guide: matched $after channels against $before in $seen guide downloads in a row, so the smaller guide is used")
             }
             runCatching { LiveTvFiles.delete(LiveTvDirs.STATE, GUIDE_COLLAPSE_FILE) }
         }
         setStatus(loading = true, message = getString(Res.string.livetv_repository_storing_guide))
-        val storedGuide = runCatching { EpgStore.replaceAll(guideFingerprint(settings, targets), programs, auto) }
-            .onFailure {
-                REPORT.add("Guide couldn't be stored (${it.message?.take(120) ?: it::class.simpleName}): the stored guide stays as it was until the next update")
-                // Storage full: say so (a failure always gets its own message), and keep the guide from before.
-                if (isStorageFull(it)) guideStoreError = getString(Res.string.livetv_repository_guide_update_storage_full)
+        var carried = 0
+        val storedGuide = runCatching {
+            EpgStore.replaceInParts(guideFingerprint(settings, targets), best.keys, auto, sameGuideChannel, windowStart, now) { part, stored ->
+                // Read once for the channels in this part that share a guide channel.
+                val read = HashMap<Pair<Int, String>, List<EpgProgram>>()
+                part.associateWith { key ->
+                    val c = best.getValue(key)
+                    val cleaned = read.getOrPut(c.guide to c.staged) {
+                        val raw = stage.read(c.guide, c.staged)
+                        val list = cleanListings(if (c.repeated) oneSchedule(raw) else raw)
+                        // Entries that only say there's nothing listed aren't stored: the guide shows a gap the same way.
+                        if (list.any { isEmptyListing(it) }) list.filterNot { isEmptyListing(it) } else list
+                    }
+                    val list = cleaned.shiftedBy(tvgShifts[key] ?: 0L)
+                    val old = stored[key] ?: return@associateWith list
+                    val (joined, added) = carryAired(old, list, windowStart, now) ?: return@associateWith list
+                    carried += added
+                    joined
+                }
             }
+        }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            guideNotStored(it)
+        }
+        if (carried > 0 && storedGuide.isSuccess) REPORT.add("Guide: kept $carried shows from before that the new guide no longer lists (within Past Shows Kept)")
         _autoMatches.value = auto
         _epgLogos.value = logos
         saveEpgLogos(logos)
         // Every guide's channel list is only kept while Assign EPG or the logo picker is open.
         // (A picker opened during the update reads its own lists, see ensureSourceLists.)
         if (keepLists && listsWanted > 0) _epgSources.value = sourceLists
-        val (from, to) = defaultWindow(now)
-        if (GuideDemand.compact && storedGuide.isSuccess) {
-            // SQLite now owns the revision. Do not build a second all-channel display window.
-            _programs.value = emptyMap()
-            _guideGeneration.value++
-            REPORT.add("Guide stored for on-demand display: ${programs.size} channels")
-            return@withContext
-        }
-        val copies = GuideWindowCopies(from, to)
-        val window = HashMap<String, List<EpgProgram>>(best.size)
-        best.forEach { (key, c) ->
-            val list = copies.forGuide(c.sourceId, c.xmltvId, c.programs)
-            if (list.isNotEmpty()) window[key] = tvgShifts[key]?.let { list.shiftedBy(it) } ?: list
-        }
-        _programs.value = window
-        _guideGeneration.value++
-        REPORT.add("Guide matched and stored: ${programs.size} of ${channels.size} channels have listings, in ${LiveTvClock.nowMs() - t0} ms")
+        // The hours on screen are read back from the store, the same way as at start-up.
+        loadGuideWindow()
+        REPORT.add("Guide matched and stored: ${best.size} of ${channels.size} channels have listings, in ${LiveTvClock.nowMs() - t0} ms")
     }
 
     /** Listings cleaned the TV app's way: sorted, overlaps resolved, placeholders over real shows dropped. */
@@ -2390,7 +2486,7 @@ internal object LiveTvRepository {
 
     /** Read only the requesting surface's channels, preserving original and copied spot keys. */
     suspend fun displayedNowNext(keys: Collection<String>, nowMs: Long = LiveTvClock.nowMs()): Map<String, NowNext> {
-        if (!GuideDemand.compact || _programs.value.isNotEmpty()) return nowNext(keys, nowMs)
+        if (!GuideDemand.onDemand || _programs.value.isNotEmpty()) return nowNext(keys, nowMs)
         if (keys.isEmpty()) return emptyMap()
         return withContext(Dispatchers.Default) {
             val aliases = keys.associateWith { guideKeyFor(it) }
@@ -2478,7 +2574,7 @@ internal object LiveTvRepository {
                 val source = prefs.currentPlaylists().firstOrNull { it.id == channel.sourceId && it.liveEnabled && it.useEmbeddedEpg } ?: continue
                 val config = source.stalker ?: continue
                 if (channel.stalker?.sourceIdentity != StalkerGateway.sourceIdentity(source)) continue
-                val override = prefs.currentUserState().epgOverrides[channel.key]
+                val override = prefs.currentUserState().epgOverrides[channel.key]?.takeIf { guidePickCounts(it, targetShifts.keys) }
                 if (override != null && (override.isNone || override.sourceId != stalkerGuideId(source))) continue
                 val assigned = _autoMatches.value[channel.key]
                 if (override == null && assigned != null && assigned.sourceId != stalkerGuideId(source)) continue

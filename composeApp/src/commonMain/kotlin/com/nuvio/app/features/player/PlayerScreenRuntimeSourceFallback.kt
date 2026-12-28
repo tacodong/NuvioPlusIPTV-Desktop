@@ -10,6 +10,7 @@ import com.nuvio.app.features.streams.StreamAutoPlaySelector
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.isDesktop
+import com.nuvio.app.features.streams.autoPlayStreams
 import com.nuvio.app.features.usenet.UsenetPlayback
 import com.nuvio.app.isIos
 import kotlinx.coroutines.CancellationException
@@ -150,7 +151,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
                 if (activeSourceUrl != failedUrl) return@launch
                 val state = PlayerStreamsRepository.sourceState.value
                 val next = nextSourceFallbackCandidate(
-                    streams = state.groups.flatMap { it.streams },
+                    streams = state.autoPlayStreams(),
                     settings = playerSettingsUiState,
                     triedKeys = sourceFallbackTriedKeys,
                     failedAddonId = failedAddonId,

@@ -566,7 +566,7 @@ class LiveTvDesktopRenderTest {
                             onOpenMultiview = {}, onOpenCalendar = {}, onOpenOnDemand = {}, onOpenSports = {}, onOpenRecordings = {}, onOpenSettings = {})
                     }
                 }
-                item { EmptyLiveTv(onOpenSettings = {}, wide = wide) }
+                item { EmptyLiveTv(onAddPlaylist = {}, wide = wide) }
             }
         }.withScene {
             png("livetv-compact", 420, 900)

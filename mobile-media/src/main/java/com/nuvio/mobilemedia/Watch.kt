@@ -164,7 +164,9 @@ private fun WatchItem(video: YtPlayable, feed: YouTubeViewModel, details: YouTub
     fun toggleFull() { if (full) leaveFull() else enterFull() }
     val short = video.isShorts && !video.isLive
     val scope = rememberCoroutineScope()
-    val recovery = remember { HttpStreamRecovery("NuTube") }
+    val recovery = remember { HttpStreamRecovery("NuTube", tries = STREAM_REFRESH_TRIES) }
+    // The links playing now: the video's own, or the newest ones that replaced them.
+    var current by remember(video) { mutableStateOf(video) }
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var chatOn by remember { mutableStateOf(false) }
@@ -196,7 +198,7 @@ private fun WatchItem(video: YtPlayable, feed: YouTubeViewModel, details: YouTub
         val none = {
             waiting = false
             if (active && short) {
-                val message = if (previous) "No previous Short" else "Couldn’t load another Short"
+                val message = context.getString(if (previous) com.nuvio.mobilemedia.R.string.mcode_no_previous_short else com.nuvio.mobilemedia.R.string.mcode_couldn_t_load_another_short)
                 android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
             }
         }
@@ -226,8 +228,8 @@ private fun WatchItem(video: YtPlayable, feed: YouTubeViewModel, details: YouTub
                     error = e.mediaHttpStatus()?.let { "HTTP $it" } ?: e.errorCodeName
                 }
                 refreshing = recovery.recoverVideo(
-                    scope, e, player, video, feed, current = { active },
-                    onPrepared = { refreshing = false }, failed = failed
+                    scope, e, player, current, feed, current = { active },
+                    onPrepared = { current = it; refreshing = false }, failed = failed
                 )
                 if (!refreshing) failed()
             }

@@ -4,6 +4,7 @@ import com.nuvio.app.core.storage.DesktopStorage
 import com.nuvio.app.features.livetv.model.EpgAssignment
 import com.nuvio.app.features.livetv.model.EpgProgram
 import java.nio.file.Files
+import java.nio.file.Path
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.PreparedStatement
@@ -23,8 +24,13 @@ internal actual object EpgStore {
     private const val DB_NAME = "livetv_guide.db"
     private const val DB_VERSION = 4
 
-    /** The longest a single show is taken to run, for reading "what's on now" by start time. */
-    private const val MAX_SHOW_MS = 8L * 60 * 60 * 1000
+    /**
+     * The longest a single show is taken to run, for reading a stretch of the guide by start time.
+     * Past a whole day: guides use day-long blocks.
+     */
+    private const val MAX_SHOW_MS = 26L * 60 * 60 * 1000
+
+    private const val STAGE_DB = "livetv_guide_stage.db"
 
     /** Guide rows read per page when going through the whole guide. */
     private const val SCAN_PAGE = 500
@@ -38,7 +44,7 @@ internal actual object EpgStore {
     private var connection: Connection? = null
 
     /** Tests point the store at a temporary folder; the app keeps it null. */
-    internal var directoryForTests: java.nio.file.Path? = null
+    internal var directoryForTests: Path? = null
         set(value) = synchronized(lock) {
             runCatching { connection?.close() }
             connection = null
@@ -52,10 +58,7 @@ internal actual object EpgStore {
     }
 
     private fun open(): Connection {
-        val dir = directoryForTests ?: DesktopStorage.rootDir.resolve("livetv")
-        Files.createDirectories(dir)
-        Class.forName("org.sqlite.JDBC")
-        val conn = DriverManager.getConnection("jdbc:sqlite:" + dir.resolve(DB_NAME).toAbsolutePath())
+        val conn = connect(directory().resolve(DB_NAME))
         conn.createStatement().use { st ->
             // Readers don't wait for writers: the guide stays readable while an update is stored.
             st.execute("PRAGMA journal_mode=WAL")
@@ -68,6 +71,14 @@ internal actual object EpgStore {
         return conn
     }
 
+    private fun directory(): Path =
+        (directoryForTests ?: DesktopStorage.rootDir.resolve("livetv")).also { Files.createDirectories(it) }
+
+    private fun connect(file: Path): Connection {
+        Class.forName("org.sqlite.JDBC")
+        return DriverManager.getConnection("jdbc:sqlite:" + file.toAbsolutePath())
+    }
+
     private fun migrate(conn: Connection) {
         val version = conn.createStatement().use { st -> st.executeQuery("PRAGMA user_version").use { if (it.next()) it.getInt(1) else 0 } }
         if (version == DB_VERSION) return
@@ -75,16 +86,22 @@ internal actual object EpgStore {
             st.execute("DROP TABLE IF EXISTS programs")
             st.execute("DROP TABLE IF EXISTS auto")
             st.execute("DROP TABLE IF EXISTS meta")
+            createPrograms(conn)
+            createIndices(conn)
+            st.execute("CREATE TABLE auto (ch TEXT PRIMARY KEY, source TEXT NOT NULL, xmltv TEXT NOT NULL)")
+            st.execute("CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT)")
+            st.execute("PRAGMA user_version = $DB_VERSION")
+        }
+    }
+
+    private fun createPrograms(conn: Connection) {
+        conn.createStatement().use { st ->
             st.execute(
                 """CREATE TABLE programs (
                     ch TEXT NOT NULL, start INTEGER NOT NULL, stop INTEGER NOT NULL, title TEXT NOT NULL,
                     descr TEXT, cat TEXT, ep TEXT, icon TEXT, year INTEGER, people TEXT, stalker_program TEXT,
                     stalker_archive INTEGER NOT NULL DEFAULT 0, stalker_source TEXT)"""
             )
-            createIndices(conn)
-            st.execute("CREATE TABLE auto (ch TEXT PRIMARY KEY, source TEXT NOT NULL, xmltv TEXT NOT NULL)")
-            st.execute("CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT)")
-            st.execute("PRAGMA user_version = $DB_VERSION")
         }
     }
 
@@ -137,24 +154,29 @@ internal actual object EpgStore {
         if (value == null) setNull(index, Types.VARCHAR) else setString(index, value)
     }
 
+    /** Sets a listing's thirteen columns, the first at [at]. */
+    private fun PreparedStatement.setProgram(at: Int, ch: String, p: EpgProgram) {
+        setString(at, ch)
+        setLong(at + 1, p.startMs)
+        setLong(at + 2, p.stopMs)
+        setString(at + 3, p.title)
+        setText(at + 4, p.description)
+        setText(at + 5, p.category)
+        setText(at + 6, p.episode)
+        setText(at + 7, p.icon)
+        if (p.year == null) setNull(at + 8, Types.INTEGER) else setInt(at + 8, p.year)
+        setText(at + 9, if (p.people.isEmpty()) null else p.people.joinToString("\u001F"))
+        setText(at + 10, p.stalkerProgramId)
+        setInt(at + 11, if (p.stalkerArchiveAvailable) 1 else 0)
+        setText(at + 12, p.stalkerSourceIdentity)
+    }
+
     private fun insertAll(conn: Connection, programs: Map<String, List<EpgProgram>>) {
         conn.prepareStatement("INSERT INTO programs ($PROGRAM_COLUMNS) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").use { st ->
             var pending = 0
             programs.forEach { (ch, rows) ->
                 rows.forEach { p ->
-                    st.setString(1, ch)
-                    st.setLong(2, p.startMs)
-                    st.setLong(3, p.stopMs)
-                    st.setString(4, p.title)
-                    st.setText(5, p.description)
-                    st.setText(6, p.category)
-                    st.setText(7, p.episode)
-                    st.setText(8, p.icon)
-                    if (p.year == null) st.setNull(9, Types.INTEGER) else st.setInt(9, p.year)
-                    st.setText(10, if (p.people.isEmpty()) null else p.people.joinToString("\u001F"))
-                    st.setText(11, p.stalkerProgramId)
-                    st.setInt(12, if (p.stalkerArchiveAvailable) 1 else 0)
-                    st.setText(13, p.stalkerSourceIdentity)
+                    st.setProgram(1, ch, p)
                     st.addBatch()
                     if (++pending == 2_000) { st.executeBatch(); pending = 0 }
                 }
@@ -189,6 +211,134 @@ internal actual object EpgStore {
             putFingerprint(conn, fingerprint)
         }
         checkpoint()
+    }
+
+    actual fun replaceInParts(
+        fingerprint: String,
+        channels: Collection<String>,
+        auto: Map<String, EpgAssignment>,
+        keep: Set<String>,
+        keepFrom: Long,
+        keepTo: Long,
+        listings: (channels: List<String>, stored: Map<String, List<EpgProgram>>) -> Map<String, List<EpgProgram>>,
+    ) {
+        synchronized(lock) {
+            val conn = db() ?: throw SQLException("Cannot open the guide database")
+            conn.autoCommit = false
+            try {
+                // The old listings stay in their own table (with its channel index) to be read from.
+                exec(conn, "DROP INDEX IF EXISTS programs_stop")
+                exec(conn, "DROP INDEX IF EXISTS programs_start")
+                exec(conn, "ALTER TABLE programs RENAME TO programs_old")
+                createPrograms(conn)
+                channels.chunked(GUIDE_STORE_PART).forEach { part ->
+                    val kept = part.filter { it in keep }
+                    val stored = if (kept.isEmpty()) emptyMap()
+                        else rangeOnce(conn, keepFrom, keepTo, light = false, channels = kept, table = "programs_old")
+                    insertAll(conn, listings(part, stored))
+                }
+                exec(conn, "DROP TABLE programs_old")
+                exec(conn, "DELETE FROM auto")
+                putAuto(conn, auto)
+                createIndices(conn)
+                putFingerprint(conn, fingerprint)
+                conn.commit()
+            } catch (e: Throwable) {
+                // Turning auto-commit back on would otherwise store a half-written guide.
+                runCatching { conn.rollback() }
+                throw e
+            } finally {
+                runCatching { conn.autoCommit = true }
+            }
+        }
+        checkpoint()
+    }
+
+    actual fun openStage(): GuideStage {
+        val file = directory().resolve(STAGE_DB)
+        // One update runs at a time: anything left by one that was cut off goes first.
+        deleteStage(file)
+        return Stage(file, connect(file))
+    }
+
+    private fun deleteStage(file: Path) {
+        listOf("", "-journal").forEach { Files.deleteIfExists(file.resolveSibling(STAGE_DB + it)) }
+    }
+
+    private class Stage(private val file: Path, private val conn: Connection) : GuideStage {
+        init {
+            conn.createStatement().use { st ->
+                // Scratch data: no need to survive the app closing.
+                st.execute("PRAGMA synchronous=OFF")
+                st.execute(
+                    """CREATE TABLE staged (guide INTEGER NOT NULL,
+                        ch TEXT NOT NULL, start INTEGER NOT NULL, stop INTEGER NOT NULL, title TEXT NOT NULL,
+                        descr TEXT, cat TEXT, ep TEXT, icon TEXT, year INTEGER, people TEXT, stalker_program TEXT,
+                        stalker_archive INTEGER NOT NULL, stalker_source TEXT)"""
+                )
+                st.execute("CREATE INDEX staged_channel ON staged(guide, ch)")
+            }
+        }
+
+        @Synchronized
+        override fun add(guide: Int, channel: String, programs: List<EpgProgram>) {
+            conn.autoCommit = false
+            try {
+                conn.prepareStatement("INSERT INTO staged VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)").use { st ->
+                    programs.forEach { p ->
+                        st.setInt(1, guide)
+                        st.setProgram(2, channel, p)
+                        st.addBatch()
+                    }
+                    st.executeBatch()
+                }
+                conn.commit()
+            } catch (e: Throwable) {
+                runCatching { conn.rollback() }
+                throw e
+            } finally {
+                runCatching { conn.autoCommit = true }
+            }
+        }
+
+        @Synchronized
+        override fun read(guide: Int, channel: String): List<EpgProgram> {
+            val identities = HashMap<String, String>()
+            return conn.prepareStatement("SELECT $PROGRAM_COLUMNS FROM staged WHERE guide = ? AND ch = ? ORDER BY rowid").use { st ->
+                st.setInt(1, guide)
+                st.setString(2, channel)
+                st.executeQuery().use { rs -> buildList { while (rs.next()) add(fullProgram(rs, identities)) } }
+            }
+        }
+
+        @Synchronized
+        override fun close() {
+            runCatching { conn.close() }
+            runCatching { deleteStage(file) }
+        }
+    }
+
+    actual fun countRange(fromMs: Long, toMs: Long): Long = read(0L) { conn ->
+        conn.prepareStatement("SELECT COUNT(*) FROM programs WHERE start >= ? AND start < ? AND stop > ?").use { st ->
+            st.setLong(1, fromMs - MAX_SHOW_MS); st.setLong(2, toMs); st.setLong(3, fromMs)
+            st.executeQuery().use { if (it.next()) it.getLong(1) else 0L }
+        }
+    }
+
+    actual fun forEachChannelTitle(channels: Collection<String>, onTitle: (String) -> Unit) {
+        // A few hundred at a time, within SQLite's limit on bound values.
+        for (part in channels.distinct().chunked(400)) {
+            val these = "WHERE ch IN (${part.joinToString(",") { "?" }}) GROUP BY ch"
+            read(emptyList<String>()) { conn ->
+                conn.prepareStatement(
+                    "SELECT title FROM programs WHERE rowid IN (SELECT min(rowid) FROM programs $these " +
+                        "UNION SELECT max(rowid) FROM programs $these)"
+                ).use { st ->
+                    (part + part).forEachIndexed { i, ch -> st.setString(i + 1, ch) }
+                    st.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } }
+                }
+            }.forEach(onTitle)
+        }
     }
 
     /** Folds the write-ahead log back into the database so a full rewrite doesn't leave a guide-sized log file. */
@@ -238,6 +388,7 @@ internal actual object EpgStore {
     private fun rangeOnce(
         conn: Connection, fromMs: Long, toMs: Long, light: Boolean, channels: Collection<String>?,
         includeLongBlocks: Boolean = false,
+        table: String = "programs",
     ): Map<String, List<EpgProgram>> {
         val out = HashMap<String, ArrayList<EpgProgram>>()
         // A guide import normally has just one identity per provider, shared by all its rows.
@@ -245,7 +396,7 @@ internal actual object EpgStore {
         val columns = if (light) LIGHT_COLUMNS else PROGRAM_COLUMNS
         val earliestStart = if (includeLongBlocks) "" else "start >= ? AND "
         fun query(chFilter: String, chArgs: List<String>) {
-            val sql = "SELECT $columns FROM programs WHERE $chFilter ${earliestStart}start < ? AND stop > ?"
+            val sql = "SELECT $columns FROM $table WHERE $chFilter ${earliestStart}start < ? AND stop > ?"
             conn.prepareStatement(sql).use { st ->
                 var i = 1
                 chArgs.forEach { st.setString(i++, it) }

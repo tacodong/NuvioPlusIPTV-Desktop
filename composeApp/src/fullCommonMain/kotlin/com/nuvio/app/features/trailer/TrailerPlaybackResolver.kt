@@ -27,7 +27,8 @@ actual object TrailerPlaybackResolver {
             cacheMutex.unlock()
         }
 
-        val source = extractor.extractPlaybackSource(youtubeUrl)
+        // Live TV fork: a trailer that does not load inside a Full app VPN is looked up again outside.
+        val source = TrailerExtractionPlatform.lookUpTrailer { extractor.extractPlaybackSource(youtubeUrl) }
         if (source != null) {
             cacheMutex.lock()
             try {

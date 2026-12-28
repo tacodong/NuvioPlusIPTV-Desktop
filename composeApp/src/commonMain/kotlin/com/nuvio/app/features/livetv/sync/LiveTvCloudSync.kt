@@ -51,7 +51,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -110,6 +112,12 @@ internal object LiveTvCloudSync {
     private val prefs = LiveTvPreferences
     private val drive = LiveTvDriveSync
     private val store = LiveTvDriveHttp
+    private val accounts = SyncAccountMemory(
+        lastUser = { store.getString(KEY_LAST_USER) },
+        savedCopyUser = { store.getString(KEY_BASE_USER) },
+        remember = { store.putString(KEY_LAST_USER, it) },
+        turnOff = { store.putBoolean(KEY_ENABLED + it, false) },
+    )
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
 
@@ -145,6 +153,12 @@ internal object LiveTvCloudSync {
         if (!available) return
         // A sign-in during this session, or an account that was already signed in when the app opened.
         scope.launch { AuthRepository.state.collect { onAuthState(it) } }
+        // A setting shared from here is announced once its value reached the Nuvio account (AccountSwitches.encode).
+        scope.launch {
+            SharingPolicy.state.map { it.toSend }.distinctUntilChanged().drop(1).debounce(1_500).collect {
+                if (!applying && isOn()) syncIfChanged()
+            }
+        }
         // Live TV settings changed: sync shortly after (not for per-device things like the last
         // channel watched, which aren't part of the setup).
         scope.launch {
@@ -166,12 +180,14 @@ internal object LiveTvCloudSync {
                 // A guest (anonymous) session has no Nuvio account to save under.
                 if (authState.isAnonymous) {
                     userId = null
+                    accounts.usedWithoutAccount()
                     _state.value = _state.value.copy(signedIn = false, email = null, enabled = false, prompt = null, busy = false, message = null)
                     return
                 }
                 // Let the app finish opening before the first round.
                 delay(5_000)
                 if (tokenFor(authState.userId) == null) return
+                accounts.signedIn(authState.userId)
                 val switched = userId != authState.userId
                 userId = authState.userId
                 val on = isEnabled(authState.userId)
@@ -796,6 +812,8 @@ internal object LiveTvCloudSync {
     private const val KEY_ENABLED = "cloud_enabled_"
     private const val KEY_DECLINED = "cloud_declined_"
     private const val KEY_BASE_USER = "cloud_base_user"
+    /** The account last signed in on this device: the setup here is that person's. */
+    private const val KEY_LAST_USER = "cloud_last_user"
     private const val KEY_LAST_SYNC = "cloud_last_sync"
     private const val KEY_LOCAL_HASH = "cloud_local_hash"
     /** The app version the last automatic backup was made on (one is made after each update). */

@@ -115,7 +115,6 @@ private fun AccountSettingsBody(
 
         if (authState is AuthState.Authenticated) {
             PlatformAccountSwitcher()
-            WatchStatsSettingsRow(isTablet = isTablet)
         }
 
         NuvioPrimaryButton(

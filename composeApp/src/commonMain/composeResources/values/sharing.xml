@@ -221,13 +221,13 @@
     <string name="sharing_f_live_show_group_counts">Show channel counts</string>
     <string name="sharing_f_live_show_import_progress">Show import progress</string>
     <string name="sharing_f_live_show_in_search">Show Live TV in search</string>
-    <string name="sharing_f_live_show_now_line">Show \"now\" line</string>
+    <string name="sharing_f_live_show_now_line">Show "now" line</string>
     <string name="sharing_f_live_show_playlist_in_info">Show playlist name in info</string>
     <string name="sharing_f_live_show_posters">Show posters</string>
     <string name="sharing_f_live_show_preview">Show preview</string>
     <string name="sharing_f_live_show_program_details">Show program details</string>
     <string name="sharing_f_live_show_program_times">Show program times</string>
-    <string name="sharing_f_live_show_quality_badges">Show quality badges</string>
+    <string name="sharing_f_live_show_quality_badges">Quality Badges</string>
     <string name="sharing_f_live_show_recent_group">Show Recently Watched group</string>
     <string name="sharing_f_live_small_header">Small header</string>
     <string name="sharing_f_live_solid_highlight">Solid highlight</string>

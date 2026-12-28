@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.streams.AddonStreamGroup
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.StreamsUiState
 
@@ -10,25 +11,35 @@ internal sealed interface NextEpisodeStreamSelectionDecision {
 }
 
 internal class NextEpisodeStreamSelectionCoordinator(
-    private val selectAfterDelay: (List<StreamItem>) -> StreamItem?,
+    selectAfterDelay: (List<StreamItem>) -> StreamItem?,
     private val selectPreferred: (List<StreamItem>) -> StreamItem?,
+    private val orderStreams: (List<AddonStreamGroup>) -> List<StreamItem> = { groups -> groups.flatMap { it.streams } },
+    /** True while a source that should get the first chance has not answered yet. */
+    private val holdSelection: (StreamsUiState) -> Boolean = { false },
+    private val selectFinal: (List<AddonStreamGroup>, Boolean) -> StreamItem? =
+        { groups, _ -> selectAfterDelay(orderStreams(groups)) },
 ) {
     private var selectionDelayElapsed = false
+    private var timeIsUp = false
 
     fun onStreamsChanged(state: StreamsUiState): NextEpisodeStreamSelectionDecision = decide(state)
 
-    fun onSelectionDelayElapsed(state: StreamsUiState): NextEpisodeStreamSelectionDecision {
+    /** [timeIsUp]: a wait the user set has run out, so nothing is held back any more. */
+    fun onSelectionDelayElapsed(
+        state: StreamsUiState,
+        timeIsUp: Boolean = false,
+    ): NextEpisodeStreamSelectionDecision {
         selectionDelayElapsed = true
+        this.timeIsUp = timeIsUp
         return decide(state)
     }
 
     private fun decide(state: StreamsUiState): NextEpisodeStreamSelectionDecision {
-        val streams = state.groups.flatMap { it.streams }
         val isLoading = state.isAnyLoading || state.groups.any { it.isLoading }
-        val selected = if (selectionDelayElapsed || !isLoading) {
-            selectAfterDelay(streams)
-        } else {
-            selectPreferred(streams)
+        val selected = when {
+            isLoading && !timeIsUp && holdSelection(state) -> null
+            selectionDelayElapsed || !isLoading -> selectFinal(state.groups, timeIsUp)
+            else -> selectPreferred(orderStreams(state.groups))
         }
         return when {
             selected != null -> NextEpisodeStreamSelectionDecision.Selected(selected)

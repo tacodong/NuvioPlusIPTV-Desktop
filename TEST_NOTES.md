@@ -1,24 +1,20 @@
 # Test build notes
 
 <!--
-Public Beta notes: what's changed on dev since the last public Beta (Build Test App, once Stable/Beta
-is in). Every change gets the same line here AND in PRIVATE_TEST_NOTES.md. When the "What changed"
-box is left empty, the Beta uses this list (headings with nothing under them are left out) and then
-removes the lines it used. Lines that went out in a Stable release (Release to Users) are removed
+Public Beta notes: what's changed on dev since the last public Beta (Release Beta to Users). Users read
+these, so write them like release notes: short, what's new and what's fixed, no "To test" steps and nothing
+internal. The same change goes in PRIVATE_TEST_NOTES.md too, with its "To test" steps. When the "What
+changed" box is left empty, the Beta uses this list (headings with nothing under them are left out) and then
+removes the lines it used. Lines that went out in a Stable release (Release Stable to Users) are removed
 too. Typing in the box uses the box instead and leaves this file alone.
 -->
 
-## Live TV
-- Stream format is now set for each Xtream playlist: tap the playlist, then Stream format. Changing it for all of them in Settings › Live TV asks first, so it no longer replaces the formats you picked on your TV without warning.
+## New
 
-## Recordings
+## From Nuvio Mobile 1.1.0-beta.11
 
+## Good to know
 
-## Faster and lighter
+## Fixed
 
-
-## Sports
-- Fixed: the Sports settings button closed the app in English and French, and so did the Sports list in Profiles & Sync › Choices for each setting. Please open both.
-
-## Other
-
+## Thanks

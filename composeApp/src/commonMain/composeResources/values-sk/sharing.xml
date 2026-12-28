@@ -228,7 +228,7 @@
     <string name="sharing_f_live_show_preview">Zobraziť náhľad</string>
     <string name="sharing_f_live_show_program_details">Zobraziť podrobnosti o programe</string>
     <string name="sharing_f_live_show_program_times">Zobraziť časy programov</string>
-    <string name="sharing_f_live_show_quality_badges">Zobraziť odznaky kvality</string>
+    <string name="sharing_f_live_show_quality_badges">Odznaky kvality</string>
     <string name="sharing_f_live_show_recent_group">Zobraziť skupinu Nedávno sledované</string>
     <string name="sharing_f_live_small_header">Malá hlavička</string>
     <string name="sharing_f_live_solid_highlight">Plné zvýraznenie</string>
@@ -510,7 +510,7 @@
     <string name="sharing_sec_playlists">Playlisty</string>
     <string name="sharing_sec_backup_channels">Záložné kanály</string>
     <string name="sharing_sec_channel_list_look">Vzhľad zoznamu kanálov</string>
-    <string name="sharing_sec_play_bar">Lišta prehrávania a \"Rýchle kanály\</string>
+    <string name="sharing_sec_play_bar">Lišta prehrávania a "Rýchle kanály"</string>
     <string name="sharing_sec_search">Hľadanie</string>
     <string name="sharing_sec_start_up">Spustenie a prepínanie kanálov</string>
     <string name="sharing_sec_tv_home_screen">Domovská obrazovka TV</string>
@@ -518,4 +518,17 @@
     <string name="sharing_sec_video_hdr">Video a HDR</string>
     <string name="sharing_sec_sources_autoplay">Zdroje, automatické prehrávanie a ďalšia časť</string>
     <string name="sharing_sec_subtitle_look">Vzhľad titulkov</string>
+    <string name="sharing_page_subtitle">Profily, synchronizácia s ďalšími zariadeniami a zálohy na jednom mieste.</string>
+    <string name="sharing_section_profiles">Profily</string>
+    <string name="sharing_section_profiles_summary">Prepínajte profily a kopírujte medzi nimi nastavenia</string>
+    <string name="sharing_section_sync_summary">Rovnaké playlisty a nastavenia na televízoroch aj telefónoch</string>
+    <string name="sharing_section_backups">Zálohy</string>
+    <string name="sharing_section_backups_summary">Uložiť alebo obnoviť záložný súbor</string>
+    <string name="sharing_section_choices">Voľby pre každé nastavenie</string>
+    <string name="sharing_section_choices_summary">Ktoré nastavenia profily zdieľajú a ktoré sa synchronizujú</string>
+    <string name="sharing_copy_choose_label">Nastavenia na skopírovanie</string>
+    <string name="live_sync_shortcut_title">Synchronizácia a zálohy</string>
+    <string name="live_sync_shortcut_on">Synchronizácia je zapnutá</string>
+    <string name="live_sync_shortcut_off">Synchronizácia je vypnutá</string>
+    <string name="live_sync_shortcut_opens">Otvorí Nastavenia › Profily a synchronizácia</string>
 </resources>

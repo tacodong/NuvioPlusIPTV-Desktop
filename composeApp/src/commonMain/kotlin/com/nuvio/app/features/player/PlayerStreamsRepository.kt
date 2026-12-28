@@ -7,13 +7,13 @@ import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DebridStreamPresentation
 import com.nuvio.app.features.debrid.DirectDebridStreamPreparer
-import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.plugins.PluginRepository
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.plugins.PluginsUiState
 import com.nuvio.app.features.servers.ServerStreams
 import com.nuvio.app.features.streams.AddonStreamGroup
 import com.nuvio.app.features.streams.DeferredStreamBadges
+import com.nuvio.app.features.streams.EmbeddedStreams
 import com.nuvio.app.features.streams.InstalledStreamAddonTarget
 import com.nuvio.app.features.streams.StreamAutoPlaySelector
 import com.nuvio.app.features.streams.StreamBadgePresentation
@@ -280,26 +280,15 @@ object PlayerStreamsRepository {
         if (!recovering) stateFlow.value = StreamsUiState()
 
         val streamBadgeRules = StreamBadgeSettingsRepository.snapshot()
-        val embeddedStreams = MetaDetailsRepository.findEmbeddedStreams(videoId)
-        if (embeddedStreams.isNotEmpty()) {
-            log.d { "using embedded $panelName request=$requestKey streams=${embeddedStreams.size}" }
-            val group = AddonStreamGroup(
-                addonName = embeddedStreams.first().addonName,
-                addonId = "embedded",
-                streams = embeddedStreams,
-                isLoading = false,
-            )
-            val presentedGroup = StreamBadgePresentation.apply(
-                groups = listOf(group),
-                rules = streamBadgeRules,
-            ).firstOrNull() ?: group
+        // Links the metadata add-on put on this episode, listed beside what the add-ons find.
+        val embeddedGroup = EmbeddedStreams.group(videoId, streamBadgeRules)
+        fun showEmbeddedOnly(group: AddonStreamGroup) {
             stateFlow.value = StreamsUiState(
-                groups = listOf(presentedGroup),
-                activeAddonIds = setOf("embedded"),
+                groups = listOf(group),
+                activeAddonIds = setOf(EmbeddedStreams.GROUP_ID),
                 isAnyLoading = false,
             )
             log.d { "finish $panelName request=$requestKey reason=embedded ${stateFlow.value.streamDiagnostics()}" }
-            return
         }
 
         val debridSettings = DebridSettingsRepository.snapshot()
@@ -323,6 +312,7 @@ object PlayerStreamsRepository {
         val usenetSource = if (isNativeServerRequest) null else UsenetStreamSource.create(type, videoId, season, episode, parentMetaId)
 
         if (installedAddons.isEmpty() && pluginProviderGroups.isEmpty() && serverSources.isEmpty() && usenetSource == null) {
+            if (embeddedGroup != null) return showEmbeddedOnly(embeddedGroup)
             stateFlow.value = StreamsUiState(
                 isAnyLoading = false,
                 emptyStateReason = com.nuvio.app.features.streams.StreamsEmptyStateReason.NoAddonsInstalled,
@@ -345,6 +335,7 @@ object PlayerStreamsRepository {
             }
 
         if (streamAddons.isEmpty() && pluginProviderGroups.isEmpty() && serverSources.isEmpty() && usenetSource == null) {
+            if (embeddedGroup != null) return showEmbeddedOnly(embeddedGroup)
             stateFlow.value = StreamsUiState(
                 isAnyLoading = false,
                 emptyStateReason = com.nuvio.app.features.streams.StreamsEmptyStateReason.NoCompatibleAddons,
@@ -390,7 +381,7 @@ object PlayerStreamsRepository {
                 streams = emptyList(),
                 isLoading = true,
             )
-        } + serverSources.map { it.loadingGroup() } + listOfNotNull(usenetSource?.loadingGroup()),
+        } + serverSources.map { it.loadingGroup() } + listOfNotNull(usenetSource?.loadingGroup(), embeddedGroup),
             installedAddonOrder, preferredGroupIds)
             .let { if (recovering) it.recoveringGroups(current) else it }
         val isInitiallyLoading = initialGroups.any { it.isLoading }

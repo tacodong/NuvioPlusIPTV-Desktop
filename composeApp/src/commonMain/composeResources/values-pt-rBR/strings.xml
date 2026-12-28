@@ -123,7 +123,7 @@
     <string name="collections_editor_shape_square">Quadrado</string>
     <string name="collections_editor_shape_wide">Largo</string>
     <string name="collections_editor_show_all_tab_desc">Combinar todos os catálogos em uma única aba</string>
-    <string name="collections_editor_show_all_tab">Mostrar aba \"Todos\"</string>
+    <string name="collections_editor_show_all_tab">Mostrar aba "Todos"</string>
     <string name="collections_editor_show_gif_when_configured_desc">Reproduzir o GIF configurado em vez da capa estática quando disponível.</string>
     <string name="collections_editor_show_gif_when_configured">Mostrar GIF quando configurado</string>
     <string name="collections_editor_source_count">%1$d fonte(s) · %2$s</string>
@@ -803,7 +803,7 @@
     <string name="settings_poster_description">Ajuste largura do card e raio dos cantos.</string>
     <string name="settings_poster_hide_labels">Ocultar rótulos</string>
     <string name="settings_poster_always_show_landscape_clearlogo">Sempre usar imagem de fundo com logo para pôsteres em paisagem</string>
-    <string name="settings_poster_show_library_badge">Mostrar selo \"Na biblioteca\"</string>
+    <string name="settings_poster_show_library_badge">Mostrar selo "Na biblioteca"</string>
     <string name="settings_poster_landscape_mode">Pôsteres em paisagem</string>
     <string name="settings_poster_live_preview">Pré-visualização ao vivo</string>
     <string name="settings_poster_option_with_value">%1$s (%2$s)</string>
@@ -2300,7 +2300,7 @@
     <string name="cloud_library_playback_disabled">A biblioteca na nuvem está desativada.</string>
     <!-- IntroDB settings -->
     <string name="settings_playback_introdb_invalid_api_key">Chave de API inválida ou falha na conexão</string>
-    <string name="addons_manifest_missing_field">Campo ausente no manifesto: \"%1$s\"</string>
+    <string name="addons_manifest_missing_field">Campo ausente no manifesto: "%1$s"</string>
     <string name="collections_editor_tmdb_collection_title_format">Coleção TMDB %1$s</string>
     <string name="collections_editor_tmdb_director_title_format">Diretor do TMDB %1$s</string>
     <string name="collections_editor_tmdb_discover_title">Explorar TMDB</string>
@@ -2751,11 +2751,11 @@
     <string name="livetv_guide_check_unchecked">Não verificado</string>
     <string name="livetv_pause_rewind">Pausar e voltar a TV ao vivo</string>
     <string name="livetv_pause_rewind_description">Salva a TV ao vivo neste telefone ao pausar. Só player integrado do Android; sinais compatíveis precisam de espaço livre.</string>
-    <string name="livetv_rewind_anytime">Voltar desde que comecei a assistir</string>
+    <string name="livetv_rewind_anytime">Voltar a qualquer momento</string>
     <string name="livetv_rewind_anytime_description">Mantém uma cópia local contínua enquanto você assiste, para voltar sem pausar antes.</string>
-    <string name="livetv_rewind_minutes">Tempo a manter</string>
+    <string name="livetv_rewind_minutes">Guardar até</string>
     <string name="livetv_rewind_minutes_description">O tempo disponível para voltar também depende do espaço livre e do tamanho do sinal.</string>
-    <string name="livetv_catchup_cache_local">Guardar catch-up neste telefone</string>
+    <string name="livetv_catchup_cache_local">Avanço mais rápido no catch-up</string>
     <string name="livetv_catchup_cache_local_description">Mantém uma cópia local temporária ao reproduzir catch-up compatível no player integrado do Android.</string>
     <string name="livetv_player_go_live">Ir para o ao vivo</string>
     <string name="livetv_player_buffer_starting">Preparando o buffer ao vivo…</string>
@@ -2764,11 +2764,11 @@
     <string name="livetv_recording_commercial_cancel">Cancelar busca de comerciais</string>
     <string name="livetv_recording_commercial_progress">Encontrando comerciais: %1$d%%</string>
     <string name="livetv_recording_commercial_waiting">Aguardando o app estar aberto, carregando, frio e ocioso</string>
-    <string name="livetv_recording_commercial_show_title">Mostrar «Pular comercial» (BETA)</string>
+    <string name="livetv_recording_commercial_show_title">Mostrar o botão Pular comerciais (BETA)</string>
     <string name="livetv_recording_commercial_show_description">Mostra «Pular comercial» nos comerciais marcados.</string>
     <string name="livetv_recording_commercial_auto_title">Pular comerciais automaticamente (BETA)</string>
     <string name="livetv_recording_commercial_auto_description">Pula cada intervalo marcado uma vez por exibição. Volte para assistir.</string>
-    <string name="livetv_recording_commercial_detect_title">Encontrar comerciais em novas gravações (BETA)</string>
+    <string name="livetv_recording_commercial_detect_title">Detectar comerciais neste aparelho (BETA)</string>
     <string name="livetv_recording_commercial_detect_description">Para gravações iniciadas neste dispositivo. Funciona com o app aberto, carregando, frio e ocioso. O vídeo salvo não é alterado.</string>
     <string name="livetv_recording_open_failed">Não foi possível abrir esta gravação. Verifique o armazenamento e tente de novo.</string>
     <string name="livetv_rec_document_choose">Escolher uma pasta</string>
@@ -2784,11 +2784,11 @@
     <string name="livetv_search_options">Opções de busca</string>
     <string name="livetv_search_options_description">Escolha as fontes de busca do guia e a ordem dos resultados. Se todas estiverem desligadas, a busca usa as disponíveis.</string>
     <string name="livetv_search_result_order">Ordem dos resultados na busca</string>
-    <string name="livetv_vod_options">Opções de On Demand</string>
+    <string name="livetv_vod_options">Opções de Sob demanda</string>
     <string name="livetv_vod_play_direct">Reproduzir direto do meu provedor</string>
     <string name="livetv_vod_play_direct_description">Desligado: escolha entre as fontes disponíveis ao tocar em Reproduzir.</string>
     <string name="livetv_vod_search_catalog">Add-ons instalados e servidores de mídia</string>
-    <string name="livetv_vod_search_disabled">Escolha onde buscar nas opções de On Demand.</string>
+    <string name="livetv_vod_search_disabled">Escolha onde buscar nas opções de Sob demanda.</string>
     <string name="livetv_vod_search_live">Canais de TV ao vivo e guia</string>
     <string name="livetv_vod_search_providers">Filmes e séries do meu provedor</string>
     <string name="livetv_vod_search_sources">Escolher onde buscar</string>
@@ -2892,8 +2892,8 @@
     <string name="livetv_calendar_phone_plans_waiting">Aguardando o guia</string>
     <string name="livetv_calendar_phone_plans_write_failed">Não foi possível salvar a tarefa; plano mantido</string>
     <string name="livetv_playlist_rename_error">Não foi possível renomear esta playlist. Tente de novo.</string>
-    <string name="streams_notice_addons_retrying">Os add-ons não responderam, então só On Demand está aparecendo. Tentando de novo…</string>
-    <string name="streams_notice_addons_failed">Os add-ons não responderam, então só On Demand está aparecendo. Aperte Atualizar para tentar de novo.</string>
+    <string name="streams_notice_addons_retrying">Os add-ons não responderam, então só Sob demanda está aparecendo. Tentando de novo…</string>
+    <string name="streams_notice_addons_failed">Os add-ons não responderam, então só Sob demanda está aparecendo. Aperte Atualizar para tentar de novo.</string>
     <string name="compose_nav_settings">Configurações</string>
     <string name="entity_browse_title_count_one">%1$d título</string>
     <string name="entity_browse_title_count_other">%1$d títulos</string>
@@ -2913,4 +2913,10 @@
     <string name="livetv_xtream_lineup_url">URL da playlist M3U (opcional)</string>
     <string name="livetv_xtream_lineup_description">Usa os nomes, grupos e ordem dos canais da M3U enquanto a reprodução passa por este login Xtream. Entradas sem correspondência são ignoradas. Deixe em branco para usar a lista do Xtream. Adicione o link XMLTV separadamente em Guias.</string>
     <string name="livetv_xtream_lineup_invalid_url">Digite uma URL de playlist HTTP ou HTTPS válida.</string>
+    <string name="livetv_sports_follow_league">Seguir %1$s</string>
+    <string name="livetv_sports_following_league">Seguindo %1$s</string>
+    <string name="livetv_rec_min_left">Faltam %1$d min</string>
+    <string name="livetv_rec_watched">Assistidos</string>
+    <string name="livetv_rec_mark_watched">Marcar como assistido</string>
+    <string name="livetv_rec_mark_unwatched">Marcar como não assistido</string>
 </resources>

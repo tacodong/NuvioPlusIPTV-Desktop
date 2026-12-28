@@ -13,9 +13,13 @@ internal actual object OnDemandStore {
 
     private fun key(pl: String, kind: VodKind) = "$pl|${kind.key}"
 
-    actual fun replace(playlistId: String, kind: VodKind, categories: List<Pair<String, String>>, items: Sequence<VodItem>, publication: ((() -> Unit) -> Unit)?): Int {
-        val incoming = items.toList()
+    actual fun replace(playlistId: String, kind: VodKind, categories: List<Pair<String, String>>, items: Sequence<VodItem>, publication: ((() -> Unit) -> Unit)?, keepUnlisted: Boolean): Int {
+        var incoming = items.toList()
         val publish = {
+            if (keepUnlisted) {
+                val listed = incoming.mapTo(HashSet()) { it.id }
+                incoming = incoming + this.items.filter { (k, item) -> k.startsWith(key(playlistId, kind) + "|") && item.id !in listed }.values
+            }
             this.items.filterKeys { it.startsWith(key(playlistId, kind) + "|") }.forEach { (k, item) -> removeTidy(k, item) }
             this.items.keys.removeAll { k -> k.startsWith(key(playlistId, kind) + "|") }
             val names = categories.toMap()
@@ -149,6 +153,12 @@ internal actual object OnDemandStore {
     }
 
     actual fun versions(item: VodItem): List<VodItem> = listOf(item)
+
+    actual fun savedCategories(playlistId: String, kind: VodKind): List<Pair<String, String>> =
+        categories[key(playlistId, kind)].orEmpty().map { it.id to it.name }
+
+    actual fun hasTitles(playlistId: String, kind: VodKind): Boolean =
+        items.values.any { it.playlistId == playlistId && it.kind == kind }
 
     actual fun categoryNames(playlistId: String, kind: VodKind): Map<String, String> =
         categories[key(playlistId, kind)].orEmpty().associate { it.id to it.name }

@@ -618,6 +618,8 @@ data class LiveTvSettings(
     val nameRemovals: String = "",
     /** Also take those prefixes/suffixes off group names (off by default). */
     val groupIcons: Boolean = true,
+    /** Download in the menu on a title's page. */
+    val showDownloadButton: Boolean = true,
     val detailedGuideRows: Boolean = false,
     val twoLineChannelNames: Boolean = false,
     val videosEnabled: Boolean = false,
@@ -731,6 +733,8 @@ data class LiveTvSettings(
     val panelRowOpens: String = "last",
     val overlayKeepOpen: Boolean = true,
     val previewHomeChannels: Boolean = false,
+    /** The audio track picked on a channel is used again the next time it plays. */
+    val rememberAudioTrack: Boolean = true,
     val muteHomePreview: Boolean = true,
     val homePreviewMinutes: Int = 0,
     /** Channel surfing: Up / Down show other channels on the info bar; OK switches. */

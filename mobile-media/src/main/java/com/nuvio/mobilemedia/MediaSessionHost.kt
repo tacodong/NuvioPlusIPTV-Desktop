@@ -106,6 +106,29 @@ object MobileMedia {
     }
 
     /**
+     * The qualities [videoId] can be downloaded in, found the way NuTube's player finds its streams. Works with NuTube
+     * closed too (a retry on the Downloads page): the profile's sign-in is opened just for the lookup.
+     */
+    suspend fun videoDownload(
+        context: Context, profile: Int, videoId: String, refused: Set<String> = emptySet(),
+    ): VideoDownloadLinks = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val key = Any()
+        val job = currentCoroutineContext()
+        val opened = switching.withLock {
+            if (YouTubeAccountScopes.currentOrNull() != null) false
+            else { YouTubeAccountScopes.open(app, profile, key); true }
+        }
+        try {
+            VideoDownloadLookup.find(app, videoId, refused) { job.ensureActive() }
+        } finally {
+            if (opened) withContext(NonCancellable) {
+                switching.withLock { YouTubeAccountScopes.leaveVideos(app, profile, key) }
+            }
+        }
+    }
+
+    /**
      * Settings › NuTube and Settings › Music: the same settings list the page's ⚙ shows, inside the app's settings
      * list (no scrolling of its own). Opens the section's sign-in and storage like the page does, without pausing music.
      */
@@ -286,7 +309,7 @@ internal fun Entry(name: String, detail: String? = null, artwork: String? = null
             if (!detail.isNullOrBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, maxLines = 2,
                 overflow = TextOverflow.Ellipsis)
         }
-        if (more != null) TextButton(onClick = more) { Text("More") }
+        if (more != null) TextButton(onClick = more) { Text(androidx.compose.ui.res.stringResource(com.nuvio.mobilemedia.R.string.music_lib_more)) }
     }
 }
 
@@ -296,13 +319,12 @@ internal fun Accounts(accounts: YouTubeAccountViewModel, name: String) {
     val state by accounts.state.collectAsState()
     LazyColumn {
         item {
-            Text("$name account", style = MaterialTheme.typography.titleLarge)
-            Text("This sign-in is specific to $name and the current profile.")
+            Text(androidx.compose.ui.res.stringResource(com.nuvio.mobilemedia.R.string.mcode_x_account, name), style = MaterialTheme.typography.titleLarge)
             if (!state.checked) LinearProgressIndicator()
             state.error?.let { Text(it) }
         }
         items(state.accounts) { account ->
-            Entry(account.name, if (account.selected) "Selected" else account.detail) {
+            Entry(account.name, if (account.selected) androidx.compose.ui.res.stringResource(com.nuvio.mobilemedia.R.string.mcode_selected) else account.detail) {
                 if (!account.selected) accounts.selectAccount(account.id)
             }
         }
@@ -318,18 +340,22 @@ internal fun Accounts(accounts: YouTubeAccountViewModel, name: String) {
             }
             if (code != null) {
                 val clipboard = LocalClipboardManager.current
-                Text("Enter $code at ${state.url}", style = MaterialTheme.typography.titleMedium)
+                Text(androidx.compose.ui.res.stringResource(com.nuvio.mobilemedia.R.string.mcode_enter_x_at_y, code.toString(), state.url.toString()), style = MaterialTheme.typography.titleMedium)
                 Strip {
-                    Choice("Open activation") {
+                    Choice(androidx.compose.ui.res.stringResource(com.nuvio.mobilemedia.R.string.mcode_open_activation)) {
                         state.activateLink?.let { YouTubeSignInReturn.openActivatePage(context, it) }
                     }
                     Choice(stringResource(R.string.nutube_copy_code)) { clipboard.setText(AnnotatedString(code)) }
-                    Choice("Cancel") { accounts.cancelSignIn() }
+                    Choice(androidx.compose.ui.res.stringResource(com.nuvio.mobilemedia.R.string.music_dl_cancel)) { accounts.cancelSignIn() }
                 }
             } else if (state.checked) Strip {
-                Choice(if (state.signedIn) "Add account" else "Sign in") { accounts.startSignIn() }
-                if (state.signedIn) Choice("Sign out") { accounts.signOut() }
-                Choice("Refresh") { if (state.signedIn) accounts.refreshAccountInfo() else accounts.refresh() }
+                Choice(if (state.signedIn) androidx.compose.ui.res.stringResource(com.nuvio.mobilemedia.R.string.mcode_add_account) else androidx.compose.ui.res.stringResource(com.nuvio.mobilemedia.R.string.touch_youtube_sign_in)) { accounts.startSignIn() }
+                if (state.signedIn) Choice(androidx.compose.ui.res.stringResource(com.nuvio.mobilemedia.R.string.mcode_sign_out)) { accounts.signOut() }
+                Choice(androidx.compose.ui.res.stringResource(com.nuvio.mobilemedia.R.string.mcode_refresh)) { if (state.signedIn) accounts.refreshAccountInfo() else accounts.refresh() }
+            }
+            if (code == null && state.signedIn && state.canShare) {
+                val who = stringResource(if (state.shared) R.string.sharing_all_profiles else R.string.sharing_this_profile)
+                Entry(stringResource(R.string.account_applies_to), who) { accounts.setShared(!state.shared) }
             }
         }
     }
