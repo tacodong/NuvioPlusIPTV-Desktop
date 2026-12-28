@@ -108,12 +108,16 @@ class PlaylistFolderDownloadTest {
             DownloadsStorage.savePayload(buildJsonObject {
                 put("items", Json.encodeToJsonElement(listOf(saved)))
             }.toString())
-            DownloadsRepository.onProfileChanged()
+            // As after an app restart: the saved list is read again.
+            DownloadsRepository.clearLocalState()
+            DownloadsRepository.ensureLoaded()
 
             provider.mounted = false
             assertNull(DownloadsRepository.playableLocalFileUri(saved))
             assertFalse(DownloadsRepository.cancelDownload(saved.id))
-            DownloadsRepository.onProfileChanged()
+            // As after an app restart: the saved list is read again.
+            DownloadsRepository.clearLocalState()
+            DownloadsRepository.ensureLoaded()
             assertEquals(saved, DownloadsRepository.uiState.value.items.single())
 
             provider.mounted = true

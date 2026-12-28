@@ -43,7 +43,7 @@ class CloudLibrarySessionTest {
         ProfileStorage.initialize(context)
         DebridSettingsStorage.initialize(context)
         PlatformLocalAccountDataCleaner.initialize(context)
-        ProfileRepository.selectProfile(1)
+        runBlocking { ProfileRepository.switchToProfile(1) }
         DebridSettingsRepository.setTorboxApiKey("first")
         mockkObject(api)
         coEvery { api.listItems(any()) } returns Result.success(listOf(item))
@@ -60,9 +60,9 @@ class CloudLibrarySessionTest {
     @Test
     fun selectingTheSameProfileKeepsItsLibraryUntilTheProfileChanges() = runBlocking {
         assertEquals(item, lookup()?.item)
-        ProfileRepository.selectProfile(1)
+        ProfileRepository.switchToProfile(1)
         assertEquals(listOf(item), CloudLibraryRepository.uiState.value.items)
-        ProfileRepository.selectProfile(2)
+        ProfileRepository.switchToProfile(2)
         assertTrue(CloudLibraryRepository.uiState.value.items.isEmpty())
         assertEquals("", DebridSettingsRepository.snapshot().torboxApiKey)
     }
@@ -71,7 +71,7 @@ class CloudLibrarySessionTest {
     fun signOutClearsCloudItemsWhenTheNextAccountUsesTheSameProfileNumber() = runBlocking {
         assertEquals(item, lookup()?.item)
         LocalAccountDataCleaner.wipe()
-        ProfileRepository.selectProfile(1)
+        ProfileRepository.switchToProfile(1)
         assertEquals("", DebridSettingsRepository.snapshot().torboxApiKey)
         assertTrue(CloudLibraryRepository.uiState.value.items.isEmpty())
     }
@@ -95,7 +95,7 @@ class CloudLibrarySessionTest {
         }
         val target = async(start = CoroutineStart.UNDISPATCHED) { lookup() }
         LocalAccountDataCleaner.wipe()
-        ProfileRepository.selectProfile(1)
+        ProfileRepository.switchToProfile(1)
         resume.complete(Unit)
         assertNull(target.await())
         assertTrue(CloudLibraryRepository.uiState.value.items.isEmpty())
@@ -109,8 +109,8 @@ class CloudLibrarySessionTest {
             CloudLibraryPlaybackResult.Success("https://example.test/movie.mkv")
         }
         val playback = async(start = CoroutineStart.UNDISPATCHED) { CloudLibraryRepository.resolvePlayback(item, file) }
-        ProfileRepository.selectProfile(2)
-        ProfileRepository.selectProfile(1)
+        ProfileRepository.switchToProfile(2)
+        ProfileRepository.switchToProfile(1)
         resume.complete(Unit)
         assertEquals(CloudLibraryPlaybackResult.MissingCredentials, playback.await())
     }

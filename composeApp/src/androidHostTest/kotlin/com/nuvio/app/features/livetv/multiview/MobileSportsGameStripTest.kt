@@ -5,6 +5,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.features.livetv.model.LiveChannel
@@ -63,6 +65,8 @@ class MobileSportsGameStripTest {
     private val played = mutableListOf<Pair<Int, String>>()
     private val removedPanes = mutableListOf<Int>()
     private var additions = 0
+    private val verticalRows =
+        hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
 
     @Test
     fun tappingAGamePlaysItsBestStreamAndHoldingItShowsTheOtherStreams() {
@@ -207,8 +211,7 @@ class MobileSportsGameStripTest {
 
     private fun scrollToBeta() {
         // Exercise a later ordered row, rather than relying on offscreen lazy children existing.
-        compose.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
-            .performScrollToIndex(1)
+        compose.onNode(verticalRows).performScrollToIndex(1)
     }
 
     private fun chooseBeta() {
@@ -220,6 +223,14 @@ class MobileSportsGameStripTest {
         scrollToBeta()
         val node = compose.onNode(hasText(beta.event.title) and hasAnyAncestor(hasScrollToIndexAction()), useUnmergedTree = true)
         if (!node.isDisplayed()) node.performScrollTo()
+        if (!node.isDisplayed()) {
+            // In a short picker the title of a tall card starts below the rows: scroll them to it.
+            // Unmerged: the panel around them is clickable and would answer with the pane buttons' scroll.
+            val rows = compose.onNode(verticalRows, useUnmergedTree = true)
+            val title = node.fetchSemanticsNode()
+            val hidden = title.positionInRoot.y + title.size.height - rows.fetchSemanticsNode().boundsInRoot.bottom
+            rows.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, hidden) }
+        }
         node.assertIsDisplayed().performTouchInput { longClick() }
     }
 

@@ -107,7 +107,14 @@ class FloatingNavigationBarGestureTest {
                             detectJellyTabGestures(motion, 1f, { items }, { isRtl })
                         },
                     ) {
-                        JellyTabTargets(items, jellyTabLabelHeight(items, false), 1f, motion, false, Modifier.matchParentSize())
+                        JellyTabTargets(
+                            items = items,
+                            labelFraction = 1f,
+                            motion = motion,
+                            compactSize = false,
+                            modifier = Modifier.matchParentSize(),
+                            labelHeight = jellyTabLabelHeight(items, false),
+                        )
                     }
                 }
             }

@@ -7,6 +7,7 @@ import io.mockk.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -37,6 +38,8 @@ class PlaylistStreamFormatRepositoryTest {
     private val guideRequests = CopyOnWriteArrayList<String>()
     private val addonRequests = AtomicInteger()
     private val matches = AtomicInteger()
+    private val savedAt = System.currentTimeMillis()
+    @Volatile private var storedGuide: String? = null
     private var rebuildStarted = CompletableDeferred<Unit>()
     private var releaseRebuild = CompletableDeferred<Unit>()
     private lateinit var scope: CoroutineScope
@@ -55,14 +58,14 @@ class PlaylistStreamFormatRepositoryTest {
             saved = firstArg<(List<PlaylistSource>) -> List<PlaylistSource>>().invoke(saved)
         }
         every { LiveTvFiles.exists(any(), any()) } answers { secondArg<String>() != "missing-addon.m3u" }
-        every { LiveTvFiles.lastModified(any(), any()) } answers { System.currentTimeMillis() }
+        every { LiveTvFiles.lastModified(any(), any()) } answers { savedAt }
         every { LiveTvFiles.list(any()) } returns emptyList()
         coEvery { LiveTvFiles.download(any(), any(), any(), any(), any(), any()) } answers {
             assertEquals(LiveTvDirs.EPG, secondArg<String>(), "Only forced built-in guides need the download facade")
             guideRequests += firstArg<String>()
             false // Successfully checked but unchanged, as in the user's report.
         }
-        every { EpgStore.fingerprint() } returns null
+        every { EpgStore.fingerprint() } answers { storedGuide }
         mockkObject(LiveTvRepository, recordPrivateCalls = true)
         coEvery { LiveTvRepository["rebuildLocked"](any<Boolean>(), any<Boolean>()) } coAnswers {
             rebuildStarted.complete(Unit)
@@ -72,14 +75,16 @@ class PlaylistStreamFormatRepositoryTest {
             providerRequests += firstArg<PlaylistSource>()
             false
         }
-        coEvery { LiveTvRepository["downloadAddonList"](any<PlaylistSource>(), any<String>()) } coAnswers {
+        coEvery { LiveTvRepository["downloadAddonList"](
+            any<PlaylistSource>(), any<String>(), any<(PlaylistSource) -> Unit>(), any<(Int, Int) -> Unit>(),
+        ) } coAnswers {
             addonRequests.incrementAndGet()
             throw IllegalStateException("The add-on no longer offers this list")
         }
         coEvery { LiveTvRepository["buildChannels"](any<String>()) } returns Unit
         coEvery { LiveTvRepository["buildPrograms"](any<LiveTvSettings>(), any<List<Any>>()) } coAnswers {
             matches.incrementAndGet()
-            Unit
+            storedGuide = guideFingerprint(firstArg(), secondArg())
         }
         coEvery { LiveTvRepository["sweepLeftoverFiles"]() } returns Unit
         scope = LiveTvRepository::class.java.getDeclaredField("scope").apply { isAccessible = true }.get(null) as CoroutineScope
@@ -96,9 +101,15 @@ class PlaylistStreamFormatRepositoryTest {
         } finally { unmockkObject(LiveTvRepository, LiveTvFiles, LiveTvPreferences, EpgStore) }
     }
 
+    /** What the real match stores with the guide, so an unchanged guide is not matched again. */
+    private fun guideFingerprint(settings: LiveTvSettings, targets: List<Any>): String =
+        LiveTvRepository::class.java.getDeclaredMethod("guideFingerprint", LiveTvSettings::class.java, List::class.java)
+            .apply { isAccessible = true }.invoke(LiveTvRepository, settings, targets) as String
+
     private fun changeAndRetire(format: String, onlyId: String? = null, afterWrite: () -> Unit = {}) = runBlocking {
         rebuildStarted = CompletableDeferred()
         releaseRebuild = CompletableDeferred()
+        storedGuide = null // Each choice starts with a guide that needs matching.
         baselineJobs = scope.coroutineContext[Job]!!.children.toSet()
         operationStarted = true
         LiveTvRepository.setXtreamStreamFormat(format, onlyId)
@@ -109,6 +120,12 @@ class PlaylistStreamFormatRepositoryTest {
             assertEquals(1, owned.size, "One global choice owns one rebuild/refresh job")
             releaseRebuild.complete(Unit)
             owned.joinAll() // Includes the real refresh body; request/match counts cannot race it.
+            // Add-on lists are read by a job of their own, which then reports back to the guide queue.
+            while (true) {
+                val addonJobs = scope.coroutineContext[Job]!!.children.filter { it !in baselineJobs }.toList()
+                if (addonJobs.isEmpty()) break
+                addonJobs.joinAll()
+            }
         }
     }
 
@@ -131,13 +148,17 @@ class PlaylistStreamFormatRepositoryTest {
         assertEquals(providers.map { it.copy(streamFormat = "m3u8").xtreamEpgUrl() }, guideRequests.toList())
         assertEquals(1, matches.get())
         assertEquals(1, addonRequests.get(), "A missing add-on is attempted once, not once per provider")
-        assertTrue(LiveTvRepository.status.value.error.orEmpty().contains("no longer offers"))
+        runBlocking {
+            withTimeout(3_000) { LiveTvRepository.status.first { it.error.orEmpty().contains("no longer offers") } }
+        }
     }
 
     @Test fun oneProvidersChoiceLeavesTheOthersAlone() {
         val picked = providers[1]
-        changeAndRetire("ts", onlyId = picked.id)
-        assertEquals(providers.map { if (it.id == picked.id) it.copy(streamFormat = "ts") else it } + missingAddon, saved)
+        changeAndRetire("ts", onlyId = picked.id) {
+            assertEquals(providers.map { if (it.id == picked.id) it.copy(streamFormat = "ts") else it } + missingAddon, saved)
+        }
+        assertEquals(providers.filter { it.id != picked.id }, saved.filter { it.isXtream && it.id != picked.id })
         assertEquals(listOf(picked.id), providerRequests.map { it.id })
     }
 

@@ -20,6 +20,7 @@ import com.nuvio.app.core.ui.NuvioContinueWatchingActionSheet
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.components.HomeContinueWatchingSection
+import com.nuvio.app.features.mdblist.MdbListSettings
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.features.tracking.WatchProgressSource
@@ -99,10 +100,9 @@ class NextUpEpisodeFocusTest {
     @Test
     fun openDetailsShowsTheTappedEpisodeInATabbedRail() {
         MetaScreenSettingsRepository.setTabLayout(true)
-        val sections = MetaScreenSettingsRepository.uiState.value.items
-        MetaScreenSettingsRepository.moveByIndex(
-            fromIndex = sections.indexOfFirst { it.key == MetaScreenSectionKey.DETAILS },
-            toIndex = sections.indexOfFirst { it.key == MetaScreenSectionKey.EPISODES },
+        MetaScreenSettingsRepository.moveByKey(
+            fromKey = MetaScreenSectionKey.DETAILS,
+            toKey = MetaScreenSectionKey.EPISODES,
         )
         MetaScreenSettingsRepository.setTabGroup(MetaScreenSectionKey.DETAILS, 1)
         MetaScreenSettingsRepository.setTabGroup(MetaScreenSectionKey.EPISODES, 1)
@@ -132,14 +132,16 @@ class NextUpEpisodeFocusTest {
         val initialMeta = meta.copy(
             moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
         )
-        cacheMeta(initialMeta)
+        // Enriched already: enriching in the background drops the related titles at a random moment.
+        cacheMeta(initialMeta, enriched = true)
         openDetails()
         val episode = compose.onNodeWithText(tappedTitle, substring = true)
         val initialTop = episode.fetchSemanticsNode().boundsInRoot.top
 
         compose.runOnIdle {
-            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))))
+            cacheMeta(initialMeta.copy(cast = listOf(MetaPerson("Fixture Actor"))), enriched = true)
             MetaDetailsRepository.load(meta.type, meta.id)
+            assertEquals("Fixture Actor", MetaDetailsRepository.uiState.value.meta?.cast?.single()?.name)
         }
 
         episode.assertIsDisplayed()
@@ -207,12 +209,24 @@ class NextUpEpisodeFocusTest {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun cacheMeta(meta: MetaDetails = this.meta) {
+    private fun cacheMeta(meta: MetaDetails = this.meta, enriched: Boolean = false) {
         val repositoryClass = MetaDetailsRepository::class.java
         val entryClass = repositoryClass.declaredClasses.single { it.simpleName == "CachedMetaEntry" }
-        val entry = entryClass.getDeclaredConstructor(MetaDetails::class.java, MetaDetails::class.java, String::class.java)
+        val sourceFingerprint = repositoryClass.getDeclaredMethod("buildMetaSourceFingerprint")
             .apply { isAccessible = true }
-            .newInstance(meta, null, null)
+            .invoke(MetaDetailsRepository) as String
+        val settingsFingerprint = repositoryClass.getDeclaredMethod(
+            "buildMetaScreenSettingsFingerprint",
+            MdbListSettings::class.java,
+        ).apply { isAccessible = true }
+            .invoke(MetaDetailsRepository, MdbListSettingsRepository.snapshot()) as String
+        val entry = entryClass.getDeclaredConstructor(
+            MetaDetails::class.java,
+            String::class.java,
+            MetaDetails::class.java,
+            String::class.java,
+        ).apply { isAccessible = true }
+            .newInstance(meta, sourceFingerprint, meta.takeIf { enriched }, settingsFingerprint.takeIf { enriched })
         val cache = repositoryClass.getDeclaredField("cachedMetaByRequestKey")
             .apply { isAccessible = true }
             .get(MetaDetailsRepository) as MutableMap<String, Any>
