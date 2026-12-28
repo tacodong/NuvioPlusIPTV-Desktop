@@ -67,7 +67,7 @@ Everything homelessbrian's app does on phones and TVs comes along. On top of tha
 
 ### 🔄 Updates
 - The app checks this repository for new builds and updates itself
-- Every build is tagged after homelessbrian's release it's based on (for example `1.1.0-beta.3-iptv.3.desktop.10`), and his new releases are merged in automatically
+- Every build is tagged after homelessbrian's release it's based on (for example `1.1.1-beta.3.desktop.1`), and his new releases are merged in automatically
 
 ## Not there yet
 

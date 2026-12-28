@@ -494,7 +494,7 @@ fun newestDirectory(root: File): File? =
         ?.maxByOrNull { semanticVersionSortKey(it.name) }
 
 fun jpackageCompatibleVersion(version: String): String {
-    val versionCore = version.substringBefore('-').substringBefore('+').trim()
+    val versionCore = version.substringBefore('-').substringBefore('+').substringBefore(".desktop.").trim()
     val parts = versionCore.split('.').filter { it.isNotBlank() }
     require(parts.isNotEmpty() && parts.size <= 3) {
         "Desktop package version must use one to three numeric components: $version"
