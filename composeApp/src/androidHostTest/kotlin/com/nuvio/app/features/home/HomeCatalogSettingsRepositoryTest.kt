@@ -17,6 +17,9 @@ import com.nuvio.app.features.collection.CollectionRepository
 import com.nuvio.app.features.collection.CollectionSource
 import com.nuvio.app.features.collection.CollectionStorage
 import com.nuvio.app.features.profiles.ProfileRepository
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import io.mockk.verify
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -67,7 +70,7 @@ class HomeCatalogSettingsRepositoryTest {
     }
 
     @Test
-    fun unchangedCatalogsDoNotRewriteSettings() {
+    fun unchangedCatalogsDoNotRewriteSettings(): Unit = runBlocking {
         val addons = listOf(addon())
         HomeCatalogSettingsRepository.syncCatalogs(addons)
         val editCount = preferences.editCount
@@ -79,7 +82,7 @@ class HomeCatalogSettingsRepositoryTest {
     }
 
     @Test
-    fun unchangedCollectionsDoNotRewriteSettings() {
+    fun unchangedCollectionsDoNotRewriteSettings(): Unit = runBlocking {
         val collections = listOf(collection())
         HomeCatalogSettingsRepository.syncCollections(collections)
         val editCount = preferences.editCount
@@ -91,7 +94,7 @@ class HomeCatalogSettingsRepositoryTest {
     }
 
     @Test
-    fun collectionSyncReappliesInputsAfterCatalogSyncReplacedCollections() {
+    fun collectionSyncReappliesInputsAfterCatalogSyncReplacedCollections(): Unit = runBlocking {
         val collections = listOf(collection())
         HomeCatalogSettingsRepository.syncCollections(collections)
         HomeCatalogSettingsRepository.syncCatalogs(listOf(addon()))
@@ -106,7 +109,7 @@ class HomeCatalogSettingsRepositoryTest {
     }
 
     @Test
-    fun catalogSyncReappliesInputsAfterCollectionSyncReplacedCollections() {
+    fun catalogSyncReappliesInputsAfterCollectionSyncReplacedCollections(): Unit = runBlocking {
         val addons = listOf(addon())
         HomeCatalogSettingsRepository.syncCatalogs(addons)
         HomeCatalogSettingsRepository.syncCollections(listOf(collection()))
@@ -168,10 +171,10 @@ class HomeCatalogSettingsRepositoryTest {
                 HomeCatalogSettingsRepository.syncCollections(CollectionRepository.collections.value)
 
                 withTimeout(5_000) { HomeRepository.uiState.first { it.heroItems.singleOrNull()?.id == "new" } }
-                assertEquals(editCount + 1, preferences.editCount)
+                assertEquals(editCount, preferences.editCount)
                 HomeCatalogSettingsRepository.syncCatalogs(addons)
                 HomeCatalogSettingsRepository.syncCollections(CollectionRepository.collections.value)
-                assertEquals(editCount + 1, preferences.editCount)
+                assertEquals(editCount, preferences.editCount)
                 assertEquals(3, server.requestCount)
             } finally {
                 HomeRepository.clear()
@@ -182,7 +185,7 @@ class HomeCatalogSettingsRepositoryTest {
     }
 
     @Test
-    fun collectionSourceChangesAreAppliedWithTheSameTitleAndFolderCount() {
+    fun collectionSourceChangesAreAppliedWithTheSameTitleAndFolderCount(): Unit = runBlocking {
         val collection = collection()
         HomeCatalogSettingsRepository.syncCollections(listOf(collection))
         val editCount = preferences.editCount
@@ -193,29 +196,45 @@ class HomeCatalogSettingsRepositoryTest {
             },
         )
 
-        HomeCatalogSettingsRepository.syncCollections(listOf(changed))
+        mockkObject(HomeRepository)
+        try {
+            HomeCatalogSettingsRepository.syncCollections(listOf(changed))
+            verify(exactly = 1) { HomeRepository.applyCurrentSettings() }
 
-        assertTrue(preferences.editCount > editCount)
+            HomeCatalogSettingsRepository.syncCollections(listOf(changed))
+            verify(exactly = 1) { HomeRepository.applyCurrentSettings() }
+        } finally {
+            unmockkObject(HomeRepository)
+        }
+
+        // The stored settings are the same, so they are not written again.
+        assertEquals(editCount, preferences.editCount)
         assertEquals(settings, HomeCatalogSettingsRepository.uiState.value)
     }
 
     @Test
-    fun localeChangesRebuildCatalogAndCollectionLabels() {
+    fun localeChangesRebuildCatalogAndCollectionLabels(): Unit = runBlocking {
         val addons = listOf(addon())
         val collections = listOf(collection())
         HomeCatalogSettingsRepository.syncCatalogs(addons)
         HomeCatalogSettingsRepository.syncCollections(collections)
+        assertEquals("Popular - Movies", catalogLabel())
+        assertEquals("1 folder(s)", collectionLabel())
         val editCount = preferences.editCount
 
         Locale.setDefault(Locale.FRENCH)
         HomeCatalogSettingsRepository.syncCatalogs(addons)
+        assertEquals("Popular - Films", catalogLabel())
         HomeCatalogSettingsRepository.syncCollections(collections)
 
-        assertEquals(editCount + 2, preferences.editCount)
+        assertEquals("Popular - Films", catalogLabel())
+        assertEquals("1 dossier(s)", collectionLabel())
+        // Labels are not stored, so a new language does not write the settings again.
+        assertEquals(editCount, preferences.editCount)
     }
 
     @Test
-    fun profileChangesRebuildTheSameCatalogAndCollectionInputs() {
+    fun profileChangesRebuildTheSameCatalogAndCollectionInputs(): Unit = runBlocking {
         val addons = listOf(addon())
         val collections = listOf(collection())
         HomeCatalogSettingsRepository.syncCatalogs(addons)
@@ -230,7 +249,7 @@ class HomeCatalogSettingsRepositoryTest {
     }
 
     @Test
-    fun followAddonsOrderShowsTheAddonOrderAndKeepsTheCustomOrder() {
+    fun followAddonsOrderShowsTheAddonOrderAndKeepsTheCustomOrder(): Unit = runBlocking {
         HomeCatalogSettingsRepository.syncCatalogs(twoAddons())
         HomeCatalogSettingsRepository.moveByIndex(fromIndex = 2, toIndex = 0)
         assertEquals(listOf("b:movie:b1", "a:movie:a1", "a:movie:a2"), itemKeys())
@@ -252,7 +271,7 @@ class HomeCatalogSettingsRepositoryTest {
     }
 
     @Test
-    fun followAddonsOrderMovesACollectionOverAWholeAddon() {
+    fun followAddonsOrderMovesACollectionOverAWholeAddon(): Unit = runBlocking {
         HomeCatalogSettingsRepository.syncCatalogs(twoAddons())
         HomeCatalogSettingsRepository.syncCollections(listOf(collection()))
         HomeCatalogSettingsRepository.setFollowAddonsOrder(true)
@@ -266,7 +285,7 @@ class HomeCatalogSettingsRepositoryTest {
     }
 
     @Test
-    fun followAddonsOrderIsRestoredFromStorage() {
+    fun followAddonsOrderIsRestoredFromStorage(): Unit = runBlocking {
         HomeCatalogSettingsRepository.syncCatalogs(twoAddons())
         HomeCatalogSettingsRepository.moveByIndex(fromIndex = 2, toIndex = 0)
         HomeCatalogSettingsRepository.setFollowAddonsOrder(true)
@@ -279,7 +298,7 @@ class HomeCatalogSettingsRepositoryTest {
     }
 
     @Test
-    fun moveByKeyMovesACatalogButNotAPinnedCollection() {
+    fun moveByKeyMovesACatalogButNotAPinnedCollection(): Unit = runBlocking {
         HomeCatalogSettingsRepository.syncCatalogs(twoAddons())
         HomeCatalogSettingsRepository.syncCollections(listOf(collection().copy(pinToTop = true)))
         assertEquals(listOf("collection_favorites", "a:movie:a1", "a:movie:a2", "b:movie:b1"), itemKeys())
@@ -291,6 +310,12 @@ class HomeCatalogSettingsRepositoryTest {
         assertFalse(HomeCatalogSettingsRepository.moveByKey("collection_favorites", "a:movie:a1"))
         assertEquals(listOf("collection_favorites", "b:movie:b1", "a:movie:a1", "a:movie:a2"), itemKeys())
     }
+
+    private fun catalogLabel() =
+        HomeCatalogSettingsRepository.uiState.value.items.single { !it.isCollection }.defaultTitle
+
+    private fun collectionLabel() =
+        HomeCatalogSettingsRepository.uiState.value.items.single { it.isCollection }.addonName
 
     private fun itemKeys() = HomeCatalogSettingsRepository.uiState.value.items.map { it.key }
 

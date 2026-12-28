@@ -99,10 +99,9 @@ class NextUpEpisodeFocusTest {
     @Test
     fun openDetailsShowsTheTappedEpisodeInATabbedRail() {
         MetaScreenSettingsRepository.setTabLayout(true)
-        val sections = MetaScreenSettingsRepository.uiState.value.items
-        MetaScreenSettingsRepository.moveByIndex(
-            fromIndex = sections.indexOfFirst { it.key == MetaScreenSectionKey.DETAILS },
-            toIndex = sections.indexOfFirst { it.key == MetaScreenSectionKey.EPISODES },
+        MetaScreenSettingsRepository.moveByKey(
+            fromKey = MetaScreenSectionKey.DETAILS,
+            toKey = MetaScreenSectionKey.EPISODES,
         )
         MetaScreenSettingsRepository.setTabGroup(MetaScreenSectionKey.DETAILS, 1)
         MetaScreenSettingsRepository.setTabGroup(MetaScreenSectionKey.EPISODES, 1)
@@ -210,9 +209,16 @@ class NextUpEpisodeFocusTest {
     private fun cacheMeta(meta: MetaDetails = this.meta) {
         val repositoryClass = MetaDetailsRepository::class.java
         val entryClass = repositoryClass.declaredClasses.single { it.simpleName == "CachedMetaEntry" }
-        val entry = entryClass.getDeclaredConstructor(MetaDetails::class.java, MetaDetails::class.java, String::class.java)
+        val sourceFingerprint = repositoryClass.getDeclaredMethod("buildMetaSourceFingerprint")
             .apply { isAccessible = true }
-            .newInstance(meta, null, null)
+            .invoke(MetaDetailsRepository) as String
+        val entry = entryClass.getDeclaredConstructor(
+            MetaDetails::class.java,
+            String::class.java,
+            MetaDetails::class.java,
+            String::class.java,
+        ).apply { isAccessible = true }
+            .newInstance(meta, sourceFingerprint, null, null)
         val cache = repositoryClass.getDeclaredField("cachedMetaByRequestKey")
             .apply { isAccessible = true }
             .get(MetaDetailsRepository) as MutableMap<String, Any>

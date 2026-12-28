@@ -57,7 +57,7 @@ class ProfileCreationTest {
 
         val created = ProfileRepository.createProfile(name = "New viewer", avatarColorHex = "#43A047", avatarId = "new-avatar")
 
-        assertEquals(ProfileCreationResult.Created, created)
+        assertEquals(ProfileCreationResult.Created(NewProfile.profileIndex), created)
         assertEquals(listOf(PrimaryProfile, NewProfile), account.profiles)
         assertEquals(1, account.pushCount)
     }
@@ -91,7 +91,7 @@ class ProfileCreationTest {
 
         val created = ProfileRepository.createProfile(name = "New viewer", avatarColorHex = "#43A047", avatarId = "new-avatar")
 
-        assertEquals(ProfileCreationResult.Created, created)
+        assertEquals(ProfileCreationResult.Created(NewProfile.profileIndex), created)
         assertEquals(listOf(NewAccountProfile, NewProfile), account.profiles)
         assertEquals(1, account.pushCount)
     }
