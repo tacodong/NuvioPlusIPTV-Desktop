@@ -408,8 +408,9 @@ internal class WindowsOnlineMusicDownloads(
                     runCatching { Files.deleteIfExists(target) }
                 } else {
                     val nextItems = _state.value.items + (videoId to completed)
-                    updateStateLocked(items = nextItems, error = null)
+                    // Saved before it shows as complete, so a download that shows as done is still there after a restart.
                     persistLocked(nextItems)
+                    updateStateLocked(items = nextItems, error = null)
                 }
             }
         } catch (cancelled: CancellationException) {
