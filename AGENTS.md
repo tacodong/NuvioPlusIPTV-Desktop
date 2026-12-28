@@ -19,5 +19,5 @@ For Claude Code, Codex and any other coding agent working in this fork. `CLAUDE.
 ```bash
 ./gradlew :composeApp:checkDuplicateStrings :composeApp:compileKotlinDesktop
 ./gradlew :composeApp:prepareMacosPlayerAppResources :composeApp:prepareAppResources :composeApp:desktopTest
-./gradlew :composeApp:compileAndroidMain
+./gradlew :composeApp:compileAndroidMain -Pnuvio.android.distribution=full
 ```
