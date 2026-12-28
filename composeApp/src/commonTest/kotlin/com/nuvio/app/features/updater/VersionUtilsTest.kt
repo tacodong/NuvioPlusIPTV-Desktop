@@ -1,5 +1,6 @@
 package com.nuvio.app.features.updater
 
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.Test
@@ -75,5 +76,21 @@ class VersionUtilsTest {
         assertFalse(VersionUtils.isRemoteNewerLegacy("1.1.0-beta.3-iptv.3.mac.2", "1.1.0-iptv.1.mac.1"))
         assertTrue(VersionUtils.isRemoteNewerLegacy("1.1.0-rc.1-iptv.1.mac.1", "1.1.0-beta.3-iptv.3.mac.2"))
         assertTrue(VersionUtils.isRemoteNewerLegacy("1.2.0-beta.1-iptv.1.mac.1", "1.1.0-iptv.5.mac.3"))
+    }
+
+    @Test
+    fun `builds named after releases without an iptv number stay in order`() {
+        val oldestFirst = listOf(
+            "1.1.0-beta.3-iptv.3.mac.8", "1.1.0-beta.6-iptv.3.desktop.7", "1.1.0.desktop.1", "1.1.1-beta.3.desktop.1",
+            "1.1.1-beta.3.desktop.2", "1.1.1-beta.10.desktop.1", "1.1.1.desktop.1", "1.1.1.desktop.2", "1.1.2-beta.1.desktop.1",
+        )
+        oldestFirst.forEachIndexed { i, older ->
+            assertFalse(VersionUtils.isRemoteNewerLegacy(older, older))
+            oldestFirst.drop(i + 1).forEach { newer ->
+                assertTrue(VersionUtils.isRemoteNewerLegacy(newer, older), "$newer after $older")
+                assertFalse(VersionUtils.isRemoteNewerLegacy(older, newer), "$older after $newer")
+            }
+        }
+        assertEquals(null, VersionUtils.compareIptvTags("1.1.1", "1.1.1-beta.3.desktop.1"))
     }
 }

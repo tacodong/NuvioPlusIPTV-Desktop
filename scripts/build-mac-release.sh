@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Mac release of Nuvio + IPTV Desktop as a .dmg.
 #
-# Versions are homelessbrian's release plus a desktop build number, e.g. 1.1.0-beta.3-iptv.3.desktop.9:
+# Versions are homelessbrian's release plus a desktop build number, e.g. 1.1.1-beta.3.desktop.1:
 # his part says which of his releases the build contains, and the in-app updater orders
 # these correctly (his next release, or our next desktop build, counts as newer).
 #
@@ -15,16 +15,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 FORK=tacodong/NuvioPlusIPTV-Desktop
 
-# His releases are tagged like 1.1.0-beta.3-iptv.3; fetch them and take the newest this branch contains.
-git fetch --quiet --tags https://github.com/homelessbrian/NuvioPlusIPTV-Mobile.git
-base=$(git describe --tags --abbrev=0 --match '*-iptv.*' --exclude '*.mac.*' --exclude '*.desktop.*' HEAD)
+base=$(scripts/desktop-version.sh base)
 
 if [ $# -ge 1 ]; then
   build=$1
 else
-  last=$(gh release list -R "$FORK" --limit 100 --json tagName -q '.[].tagName' 2>/dev/null \
-    | sed -nE "s/^${base//./\\.}\.(mac|desktop)\.([0-9]+)$/\2/p" | sort -n | tail -1)
-  build=$(( ${last:-0} + 1 ))
+  last=$(gh release list -R "$FORK" --limit 100 --json tagName -q '.[].tagName' \
+    | scripts/desktop-version.sh last "$base")
+  build=$(( last + 1 ))
 fi
 version="$base.desktop.$build"
 

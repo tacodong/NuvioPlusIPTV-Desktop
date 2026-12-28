@@ -14,12 +14,10 @@ sha=$2
 repo=${GH_REPO:?GH_REPO is required}
 upstream=homelessbrian/NuvioPlusIPTV-Mobile
 
-# Previous release: the highest .desktop.N / .mac.N tag numbered below this one.
-build=${version##*.}
-previous=$(gh api --paginate "repos/$repo/tags?per_page=100" -q '.[].name' |
-  grep -E '\.(desktop|mac)\.[0-9]+$' |
-  awk -v build="$build" '{ n = $0; sub(/.*\./, "", n); if (n + 0 < build + 0) print n "\t" $0 }' |
-  sort -n | tail -1 | cut -f2)
+versions=$(dirname "$0")/desktop-version.sh
+
+# Previous release: the newest desktop build older than this one, whichever upstream release it had.
+previous=$(gh api --paginate "repos/$repo/tags?per_page=100" -q '.[].name' | "$versions" previous "$version")
 
 echo "## What's new"
 echo
@@ -84,7 +82,7 @@ previous_base=${previous_base%.desktop.*}
 previous_base=${previous_base%.mac.*}
 if [ "$base" != "$previous_base" ]; then
   echo
-  echo "Now based on homelessbrian's [$base](https://github.com/$upstream/releases/tag/$base) (was $previous_base); see his release notes for everything in it."
+  echo "Now based on homelessbrian's [$base](https://github.com/$upstream/releases/tag/$("$versions" tag "$base")) (was $previous_base); see his release notes for everything in it."
 fi
 
 echo

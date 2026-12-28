@@ -146,21 +146,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.release || false }}
         run: |
-          git fetch --quiet --tags https://github.com/homelessbrian/NuvioPlusIPTV-Mobile.git
-          base=$(git describe --tags --abbrev=0 --match '*-iptv.*' --exclude '*.mac.*' --exclude '*.desktop.*' HEAD)
+          base=$(scripts/desktop-version.sh base)
           releases=$(gh release list --limit 100 --json tagName -q '.[].tagName')
           # Builds are tagged .desktop.N; older ones were .mac.N. Count both so N keeps rising (apps
           # from before the rename compare tags digit by digit), and skip drafts with other
           # suffixes (e.g. Multiview test).
-          last=$(printf '%s\n' "$releases" | awk -v a="$base.mac." -v b="$base.desktop." '{
-            p = index($0, a) == 1 ? a : (index($0, b) == 1 ? b : "")
-            if (p != "") { n = substr($0, length(p) + 1); if (n ~ /^[0-9]+$/) print n }
-          }' | sort -n | tail -1)
-          if [[ "$GITHUB_EVENT_NAME" != pull_request && "$FORCE" != true && -n "$last" ]]; then
+          last=$(printf '%s\n' "$releases" | scripts/desktop-version.sh last "$base")
+          if [[ "$GITHUB_EVENT_NAME" != pull_request && "$FORCE" != true && "$last" != 0 ]]; then
             echo "Already released a desktop build for $base." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          iteration=$(( ${last:-0} + 1 ))
+          iteration=$(( last + 1 ))
           # Keep the public tag separate from native package ordering. The workflow run number
           # increases across upstream bases; 1.2.* and above upgrade the 1.1.42 trial MSI/DEB.
           run=$GITHUB_RUN_NUMBER
@@ -348,9 +344,10 @@ jobs:
             test -s "$asset" || { echo "::error::Missing release asset: $asset"; exit 1; }
           done
           base=${VERSION%.desktop.*}
+          tag=$(src/scripts/desktop-version.sh tag "$base")
           whats_new=$(src/scripts/release-whats-new.sh "$VERSION" "$SHA")
           cat > notes.md <<EOF
-          Nuvio + IPTV Desktop: homelessbrian's [$base](https://github.com/homelessbrian/NuvioPlusIPTV-Mobile/releases/tag/$base), plus Nuvio Desktop.
+          Nuvio + IPTV Desktop: homelessbrian's [$base](https://github.com/homelessbrian/NuvioPlusIPTV-Mobile/releases/tag/$tag), plus Nuvio Desktop.
 
           $whats_new
 
