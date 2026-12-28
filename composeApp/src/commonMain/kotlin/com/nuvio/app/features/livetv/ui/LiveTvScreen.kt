@@ -167,7 +167,17 @@ import nuvio.composeapp.generated.resources.livetv_ui_multiview
 import nuvio.composeapp.generated.resources.livetv_ui_pick_favorites
 import org.jetbrains.compose.resources.pluralStringResource
 
-internal class LiveTvModernAction(val icon: ImageVector, val label: String, val action: () -> Unit)
+/** [id] lets the Modern top bar give an action its own place; the rest go in its Tools drawer. */
+internal class LiveTvModernAction(val icon: ImageVector, val label: String, val id: String = "", val action: () -> Unit) {
+    companion object {
+        const val SEARCH = "search"
+        const val SETTINGS = "settings"
+        const val RECORDINGS = "recordings"
+        const val MULTIVIEW = "multiview"
+        const val REFRESH = "refresh"
+        const val FILTERS = "filters"
+    }
+}
 
 internal fun interface LiveTvModernChrome {
     @Composable
@@ -176,6 +186,9 @@ internal fun interface LiveTvModernChrome {
 }
 
 internal expect val platformLiveTvModernChrome: LiveTvModernChrome?
+
+/** Puts a control in the Modern top bar instead of on the page. Null where there is no such bar. */
+internal val LocalLiveTvTopBarSlot = androidx.compose.runtime.compositionLocalOf<(@Composable (@Composable () -> Unit) -> Unit)?> { null }
 
 internal fun interface LiveTvModernSearch {
     @Composable
@@ -279,8 +292,9 @@ fun LiveTvScreen(
     var unlockGroup by remember { mutableStateOf<ChannelGroup?>(null) }
     var overflow by remember { mutableStateOf(false) }
     var selectedGroupId by rememberSaveable(profile.takeIf { modern != null }) {
-        mutableStateOf(LiveTvPreferences.currentUserState().lastGroupId.takeIf { modern != null && settings.rememberLastGroup })
+        mutableStateOf(if (modern == null) null else LiveTvOpening.group(settings.openGroup) { LiveTvPreferences.currentUserState().lastGroupId })
     }
+    if (modern != null) LaunchedEffect(Unit) { LiveTvOpening.rememberTab(guide = false) }
     val wideChannelScroll = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
 
@@ -348,7 +362,8 @@ fun LiveTvScreen(
     }
 
     val header: @Composable () -> Unit = {
-        Column(modifier = Modifier.background(tokens.colors.background).onGloballyPositioned { headerBottomPx = it.positionInRoot().y + it.size.height }) {
+        // The Modern page has its own background, which shows through here.
+        Column(modifier = (if (modern == null) Modifier.background(tokens.colors.background) else Modifier).onGloballyPositioned { headerBottomPx = it.positionInRoot().y + it.size.height }) {
             // The title has the top row to itself (with the menu for managing playlists); every page
             // button sits in one labelled row under it, so none are hidden.
 
@@ -381,15 +396,20 @@ fun LiveTvScreen(
                 onOpenMultiview = onOpenMultiview, onOpenCalendar = onOpenCalendar, onOpenOnDemand = onOpenOnDemand,
                 onOpenSports = onOpenSports, onOpenRecordings = onOpenRecordings, onOpenSettings = onOpenSettings,
             )
-            PlaylistDropdown(
-                choices = playlistChoices,
-                selectedId = playlistId,
-                allDetail = state.sections.count { it.group.sourceId != null }.let { pluralStringResource(Res.plurals.livetv_ui_groups, it, it) },
-                onSelect = PlaylistFilter::select,
-                modifier = (if (wide) Modifier.widthIn(max = 380.dp) else Modifier).padding(bottom = NuvioTokens.Space.s8),
-                hidden = hiddenPlaylists,
-                onOpenHidden = { h -> if (h.profileHidden) onOpenSettings() else onOpenManage() },
-            )
+            val topBar = LocalLiveTvTopBarSlot.current
+            val playlists: @Composable () -> Unit = {
+                PlaylistDropdown(
+                    choices = playlistChoices,
+                    selectedId = playlistId,
+                    allDetail = state.sections.count { it.group.sourceId != null }.let { pluralStringResource(Res.plurals.livetv_ui_groups, it, it) },
+                    onSelect = PlaylistFilter::select,
+                    modifier = (if (wide) Modifier.widthIn(max = 380.dp) else Modifier).padding(bottom = if (topBar == null) NuvioTokens.Space.s8 else 0.dp),
+                    hidden = hiddenPlaylists,
+                    onOpenHidden = { h -> if (h.profileHidden) onOpenSettings() else onOpenManage() },
+                    trigger = LocalGuidePlaylistTrigger.current,
+                )
+            }
+            if (topBar != null) topBar(playlists) else playlists()
             AnimatedVisibility(visible = searching) {
                 val modernSearch = platformLiveTvModernSearch
                 if (modernSearch != null) modernSearch.Render(query, { query = it }, null, {})
@@ -517,22 +537,22 @@ fun LiveTvScreen(
         if (modern != null) {
             val actions = buildList {
                 add(LiveTvModernAction(if (searching) Icons.Filled.Close else Icons.Filled.Search,
-                    stringResource(Res.string.livetv_search_hint)) { searching = !searching; if (!searching) query = "" })
-                if (isMultiviewSupported) add(LiveTvModernAction(Icons.Filled.Dashboard, stringResource(Res.string.livetv_ui_multiview), onOpenMultiview))
+                    stringResource(Res.string.livetv_search_hint), LiveTvModernAction.SEARCH) { searching = !searching; if (!searching) query = "" })
+                if (isMultiviewSupported) add(LiveTvModernAction(Icons.Filled.Dashboard, stringResource(Res.string.livetv_ui_multiview), LiveTvModernAction.MULTIVIEW, onOpenMultiview))
                 if (!menuInUse) {
-                    if (sportsOn) add(LiveTvModernAction(Icons.Filled.EmojiEvents, stringResource(Res.string.livetv_sports), onOpenSports))
-                    add(LiveTvModernAction(Icons.Filled.FiberManualRecord, stringResource(Res.string.livetv_recordings), onOpenRecordings))
+                    if (sportsOn) add(LiveTvModernAction(Icons.Filled.EmojiEvents, stringResource(Res.string.livetv_sports), action = onOpenSports))
+                    add(LiveTvModernAction(Icons.Filled.FiberManualRecord, stringResource(Res.string.livetv_recordings), LiveTvModernAction.RECORDINGS, onOpenRecordings))
                 }
             }
             val more = buildList {
-                add(LiveTvModernAction(Icons.Filled.Settings, stringResource(Res.string.livetv_settings), onOpenSettings))
+                add(LiveTvModernAction(Icons.Filled.Settings, stringResource(Res.string.livetv_settings), LiveTvModernAction.SETTINGS, onOpenSettings))
                 if (state.hasSources) {
-                    add(LiveTvModernAction(Icons.Filled.MoreVert, stringResource(Res.string.livetv_manage_menu), onOpenManage))
-                    add(LiveTvModernAction(Icons.Filled.Schedule, stringResource(Res.string.livetv_update_now)) { LiveTvRepository.refreshAll(force = true) })
+                    add(LiveTvModernAction(Icons.Filled.MoreVert, stringResource(Res.string.livetv_manage_menu), action = onOpenManage))
+                    add(LiveTvModernAction(Icons.Filled.Schedule, stringResource(Res.string.livetv_update_now), LiveTvModernAction.REFRESH) { LiveTvRepository.refreshAll(force = true) })
                 }
                 if (!menuInUse) {
-                    add(LiveTvModernAction(Icons.Filled.CalendarMonth, stringResource(Res.string.livetv_calendar), onOpenCalendar))
-                    if (showOnDemand) add(LiveTvModernAction(Icons.Filled.Movie, stringResource(Res.string.livetv_on_demand), onOpenOnDemand))
+                    add(LiveTvModernAction(Icons.Filled.CalendarMonth, stringResource(Res.string.livetv_calendar), action = onOpenCalendar))
+                    if (showOnDemand) add(LiveTvModernAction(Icons.Filled.Movie, stringResource(Res.string.livetv_on_demand), action = onOpenOnDemand))
                     if (showVideos) add(LiveTvModernAction(Icons.Filled.Movie, stringResource(Res.string.mobile_videos_enabled)) { MediaPages.open(MediaPages.VIDEOS) })
                     if (showMusic) add(LiveTvModernAction(Icons.Filled.Movie, stringResource(Res.string.mobile_music_enabled)) { MediaPages.open(MediaPages.MUSIC) })
                 }

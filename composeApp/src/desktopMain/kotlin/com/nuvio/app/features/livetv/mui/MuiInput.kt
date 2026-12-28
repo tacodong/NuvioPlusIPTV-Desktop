@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusDirection
@@ -53,11 +54,14 @@ internal fun Modifier.muiInput(): Modifier = composed { muiInputWith(LocalFocusM
 private fun Modifier.muiInputWith(focus: FocusManager): Modifier = this
     .pointerInput(Unit) {
         awaitPointerEventScope {
+            // A hovering mouse has no previous position of its own: Compose only keeps one while a button is down.
+            var last: Offset? = null
             while (true) {
                 val e = awaitPointerEvent(PointerEventPass.Initial)
                 // Content sliding under a still pointer also reports moves; only a real one takes over from the keys.
-                val c = e.changes.firstOrNull() ?: continue
-                if (e.type == PointerEventType.Press || (e.type == PointerEventType.Move && c.position != c.previousPosition)) MuiInput.keyboard = false
+                val at = e.changes.firstOrNull()?.position ?: continue
+                if (e.type == PointerEventType.Press || (e.type == PointerEventType.Move && last != null && at != last)) MuiInput.keyboard = false
+                last = at
             }
         }
     }

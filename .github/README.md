@@ -28,10 +28,16 @@ Sign in to your Nuvio account. To bring your Live TV setup over from a TV or pho
 
 Everything homelessbrian's app does on phones and TVs comes along. On top of that, this build adds:
 
-### 📺 Live TV guide made for a big window
-- A **Tivimate-style program guide**, laid out like the Android TV app, that opens on the current half hour
-- A **group rail** on the left (like TiviMate) that you can collapse, with a wide, easy-to-read channel column
-- An optional **live preview** of the selected channel, plus Recordings and Guide display options right in the guide
+### ✨ The Android TV look
+- Live TV and Sports use the **Modern Interface** from homelessbrian's Android TV app: the same layout, sizes and colors, with mouse and keyboard controls added
+
+### 📺 Live TV made for a big window
+- A **program guide** laid out like the Android TV app, with a channel info panel on top and your groups on the left, that opens on the current half hour
+- A **Channels** tab: groups, channels, and details for the one you pick, side by side
+- A **Tools** drawer with search, display options, settings, recordings and Multiview
+- **Live TV display** options in three tabs (Groups & channels, Guide, Look & filters). Changes show behind the panel as you make them
+- Choose which tab and which group Live TV opens on
+- **On Mac:** an optional **preview window** that plays the selected channel in the guide and the Channels tab
 - The guide is stored on disk, so large playlists stay fast and light on memory
 
 ### 🖥️ Multiview
@@ -39,7 +45,9 @@ Everything homelessbrian's app does on phones and TVs comes along. On top of tha
 - Per-pane labels and a channel picker that stays on top of the video
 
 ### 🏆 Sports
-- League cards in a **grid that fits your window**
+- **My Sports** for the teams and leagues you follow, and **All Events** sorted into Live matches, This week, Upcoming events and Finished
+- Click a game to open its details and channels in a **drawer over the list**, so you keep your place
+- League tables, League Networks, hide scores and Multiview are in the top bar
 - A **Pick your teams** picker that works with a mouse, and can follow a whole league, as on TV
 
 ### 🎬 Playing
@@ -64,6 +72,7 @@ Everything homelessbrian's app does on phones and TVs comes along. On top of tha
 ## Not there yet
 
 - **Setup Sync with your TV and phone.** homelessbrian's sync service only accepts builds with his app key, which this build doesn't have yet. Meanwhile, use backup export and import. Computers sync with each other through a temporary stand-in service that only accepts listed accounts ([details](https://github.com/tacodong/NuvioPlusIPTV-Desktop/blob/desktop/sync-standin/README.md)).
+- **Arrow keys in Sports** skip the sport icons, day buttons and game cards. Use the mouse there for now.
 - **Multiview on Linux**
 - **Intel Macs**
 - **Signed builds** (Apple notarisation, Windows code signing)

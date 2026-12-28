@@ -30,6 +30,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.*
 import com.nuvio.app.core.ui.*
 import com.nuvio.app.features.livetv.model.LiveChannel
+import com.nuvio.app.features.livetv.model.EpgProgram
 import com.nuvio.app.features.livetv.mui.*
 import com.nuvio.app.features.livetv.sports.*
 import com.nuvio.app.features.livetv.sports.probe.SportsProbeResult
@@ -50,10 +51,30 @@ class SportsDesktopGameRenderTest {
     @get:org.junit.Rule val uiThread = UiThreadRule()
 
     private data class Viewport(val width: Int, val height: Int, val scale: Float = 1f) {
-        val fileSuffix = "$width-$height" + if (scale == 2f) "-2x" else ""
+        val fileSuffix = "$width-$height" + if (scale != 1f) "-${scale}x" else ""
     }
 
-    private val viewports = listOf(Viewport(1440, 900), Viewport(1000, 650), Viewport(900, 600))
+    private val viewports = listOf(Viewport(1440, 900), Viewport(1000, 650), Viewport(900, 600), Viewport(1920, 1080), Viewport(1920, 1080, 1.5f))
+
+    @Test
+    fun drawerWidthAndOutsideClick() {
+        for (width in listOf(1920, 820)) {
+            val log = mutableListOf<String>()
+            render(Viewport(width, 1080), { Fixture("live", log = log) }) {
+                frame().close()
+                val sheet = assertNotNull(nodes().tag("desktop-game-drawer")).boundsInRoot
+                assertTrue(kotlin.math.abs(sheet.width - if (width < 900) width.toFloat() else 803f) <= 1f, "$sheet")
+                assertTrue(kotlin.math.abs(sheet.right - width) <= 1f)
+                if (width >= 900) {
+                    click(assertNotNull(nodes().tag("desktop-game-veil")).boundsInRoot.center, PointerButton.Primary)
+                } else {
+                    assertNull(nodes().tag("desktop-game-veil"))
+                    key(Key.Escape)
+                }
+                assertTrue("back" in log)
+            }
+        }
+    }
 
     @Test
     fun gameDetails() {
@@ -92,7 +113,7 @@ class SportsDesktopGameRenderTest {
                     }
                 } else {
                     text("FORM")
-                    text("Fixture Network")
+                    assertNotNull(nodes.text(com.nuvio.app.features.livetv.ui.formatClock(1765756800000L + 9 * 3600000L, false)))
                 }
             }
         }
@@ -116,10 +137,10 @@ class SportsDesktopGameRenderTest {
 
     @Test
     fun tabsRenderAndSwitchWithMouseAndKeyboard() {
-        val expected = linkedMapOf("Channels" to "Fixture Sports", "Overview" to "Fixture Grounds", "Events" to "Late goal · Harbour Owls",
-            "Stats" to "Shots", "Line-ups" to "Fixture Keeper", "Head to Head" to "Last meeting: Fixture 4–1",
-            "Win Chance" to "WIN PROBABILITY", "Table" to "FIXTURE DIVISION", "Match Info" to "Fixture Official",
-            "Replays & highlights" to "Spoiler Video: 4–1", "Top Players" to "Fixture Captain")
+        val expected = linkedMapOf("Channels" to "Fixture Sports", "Overview" to "Fixture Grounds",
+            "Head to Head" to "Last meeting: Fixture 4–1", "Table" to "FIXTURE DIVISION", "Match Info" to "Fixture Official",
+            "Top Players" to "Fixture Captain", "Win Chance" to "WIN PROBABILITY", "Events" to "Late goal · Harbour Owls",
+            "Stats" to "Shots", "Line-ups" to "Fixture Keeper", "Replays & highlights" to "Spoiler Video: 4–1")
         for (size in listOf(Viewport(1440, 900), Viewport(1000, 650))) {
             render(size, { Fixture("soccer") }) {
                 frame().close()
@@ -133,7 +154,7 @@ class SportsDesktopGameRenderTest {
             }
             render(size, { Fixture("soccer-hidden") }) {
                 frame().close()
-                for (label in listOf("Channels", "Overview", "Line-ups", "Match Info", "Replays & highlights")) {
+                for (label in listOf("Channels", "Overview", "Match Info", "Line-ups", "Replays & highlights")) {
                     selectTab(label)
                     assertTrue(nodes().none { node -> node.labels().any { "4–1" in it || "Late goal" in it || "FIXTURE DIVISION" in it } }, label)
                     assertNull(nodes().text("Table"))
@@ -169,6 +190,9 @@ class SportsDesktopGameRenderTest {
             assertNotNull(nodes().text("Record"))
             writeTab("actions-${size.fileSuffix}")
             pointerInput(PointerEventType.Scroll, actions.center, scrollDelta = Offset(20f, 0f), type = PointerType.Mouse)
+            frame().close()
+            // The button under the pointer widens to show its name, so measure once the pointer has left the row.
+            pointerInput(PointerEventType.Move, Offset(5f, 5f), type = PointerType.Mouse)
             frame().close()
             val last = assertNotNull(nodes().tag("game-action:delay")).boundsInRoot
             assertTrue(last.width > 5f)
@@ -238,7 +262,7 @@ class SportsDesktopGameRenderTest {
             assertNotNull(nodes().text("Fixture Grounds"))
             key(Key.DirectionRight)
             assertTrue(MuiInput.keyboard)
-            assertNotNull(nodes().text("TEAM STATS"))
+            assertNotNull(nodes().text("Starts"), "Right from Overview selects Match Info")
             key(Key.Escape)
             assertEquals("back", log.last())
         }
@@ -266,8 +290,9 @@ class SportsDesktopGameRenderTest {
         }
         val scene = oneThreadScene(viewport.width, viewport.height, Density(viewport.scale)) {
             CompositionLocalProvider(LocalWindowInfo provides info, LocalScreenActive provides false, LocalGameArtwork provides false) {
-                NuvioTheme(darkTheme = true) {
-                    Column(Modifier.fillMaxSize().background(MaterialTheme.nuvio.colors.background)) { content() }
+                NuvioTheme(darkTheme = true, appTheme = AppTheme.VIOLET) {
+                    Column(Modifier.fillMaxSize().background(MaterialTheme.nuvio.colors.background)
+                        .padding(start = if (viewport.scale == 1.5f) 72.dp else 0.dp)) { content() }
                 }
             }
         }
@@ -337,9 +362,10 @@ class SportsDesktopGameRenderTest {
                 StandingsRow("team$n", "Fixture Team $n", "Fixture Team $n", "F$n", null, n, mapOf("pts" to "${24-n}"))
             }), StandingsGroup("Unrelated Division", null, emptyList())), "Fixture", now) else null
         val channel = LiveChannel("fixture", "fixture", "Fixture Source", "Fixture Sports", null, null, null, "fixture", "Fixture group", 1, "")
-        val match = ChannelMatch(channel, 90, MatchReason.Video(VideoKind.FULL_GAME, "Fixture", null), null, "HD", false)
-        val watchRow = SportsGameChannel(SportsChannelRowInfo(match, 1, false, null), null, null, false, hide,
-            onPlay = { log += "play" }, onMenu = { log += "why" })
+        val programme = EpgProgram(now - 15 * 60_000L, now + 60 * 60_000L, "Fixture Sports Live")
+        val match = ChannelMatch(channel, 90, MatchReason.Video(VideoKind.FULL_GAME, "Fixture", null), programme, "HD", true)
+        val watchRow = SportsGameChannel(SportsChannelRowInfo(match, 1, false, measuredSportsQuality(1920, 1080, 60f)), null, null, false, hide,
+            onPlay = { log += "play" }, onMenu = { log += "why" }, now = now, live = !pre)
         MuiGamePage(SportsGamePageData(game, now, false, hide, if (soccer) extras else extras.copy(homeWin = extras.homeWin), emptyList(), table, emptyList(), {}, {},
             listOf(SportsGameAction("watch", "Watch") { log += "watch" }, SportsGameAction("preview", "Preview") { log += "preview" }) +
                 if (mode == "actions") listOf("record" to "Record", "reminder" to "Remind me", "follow" to "Summit Bears",
@@ -348,6 +374,7 @@ class SportsDesktopGameRenderTest {
             "Sports", { log += "back" }, true, false, onPreviewClose.takeIf { mode == "playing" },
             if (mode == "playing") ({ modifier -> Box(modifier, contentAlignment = Alignment.Center) { MuiText("Preview fixture") } }) else null,
             rememberLazyListState(), tabs, onScoreDelay = if (mode == "actions") ({ _: Int -> }) else null, watchOn = { rows ->
+                item("channels-h") { rows?.heading?.invoke("Watch on your channels", if (soccer) 6 else 1) {} }
                 item("c:fixture") { rows?.channel?.invoke(watchRow) }
                 if (soccer) (1..5).forEach { n -> item("c:fixture$n") {
                     val ch = channel.copy(key = "fixture$n", name = listOf("US | Fixture HD", "CA | Fixture 4K", "UK | Fixture FHD", "FR | Fixture SD", "AU | Fixture HD")[n-1])

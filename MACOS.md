@@ -6,9 +6,9 @@ This `desktop` branch follows both projects. homelessbrian's `dev` and Nuvio Des
 
 ## What's different on Mac
 
-- **Live TV guide:** the Android TV app's layout. A two-hour window that fills the width, channel numbers and logos, an info panel with the show's poster, and Recordings and Guide display buttons.
-- **Live preview (off by default):** click a channel to preview it, muted, in the info panel; click it again for full screen. Turn it on under ⚙ Guide display. It uses noticeably more CPU, memory and battery while a preview plays.
-- **Sports:** league cards in a grid, and a Pick your teams picker (sport, league, teams, search).
+- **Live TV:** the Android TV app's Modern Interface, with Guide and Channels tabs, channel numbers and logos, an info panel, a Tools drawer, and a Live TV display panel for the layout.
+- **Live preview (off by default):** click a channel to preview it, muted, in the info panel; click it again for full screen. Turn on **Preview window** under Live TV display. It uses noticeably more CPU, memory and battery while a preview plays.
+- **Sports:** the Android TV app's My Sports and All Events pages, a drawer with each game's details and channels, and a Pick your teams picker (sport, league, teams, search).
 - **External players:** open streams in IINA, VLC, mpv or Infuse. Choose it under Settings → Playback → Player, or hand off a stream that's already playing with the **External** button in the player bar.
 - **Mouse and trackpad:** right-click for channel options, scroll the guide sideways, and swipe or use the arrows on the Home hero.
 - **Lighter on resources:** the guide is kept on disk rather than in memory, and normal (SDR) video is drawn without HDR compositing.

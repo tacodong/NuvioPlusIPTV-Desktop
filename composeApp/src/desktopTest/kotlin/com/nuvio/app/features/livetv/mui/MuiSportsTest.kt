@@ -173,23 +173,23 @@ class MuiSportsTest {
                 MuiText(team.abbr.take(2), size = (size.value / 3.6f).toInt(), strong = true)
             }
         }
-        for ((width, height) in listOf(1440 to 900, 1000 to 650)) for (name in scenes) {
+        for ((width, height) in listOf(1440 to 900, 1000 to 650, 1920 to 1080)) for (name in scenes) {
             MuiInput.keyboard = name != "my-sports"
-            val scene = oneThreadScene(width, height, Density(1f))
+            val scene = oneThreadScene(width, height, Density(if (width == 1920) 1.5f else 1f))
             try {
                 val data = SportsHubFixture(if (name == "all-events") "all" else name, day + 14 * 3_600_000, games, follows,
                     SportsSettings(videoWindow = false, hideScores = name == "hidden-scores"), matches, leagues, teams, net, standings)
                 scene.setContent {
-                    NuvioTheme(darkTheme = true) {
+                    NuvioTheme(darkTheme = true, appTheme = com.nuvio.app.core.ui.AppTheme.VIOLET) {
                         CompositionLocalProvider(LocalSportsArtwork provides false, LocalSportsHubFixture provides data, LocalSportsCrest provides crest) {
                             if (name == "league") MuiSportsLeague(leagues.first().id, {}, routes, Modifier.fillMaxSize())
-                            else MuiSportsScreen({}, routes)
+                            else Box(Modifier.fillMaxSize().padding(start = if (width == 1920) 72.dp else 0.dp)) { MuiSportsScreen({}, routes) }
                         }
                     }
                 }
                 var frame = 0L
                 repeat(32) { frame += 30_000_000; scene.draw(frame).close(); Thread.sleep(5) }
-                if (name == "my-sports") {
+                if (name == "my-sports" && width != 1920) {
                     scene.pointerInput(PointerEventType.Move, Offset(width * .12f, if (width == 1440) 392f else 307f))
                     repeat(8) { frame += 30_000_000; scene.draw(frame).close(); Thread.sleep(4) }
                 }
@@ -203,16 +203,71 @@ class MuiSportsTest {
     }
 
     @Test
-    fun compactTableKeepsBothOpponentsWhenTheyAreFarApart() {
-        val table = (1..30).toList()
-        val rows = spotlightWindow(table, listOf(8, 27))
-        assertEquals(5, rows.size)
-        assertTrue(9 in rows && 28 in rows)
-        assertEquals(rows.sorted(), rows)
+    fun dayGroupsFollowTheTvOrderAndLeaveOutOldUnstartedGames() {
+        val hour = 3_600_000L
+        fun game(id: String, state: GameState, start: Long, timed: Boolean = true) =
+            fixture(0, state).copy(id = id, startMs = start, hasTime = timed)
+        val sections = SportsDaySections(
+            weekLong = listOf(game("open", GameState.LIVE, now - 48 * hour, timed = false)),
+            live = listOf(game("live", GameState.LIVE, now - hour)),
+            upcoming = listOf(
+                game("date-only", GameState.PRE, now - 5 * hour, timed = false), game("stale", GameState.PRE, now - 4 * hour),
+                game("later", GameState.PRE, now + 2 * hour), game("late", GameState.PRE, now - 2 * hour),
+            ),
+            finished = listOf(game("done", GameState.POST, now - 6 * hour)),
+        )
+        val groups = sportsDayGroups(sections, now)
+        assertEquals(listOf(SportsDayGroup.LIVE, SportsDayGroup.WEEK, SportsDayGroup.UPCOMING, SportsDayGroup.FINISHED), groups.map { it.first })
+        assertEquals(listOf("date-only", "late", "later"), groups[2].second.map { it.id })
+        assertEquals(listOf(SportsDayGroup.FINISHED), sportsDayGroups(SportsDaySections(finished = sections.finished), now).map { it.first })
+        assertEquals(emptyList(), sportsDayGroups(SportsDaySections(upcoming = listOf(game("stale", GameState.PRE, now - 4 * hour))), now))
     }
 
     @Test
-    fun hidingScoresRemovesTheFinalBadgeAndTheEntireLastResultPill() {
+    fun rowAtItsStartShowsGamesThatArriveInFront() {
+        var games by mutableStateOf((5..14).map { fixture(it) })
+        val scene = oneThreadScene(720, 260, Density(1f))
+        var frame = 0L
+        fun paint() = repeat(6) { frame += 40_000_000; scene.draw(frame).close() }
+        fun left(round: Int) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+            .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "City Cup · Round $round" } == true }?.boundsInRoot?.left
+        try {
+            scene.setContent {
+                NuvioTheme(darkTheme = true) {
+                    CompositionLocalProvider(LocalSportsArtwork provides false) {
+                        MuiTheme {
+                            GameRow("Fixture League", games, 0, emptyMap(), SportsCardDates(now, TimeZone.getDefault(), Locale.US),
+                                true, true, remember { LeagueBadgeWindow<coil3.Image>() }, {}, {})
+                        }
+                    }
+                }
+            }
+            paint()
+            val start = assertNotNull(left(6))
+            games = (0..14).map { fixture(it) }
+            paint()
+            assertEquals(start, left(1), "An untouched row stays at its first game")
+            // Once it has been scrolled, new games in front must not move it.
+            repeat(4) { scene.pointerInput(PointerEventType.Scroll, Offset(300f, 120f), scrollDelta = Offset(3f, 0f)); paint() }
+            val seen = (1..15).first { (left(it) ?: -1f) >= 0f }
+            assertTrue(seen > 1, "The wheel scrolls the row")
+            val place = left(seen)
+            games = (-3..14).map { fixture(it) }
+            paint()
+            assertEquals(place, left(seen))
+        } finally { scene.close() }
+    }
+
+    @Test
+    fun compactTableShowsFiveConsecutivePlacesAroundTheHigherRank() {
+        val table = (1..30).toList()
+        val rows = spotlightWindow(table, listOf(8, 27))
+        assertEquals((8..12).toList(), rows)
+        assertEquals((26..30).toList(), spotlightWindow(table, listOf(29)))
+    }
+
+    @Test
+    fun hidingScoresRemovesTheFinalBadgeAndLeavesTeamAbbreviations() {
         val home = TeamInfo("fixture/indoor", "h", "Rooks", "Rooks", "ROK", null, null, null, null)
         val away = TeamInfo("fixture/indoor", "a", "Gales", "Gales", "GAL", null, null, null, null)
         val result = fixture(0, GameState.POST).copy(away = Side(away, "37", null, true, false), home = Side(home, "19", null, false, true))
@@ -236,7 +291,8 @@ class MuiSportsTest {
             assertTrue(text().any { it == "GAL 37 – 19 ROK" })
             hide = true
             scene.draw(100_000_000).close()
-            assertFalse(text().any { it == "37 – 19" || it.contains("GAL") && it.contains("ROK") })
+            assertFalse(text().any { it == "37 – 19" || it == "GAL 37 – 19 ROK" })
+            assertTrue(text().any { it == "GAL – ROK" })
         } finally { scene.close() }
     }
 

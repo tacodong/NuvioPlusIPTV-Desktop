@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -73,6 +74,11 @@ internal class DesktopGuidePreviewState {
     /** Stopped after a while with no mouse movement over the guide. */
     var pausedIdle by mutableStateOf(false)
     internal var controller: PlayerEngineController? = null
+    private var lastTouch = 0L
+
+    /** The mouse moved over the page (a plain field: it changes far too often to be observed). */
+    fun touched() { lastTouch = System.currentTimeMillis() }
+    fun idleFor(ms: Long) = System.currentTimeMillis() - lastTouch > ms
 
     fun start(next: LiveChannel) {
         if (channel?.key == next.key) return
@@ -95,10 +101,9 @@ internal class DesktopGuidePreviewState {
 
 /** The 16:9 preview window in the guide's info panel. */
 @Composable
-internal fun DesktopGuidePreviewWindow(state: DesktopGuidePreviewState) {
+internal fun DesktopGuidePreviewWindow(state: DesktopGuidePreviewState, shape: Shape = RoundedCornerShape(10.dp), modifier: Modifier = Modifier.fillMaxHeight()) {
     val tokens = MaterialTheme.nuvio
-    val shape = RoundedCornerShape(10.dp)
-    Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(shape).background(Color.Black)
+    Box(modifier.aspectRatio(16f / 9f).clip(shape).background(Color.Black)
         .testTag("desktop-tv-guide-preview"), contentAlignment = Alignment.Center) {
         val channel = state.channel
         var request by androidx.compose.runtime.remember(channel?.key) { mutableStateOf<LivePlayRequest?>(null) }

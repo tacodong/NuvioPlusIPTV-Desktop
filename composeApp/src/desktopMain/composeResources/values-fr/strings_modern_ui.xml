@@ -151,6 +151,7 @@
     <string name="mui_follow">Suivre</string>
     <string name="mui_guide">Guide</string>
     <string name="mui_hide_category">Masquer la catégorie</string>
+    <string name="mui_live_matches">Matchs en direct</string>
     <string name="mui_longer_recording">Enregistrement plus long</string>
     <string name="mui_move_left">Déplacer à gauche</string>
     <string name="mui_move_right">Déplacer à droite</string>
@@ -170,4 +171,5 @@
     <string name="mui_tables">Classements</string>
     <string name="mui_top_bar">Barre du haut</string>
     <string name="mui_top_bar_hint">OK ajoute ou retire un bouton de la barre. Maintenez OK sur un sport de la barre pour le déplacer.</string>
+    <string name="mui_upcoming_events">Événements à venir</string>
 </resources>

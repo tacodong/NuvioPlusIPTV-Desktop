@@ -99,7 +99,8 @@ internal fun MuiTheme(content: @Composable () -> Unit) {
     // The app's own font: every Text in the redesigned screens and their menus inherits it.
     val family = MaterialTheme.typography.bodyMedium.fontFamily
     androidx.compose.material3.ProvideTextStyle(
-        androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontFamily = family)),
+        // The font's own line height, as on TV: the app theme's body style would push stacked lines apart.
+        androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = family, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified),
         content,
     )
 }

@@ -63,6 +63,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.FiberManualRecord
@@ -136,6 +138,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.livetv_recordings
+import nuvio.composeapp.generated.resources.livetv_settings
+import nuvio.composeapp.generated.resources.livetv_ui_multiview
+import nuvio.composeapp.generated.resources.livetv_update_now
+import com.nuvio.app.features.livetv.multiview.isMultiviewSupported
 import nuvio.composeapp.generated.resources.livetv_guide_check_action
 import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.action_play
@@ -212,6 +218,9 @@ fun LiveTvGuideScreen(
     onOpenTitle: ((type: String, tmdbId: Int, title: String) -> Unit)? = null,
     /** Recordings, from the wide desktop guide's info panel (null: no button). */
     onOpenRecordings: (() -> Unit)? = null,
+    /** The Modern guide's Tools drawer (null: not listed there). */
+    onOpenSettings: (() -> Unit)? = null,
+    onOpenMultiview: (() -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     val modern = platformLiveTvModernChrome
@@ -251,15 +260,17 @@ fun LiveTvGuideScreen(
     val profileId by LiveTvPreferences.activeProfile.collectAsStateWithLifecycle()
     val allowAll = settings.showAllChannelsGroup || sections.isEmpty()
     var compactGroupId by rememberSaveable(profileId) {
-        mutableStateOf(LiveTvPreferences.currentUserState().lastGroupId.takeIf { settings.rememberLastGroup })
+        mutableStateOf(LiveTvOpening.group(settings.openGroup) { LiveTvPreferences.currentUserState().lastGroupId })
     }
     fun selectCompactGroup(id: String) {
         compactGroupId = id
         if (settings.rememberLastGroup) LiveTvPreferences.setLastGroup(id)
     }
     val groupPreference = if (desktopGuide) remember { GuideGroupPreference() } else null
-    var rememberedGroupId by remember(groupPreference, profileId, playlistId) {
-        mutableStateOf(groupPreference?.load(profileId, playlistId))
+    if (modernGuide != null) LaunchedEffect(Unit) { LiveTvOpening.rememberTab(guide = true) }
+    // Saved, so coming back from a channel stays in the group you were in even when the guide opens on another one.
+    var rememberedGroupId by rememberSaveable(profileId, playlistId) {
+        mutableStateOf(LiveTvOpening.group(settings.openGroup) { groupPreference?.load(profileId, playlistId) })
     }
     val guideGroups = remember(sections, desktopGuide) { if (desktopGuide) sections.map { it.group } else emptyList() }
     val selectedGroupId = when {
@@ -569,7 +580,7 @@ fun LiveTvGuideScreen(
                 modifier = Modifier.padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s4).then(if (wide) Modifier.widthIn(max = 420.dp) else Modifier),
             )
         }
-        if (!desktopGuide || (searching && modernSearch == null) || (!searching && (languageActive || coverageActive))) Row(
+        if (!desktopGuide || (searching && modernSearch == null) || (modern == null && !searching && (languageActive || coverageActive))) Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s6),
             horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
         ) {
@@ -667,14 +678,21 @@ fun LiveTvGuideScreen(
     val root = modifier.fillMaxSize().statusBarsPadding().liveTvSideInsets()
     if (modern != null) {
         val actions = buildList {
-            add(LiveTvModernAction(if (searching) Icons.Filled.Close else Icons.Filled.Search, stringResource(Res.string.livetv_search_hint)) {
+            add(LiveTvModernAction(if (searching) Icons.Filled.Close else Icons.Filled.Search, stringResource(Res.string.livetv_search_hint), LiveTvModernAction.SEARCH) {
                 searching = !searching; if (!searching) query = ""
             })
-            add(LiveTvModernAction(Icons.Filled.Tune, stringResource(Res.string.livetv_guide_filters)) { showFilters = true })
+            add(LiveTvModernAction(Icons.Filled.Tune, stringResource(Res.string.livetv_guide_filters), LiveTvModernAction.FILTERS) { showFilters = true })
             if (channels.isNotEmpty() && !(searching && searchShows)) {
                 add(LiveTvModernAction(Icons.Filled.Checklist, stringResource(Res.string.livetv_select_channels)) { selectingCopyChannels = true })
             }
-            onOpenRecordings?.let { add(LiveTvModernAction(Icons.Filled.FiberManualRecord, stringResource(Res.string.livetv_recordings), it)) }
+            onOpenSettings?.let { add(LiveTvModernAction(Icons.Filled.Settings, stringResource(Res.string.livetv_settings), LiveTvModernAction.SETTINGS, it)) }
+            onOpenRecordings?.let { add(LiveTvModernAction(Icons.Filled.FiberManualRecord, stringResource(Res.string.livetv_recordings), LiveTvModernAction.RECORDINGS, it)) }
+            if (isMultiviewSupported) onOpenMultiview?.let {
+                add(LiveTvModernAction(Icons.Filled.Dashboard, stringResource(Res.string.livetv_ui_multiview), LiveTvModernAction.MULTIVIEW, it))
+            }
+            if (state.hasSources) add(LiveTvModernAction(Icons.Filled.Schedule, stringResource(Res.string.livetv_update_now), LiveTvModernAction.REFRESH) {
+                LiveTvRepository.refreshAll(force = true)
+            })
         }
         modern.Render(root, true, onBack, actions, emptyList(), if (searching) ({ searching = false; query = "" }) else null,
             detail != null || channelActions != null || selectingCopyChannels || showFilters || stationToCheck != null, content)

@@ -92,7 +92,7 @@ private fun SpotlightCard(
         if (two) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (LocalSportsArtwork.current) MuiTeamLogo(sides[0].team, 66.dp) else LocalSportsCrest.current?.invoke(sides[0].team, 66.dp)
-                MuiText(if (ev.hasScore && !hideScores) "${sides[0].score} – ${sides[1].score}" else "vs", size = 38, weight = FontWeight.Black)
+                MuiText(if (ev.hasScore && !hideScores) "${sides[0].score} – ${sides[1].score}" else "vs", size = 38, weight = FontWeight.Normal)
                 if (LocalSportsArtwork.current) MuiTeamLogo(sides[1].team, 66.dp) else LocalSportsCrest.current?.invoke(sides[1].team, 66.dp)
             }
         }
@@ -141,7 +141,7 @@ internal fun SpotlightTable(ev: SportsEvent, st: Standings, follows: SportsFollo
         rows.forEach { r ->
             val shade = isGame(r) || isMine(r)
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (shade) Mui.accent.copy(alpha = 0.16f) else Color.Transparent).height(23.dp).padding(horizontal = 8.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (shade) Color.White.copy(alpha = 0.16f) else Color.Transparent).height(23.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MuiText("${r.pos}", size = 14, color = if (shade) Mui.Text else Mui.Dim, modifier = Modifier.width(26.dp))
@@ -178,17 +178,10 @@ internal fun MuiMyNowPlaying(
     }
 }
 
-/** Keep both opponents visible even when there are more places between them than fit in the panel. */
+/** A contiguous table window, beginning one place above the higher-ranked opponent. */
 internal fun <T> spotlightWindow(rows: List<T>, marked: List<Int>, count: Int = 5): List<T> {
     if (rows.size <= count) return rows
-    val required = marked.distinct().filter { it in rows.indices }.sorted().take(count)
-    if (required.isEmpty()) return rows.take(count)
-    val first = required.first()
-    val last = required.last()
-    if (last - first < count) {
-        val start = (first - 1).coerceAtLeast(last - count + 1).coerceIn(0, rows.size - count)
-        return rows.subList(start, start + count)
-    }
-    return rows.indices.sortedWith(compareBy<Int> { i -> required.minOf { kotlin.math.abs(it - i) } }.thenBy { it })
-        .take(count).sorted().map(rows::get)
+    val first = marked.filter { it in rows.indices }.minOrNull() ?: return rows.take(count)
+    val start = (first - 1).coerceIn(0, rows.size - count)
+    return rows.subList(start, start + count)
 }

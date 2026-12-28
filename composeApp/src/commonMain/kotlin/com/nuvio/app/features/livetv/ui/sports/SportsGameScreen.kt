@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -322,6 +323,8 @@ internal data class SportsGameChannel(
     val hideScores: Boolean,
     val onPlay: () -> Unit,
     val onMenu: (() -> Unit)?,
+    val now: Long = 0L,
+    val live: Boolean = false,
 )
 
 internal data class SportsGameRecording(
@@ -365,6 +368,7 @@ internal data class SportsGamePageData(
     val scoreDelaySeconds: Int = 0,
     val onScoreDelay: ((Int) -> Unit)? = null,
     val fixMatch: (@Composable (SportsGameFixRenderer) -> Unit)? = null,
+    val bestFirst: Boolean = false,
     val details: LazyListScope.(GameTab, SportsGameWatchRows) -> Unit,
 )
 
@@ -386,11 +390,14 @@ fun SportsGameScreen(
     active: Boolean = true,
     /** Where Back goes (desktop's game page names it, as TV's does). */
     backLabel: String = "Sports",
+    embeddedInSportsHub: Boolean = false,
 ) {
     val tokens = MaterialTheme.nuvio
     val repo = SportsRepository
-    LaunchedEffect(Unit) { repo.start(); repo.setViewing(true) }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { repo.setViewing(false) } }
+    if (!embeddedInSportsHub) {
+        LaunchedEffect(Unit) { repo.start(); repo.setViewing(true) }
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { repo.setViewing(false) } }
+    }
     val known by repo.listingKnown.collectAsStateWithLifecycle()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val events by repo.events.collectAsStateWithLifecycle()
@@ -400,7 +407,12 @@ fun SportsGameScreen(
     val ev = remember(events, known, shownId) {
         events.firstOrNull { it.id == shownId } ?: known.firstOrNull { it.id == shownId } ?: repo.eventById(shownId)
     }
-    Column(modifier = modifier.fillMaxSize().background(tokens.colors.background).statusBarsPadding().liveTvSideInsets()) {
+    if (embeddedInSportsHub && ev == null) {
+        LaunchedEffect(shownId) { onBack() }
+        return
+    }
+    val frame = if (embeddedInSportsHub) modifier else modifier.background(tokens.colors.background).statusBarsPadding().liveTvSideInsets()
+    Column(modifier = frame.fillMaxSize()) {
         if (!sportsDesktopSkin || ev == null) NuvioScreenHeader(
             title = ev?.let { SportsCatalog.league(it.leagueId)?.name } ?: stringResource(Res.string.livetv_sports),
             topPadding = MaterialTheme.nuvio.spacing.screenTop,
@@ -1048,13 +1060,19 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
             if (checkEnabled && suggestedRows.isNotEmpty()) {
                 item(key = "channels-checked") { ChannelCheckSummary(suggestedRows.map { probeResults[it.match.channel.key] }, now) }
             }
-            items(displayRows, key = { "c:" + it.match.channel.key }) { row ->
+            val groupSources = modern && displayRows.map { it.match.channel.sourceId }.distinct().size > 1
+            itemsIndexed(displayRows, key = { _, row -> "c:" + row.match.channel.key }) { index, row ->
                 val m = row.match
                 val guide = if (m.channel.sourceId == SportsAddonSource.SOURCE_ID || ev.state == GameState.POST) null else guideLine(ev, m, guideNow[m.channel.key], now, use24h)
                 if (modernRows != null) {
+                    if (groupSources && (index == 0 || displayRows[index - 1].match.channel.sourceId != m.channel.sourceId)) {
+                        Text(m.channel.sourceName.uppercase(), style = MaterialTheme.typography.labelMedium,
+                            color = tokens.colors.textMuted, modifier = Modifier.padding(bottom = 12.dp))
+                    }
                     modernRows.channel(SportsGameChannel(row, guide, probeResults[m.channel.key], m.channel.key == bestKey, hide,
                         onPlay = { actions.onPlay(m.channel, safeTitle.takeUnless { finished }) },
-                        onMenu = if (m.channel.sourceId != SportsAddonSource.SOURCE_ID || mayPreview(m.channel)) ({ channelMenu = m }) else null))
+                        onMenu = if (m.channel.sourceId != SportsAddonSource.SOURCE_ID || mayPreview(m.channel)) ({ channelMenu = m }) else null,
+                        now = now, live = ev.state == GameState.LIVE))
                 } else {
                     SportsChannelRow(
                         row = row, guide = guide, ev = ev,
@@ -1142,6 +1160,7 @@ private fun GameBody(ev: SportsEvent, gameActions: SportsActions, active: Boolea
             fixMatch = if (fixing) ({ modernFix -> FixChannelDialog(ev, ownChannels, onDismiss = { fixing = false }, titleOverride = safeTitle, render = modernFix) }) else null,
             scoreDelaySeconds = settings.scoreDelaySeconds,
             onScoreDelay = { seconds -> repo.updateSettings { it.copy(scoreDelaySeconds = seconds) } },
+            bestFirst = settings.bestChannelFirst,
             details = { selected, rows ->
                 when (selected) {
                     timeline -> mobileMatchTimelineItems(incidents)
