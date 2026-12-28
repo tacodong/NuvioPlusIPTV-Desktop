@@ -1,0 +1,232 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c92d9ea..88ef57e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -14,3 +14,5 @@ project(openvpn)
+ 
+-find_package(PkgConfig REQUIRED)
++if (ENABLE_LZ4 OR ENABLE_LZO OR ENABLE_PKCS11 OR BUILD_TESTING)
++    find_package(PkgConfig REQUIRED)
++endif ()
+ include(CheckSymbolExists)
+@@ -325,3 +327,5 @@ function(add_library_deps target)
+ 
+-        target_link_libraries(${target} PRIVATE -lmbedtls -lmbedx509 -lmbedcrypto)
++        target_link_libraries(${target} PRIVATE "${MBED_LIBRARY_PATH}/libmbedtls.a" "${MBED_LIBRARY_PATH}/libmbedx509.a"
++            "${MBED_LIBRARY_PATH}/libmbedcrypto.a" "${MBED_LIBRARY_PATH}/../3rdparty/everest/libeverest.a"
++            "${MBED_LIBRARY_PATH}/../3rdparty/p256-m/libp256m.a")
+     elseif (${WOLFSSL})
+@@ -414,2 +418,3 @@ add_subdirectory(src/tapctl)
+ set(SOURCE_FILES
++    src/openvpn/crypto_mbedtls_legacy.c
+     ${CMAKE_CURRENT_BINARY_DIR}/config.h
+diff --git a/src/openvpn/forward.c b/src/openvpn/forward.c
+index c1330b4..26eca62 100644
+--- a/src/openvpn/forward.c
++++ b/src/openvpn/forward.c
+@@ -47,2 +47,169 @@
+ 
++/* Point-to-point packet transport for the macOS and Linux user-mode client. The parent
++ * supplies two inherited anonymous pipes. No listening socket, TUN device or routes. */
++#include "fdmisc.h"
++#include <poll.h>
++#include <sys/ioctl.h>
++#include <sys/stat.h>
++
++static int nv_in = -1, nv_out = -1;
++static bool nv_ready;
++
++static int
++nv_pipe(const char *key)
++{
++    const char *value = getenv(key);
++    int fd = value ? atoi(value) : -1;
++    struct stat info;
++    if (fd < 3 || fstat(fd, &info) != 0 || !S_ISFIFO(info.st_mode))
++    {
++        msg(M_FATAL, "Missing private packet pipe");
++    }
++    set_cloexec(fd);
++    return fd;
++}
++
++static void
++nv_write(const void *data, size_t size)
++{
++    const uint8_t *next = data;
++    while (size > 0)
++    {
++        ssize_t count = write(nv_out, next, size);
++        if (count < 0 && errno == EINTR)
++        {
++            continue;
++        }
++        if (count <= 0)
++        {
++            exit(1);
++        }
++        next += count;
++        size -= (size_t)count;
++    }
++}
++
++static void
++nv_read(void *data, size_t size)
++{
++    uint8_t *next = data;
++    while (size > 0)
++    {
++        ssize_t count = read(nv_in, next, size);
++        if (count < 0 && errno == EINTR)
++        {
++            continue;
++        }
++        if (count <= 0)
++        {
++            exit(1);
++        }
++        next += count;
++        size -= (size_t)count;
++    }
++}
++
++/* Only plain resolvers for every name can be honoured. Anything stricter ends the session. */
++static uint32_t
++nv_resolvers(const struct dns_options *dns, uint32_t *resolvers, uint32_t limit)
++{
++    uint32_t count = 0;
++    for (const struct dns_server *server = dns->servers; server; server = server->next)
++    {
++        if (server->domains || server->sni
++            || (server->transport != DNS_TRANSPORT_UNSET && server->transport != DNS_TRANSPORT_PLAIN)
++            || (server->dnssec != DNS_SECURITY_UNSET && server->dnssec != DNS_SECURITY_NO))
++        {
++            msg(M_FATAL, "The requested DNS protection is not supported");
++        }
++        for (size_t i = 0; i < server->addr_count; ++i)
++        {
++            if (server->addr[i].port && server->addr[i].port != 53)
++            {
++                msg(M_FATAL, "Only standard DNS ports are supported");
++            }
++            if (server->addr[i].family == AF_INET && count < limit)
++            {
++                resolvers[count++] = ntohl(server->addr[i].in.a4.s_addr);
++            }
++        }
++    }
++    return count;
++}
++
++void
++nv_poll(struct context *c)
++{
++    if (nv_in < 0)
++    {
++        nv_in = nv_pipe("NUVIO_PACKET_IN");
++        nv_out = nv_pipe("NUVIO_PACKET_OUT");
++    }
++    /* The parent closing its end, or ending, ends this process too. */
++    struct pollfd ready = { .fd = nv_in, .events = POLLIN };
++    int available = 0;
++    if (poll(&ready, 1, 0) < 0 && errno != EINTR)
++    {
++        exit(1);
++    }
++    if (ioctl(nv_in, FIONREAD, &available) != 0
++        || (available == 0 && (ready.revents & (POLLHUP | POLLERR | POLLNVAL))))
++    {
++        exit(1);
++    }
++    if (!c->c2.tls_multi || c->c2.tls_multi->multi_state < CAS_CONNECT_DONE)
++    {
++        if (nv_ready)
++        {
++            exit(1);
++        }
++        return;
++    }
++    if (!nv_ready)
++    {
++        uint32_t resolvers[8];
++        const uint32_t count = nv_resolvers(&c->options.dns_options, resolvers, 8);
++        if (!c->c1.tuntap || !c->c1.tuntap->local || count == 0)
++        {
++            msg(M_FATAL, "Missing tunnel address or resolver");
++        }
++        const uint32_t config[] = { c->c1.tuntap->local, (uint32_t)c->c2.frame.tun_mtu, count };
++        nv_write(config, sizeof(config));
++        nv_write(resolvers, count * sizeof(resolvers[0]));
++        nv_ready = true;
++    }
++    if (c->c2.timeval.tv_sec || c->c2.timeval.tv_usec > 2000)
++    {
++        c->c2.timeval.tv_sec = 0;
++        c->c2.timeval.tv_usec = 2000;
++    }
++    if (available < 4 || c->c2.to_link.len
++        || (c->c2.fragment && fragment_outgoing_defined(c->c2.fragment)))
++    {
++        return;
++    }
++    uint32_t length;
++    nv_read(&length, sizeof(length));
++    if (length < 20 || length > 9000)
++    {
++        exit(1);
++    }
++    c->c2.buf = c->c2.buffers->read_tun_buf;
++    if (!buf_init(&c->c2.buf, c->c2.frame.buf.headroom))
++    {
++        exit(1);
++    }
++    uint8_t *dest = buf_write_alloc(&c->c2.buf, length);
++    if (!dest)
++    {
++        exit(1);
++    }
++    nv_read(dest, length);
++    process_incoming_tun(c, c->c2.link_sockets[0]);
++    if (available > (int)length + 4)
++    {
++        c->c2.timeval.tv_usec = 0;
++    }
++}
++
+ counter_type link_read_bytes_global;  /* GLOBAL */
+@@ -1210,2 +1377,9 @@ process_incoming_link_part2(struct context *c, struct link_socket_info *lsi,
+ 
++        if (nv_ready && c->c2.buf.len > 0)
++        {
++            const uint32_t length = (uint32_t)BLEN(&c->c2.buf);
++            nv_write(&length, sizeof(length));
++            nv_write(BPTR(&c->c2.buf), length);
++        }
++        c->c2.buf.len = 0;
+         buffer_turnover(orig_buf, &c->c2.to_tun, &c->c2.buf, &c->c2.buffers->read_link_buf);
+diff --git a/src/openvpn/openvpn.c b/src/openvpn/openvpn.c
+index 93cb7c1..eecec0b 100644
+--- a/src/openvpn/openvpn.c
++++ b/src/openvpn/openvpn.c
+@@ -39,2 +39,4 @@
+ 
++void nv_poll(struct context *c);
++
+ static bool
+@@ -78,2 +80,4 @@ tunnel_point_to_point(struct context *c)
+ 
++        nv_poll(c);
++
+         /* set up and do the I/O wait */
+@@ -243,2 +247,11 @@ openvpn_main(int argc, char *argv[])
+             options_postprocess(&c.options, c.es);
++            if (!c.options.client || strcmp(c.options.dev, "null") || !c.options.route_noexec
++                || !c.options.ifconfig_noexec)
++            {
++                msg(M_FATAL, "This client requires an isolated interface");
++            }
++            if (getenv("NUVIO_VALIDATE_ONLY"))
++            {
++                return 0;
++            }
+ 
