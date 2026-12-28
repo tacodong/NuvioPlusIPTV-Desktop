@@ -10,6 +10,8 @@ This `desktop` branch follows both projects. homelessbrian's `dev` and Nuvio Des
 - **Live preview (off by default):** click a channel to preview it, muted, in the info panel; click it again for full screen. Turn on **Preview window** under Live TV display. It uses noticeably more CPU, memory and battery while a preview plays.
 - **Sports:** the Android TV app's My Sports and All Events pages, a drawer with each game's details and channels, and a Pick your teams picker (sport, league, teams, search).
 - **External players:** open streams in IINA, VLC, mpv or Infuse. Choose it under Settings → Playback → Player, or hand off a stream that's already playing with the **External** button in the player bar.
+- **NuTube and Music:** GHBarker's desktop pages, played by the app's own player. Turn them on under Settings, NuTube and Music.
+- **Playback VPN:** import a WireGuard or OpenVPN profile under Settings, VPN. It covers this app only, needs no admin password, and stops playback if the tunnel drops. It can also cover playlists, guides and the app's own web requests. External players, torrents, Usenet and hero trailers are blocked while it is on.
 - **Mouse and trackpad:** right-click for channel options, scroll the guide sideways, and swipe or use the arrows on the Home hero.
 - **Lighter on resources:** the guide is kept on disk rather than in memory, and normal (SDR) video is drawn without HDR compositing.
 
@@ -47,8 +49,9 @@ Download the installer for your platform from [Releases](https://github.com/taco
 - Intel Macs (Apple silicon only for now)
 - Signed, notarised builds
 - Setup Sync with TV and phone: homelessbrian's sync service only accepts builds with his app key, which the desktop builds (Mac, Windows and Linux) don't have yet. Move a setup over from TV or phone with Live TV backup export and import instead. Meanwhile, desktop release builds sync through a temporary stand-in, [sync-standin/](sync-standin/README.md): a Cloudflare Worker, set by the `LIVETV_SYNC_URL` repo secret, that keeps an encrypted copy of each setup and only accepts listed accounts. It syncs desktop installs with each other, not with TV or phone; for accounts not on its list, turning Setup Sync on says it isn't available. At cutover the key goes in the `LIVETV_APP_KEY` secret, `LIVETV_SYNC_URL` is removed, the next build syncs with TV and phone, and the stand-in is deleted.
+- The playback VPN on Linux and in this repo's Windows builds (the app code is there, the tunnel helper is only bundled on Mac)
 - Portal (Stalker) channels that need the provider's own authenticated player
 
 ## Building it yourself
 
-The same as Nuvio Desktop: JDK 17, then `./gradlew :composeApp:createDistributable` (the app lands in `composeApp/build/compose/binaries/main/app/`) or `scripts/build-mac-release.sh`, which builds the release `.dmg` with the version set as above. Sign-in needs `NUVIO_SUPABASE_URL` and `NUVIO_SUPABASE_ANON_KEY` in `local.properties`.
+The same as Nuvio Desktop: JDK 17 (and Go, for the playback VPN), then `./gradlew :composeApp:createDistributable` (the app lands in `composeApp/build/compose/binaries/main/app/`) or `scripts/build-mac-release.sh`, which builds the release `.dmg` with the version set as above. Sign-in needs `NUVIO_SUPABASE_URL` and `NUVIO_SUPABASE_ANON_KEY` in `local.properties`.
