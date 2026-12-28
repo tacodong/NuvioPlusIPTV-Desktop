@@ -1379,6 +1379,8 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "deskt
     systemProperty("nuvio.featuresRoot", forkFeaturesDir.dir("features").asFile.absolutePath)
     inputs.dir(forkFeaturesDir.dir("features")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("forkFeatures")
     inputs.dir(forkFeaturesDir.dir("strings")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("forkFeatureStrings")
+    // The saved sign-in is in Java preferences, which the profile folder below does not cover.
+    systemProperty("java.util.prefs.PreferencesFactory", "com.nuvio.app.core.storage.TestPreferences")
     jvmArgs("--add-opens=java.desktop/java.awt.event=ALL-UNNAMED")
     providers.systemProperty("SPORTS_RENDER_DIR").orNull?.let { systemProperty("SPORTS_RENDER_DIR", it) }
     inputs.property("sportsRenderDir", providers.environmentVariable("SPORTS_RENDER_DIR").orElse(""))
