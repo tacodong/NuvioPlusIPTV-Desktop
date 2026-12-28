@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from TV strings_voice_search_languages.xml; the desktop picker uses a dropdown. -->
+<resources>
+    <string name="voice_search_language_auto">স্বয়ংক্রিয়</string>
+    <string name="voice_search_language_device">ডিভাইসের ভাষা</string>
+    <string name="voice_search_languages_title">ভয়েস সার্চের ভাষা</string>
+    <string name="voice_search_languages_subtitle">যে ভাষাগুলিতে আপনি খোঁজেন সেগুলি বেছে নিন।</string>
+    <string name="cd_voice_search_language">ভয়েস সার্চের ভাষা: %1$s</string>
+    <string name="voice_search_language_unsupported">এই ডিভাইস %1$s চিনতে পারে না। অন্য ভাষা বেছে নিন, অথবা ডিভাইসের ভয়েস সেটিংসে এটি যোগ করুন।</string>
+</resources>

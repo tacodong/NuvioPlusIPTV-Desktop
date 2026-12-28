@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from TV strings_voice_search_languages.xml; the desktop picker uses a dropdown. -->
+<resources>
+    <string name="voice_search_language_auto">Auto</string>
+    <string name="voice_search_language_device">Limba dispozitivului</string>
+    <string name="voice_search_languages_title">Limbi pentru căutarea vocală</string>
+    <string name="voice_search_languages_subtitle">Alege limbile în care cauți.</string>
+    <string name="cd_voice_search_language">Limba căutării vocale: %1$s</string>
+    <string name="voice_search_language_unsupported">Acest dispozitiv nu poate recunoaște %1$s. Alege altă limbă sau adaug-o în setările vocale ale dispozitivului.</string>
+</resources>

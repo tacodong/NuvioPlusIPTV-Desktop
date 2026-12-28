@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from TV strings_voice_search_languages.xml; the desktop picker uses a dropdown. -->
+<resources>
+    <string name="voice_search_language_auto">Auto</string>
+    <string name="voice_search_language_device">Enhetens språk</string>
+    <string name="voice_search_languages_title">Språk for talesøk</string>
+    <string name="voice_search_languages_subtitle">Velg språkene du søker på.</string>
+    <string name="cd_voice_search_language">Språk for talesøk: %1$s</string>
+    <string name="voice_search_language_unsupported">Denne enheten kan ikke gjenkjenne %1$s. Velg et annet språk, eller legg det til i enhetens taleinnstillinger.</string>
+</resources>
