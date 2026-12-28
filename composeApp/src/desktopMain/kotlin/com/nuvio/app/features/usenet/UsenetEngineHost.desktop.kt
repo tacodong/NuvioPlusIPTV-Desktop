@@ -1,5 +1,6 @@
 package com.nuvio.app.features.usenet
 
+import com.nuvio.app.features.vpn.WindowsPlaybackVpn
 import com.nuvio.app.core.storage.DesktopCache
 import com.nuvio.app.core.storage.DesktopStorage
 import com.nuvio.app.features.player.desktop.DesktopHostOs
@@ -76,6 +77,8 @@ internal class DesktopUsenetEngineHost : UsenetEngineHost {
     override fun certificates(): List<String> = emptyList()
 
     override fun start(bootstrap: String, mark: (String) -> Unit): String {
+        if (WindowsPlaybackVpn.current().enabled) throw UsenetPreparationException(
+            "Built-in Usenet cannot use the playback VPN.", UsenetPreparationException.Scope.ENGINE)
         val binary = DesktopUsenetEngineBinary.resolve()
         if (binary == null || !binary.canExecute()) {
             throw UsenetPreparationException("The Usenet engine is missing from this build.", UsenetPreparationException.Scope.ENGINE)
@@ -83,6 +86,10 @@ internal class DesktopUsenetEngineHost : UsenetEngineHost {
         val child = ProcessBuilder(binary.absolutePath).start()
         mark("sidecar_spawned")
         process = child
+        if (WindowsPlaybackVpn.current().enabled) {
+            child.destroyForcibly()
+            throw UsenetPreparationException("VPN settings changed.", UsenetPreparationException.Scope.ENGINE)
+        }
         reader.execute { drainQuietly(child.errorStream) }
         // Keep stdin open until stop. When the app exits, even abruptly, the pipe closes and the
         // engine stops on its own.
@@ -98,6 +105,10 @@ internal class DesktopUsenetEngineHost : UsenetEngineHost {
             ready.cancel(true)
             throw e
         }
+    }
+
+    fun stopForPlaybackVpn() {
+        process?.destroyForcibly()
     }
 
     override fun isRunning(): Boolean = process?.isAlive == true

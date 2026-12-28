@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.record
 
+import com.nuvio.app.core.build.DesktopAppCopy
 import com.nuvio.app.features.player.desktop.DesktopHostOs
 import java.io.File
 import java.io.FileOutputStream
@@ -122,14 +123,15 @@ private fun freeAtNearestAncestor(target: File): Long = generateSequence(target)
 
 internal fun desktopRecordingChoices(): List<RecordingStorageChoice> {
     val home = File(System.getProperty("user.home"))
-    val defaultRoot = File(home, "Movies/Nuvio Recordings")
+    val folder = DesktopAppCopy.name("Nuvio Recordings")
+    val defaultRoot = File(home, "Movies/$folder")
     val extra = when (DesktopHostOs.current) {
         DesktopHostOs.MACOS -> File("/Volumes").listFiles().orEmpty()
             .filter { unlinkedEntry(it, true) && it.canWrite() && runCatching {
                 Files.getFileStore(it.toPath()) != Files.getFileStore(it.parentFile.toPath())
             }.getOrDefault(false) }
-            .map { it.name to File(it, "Nuvio Recordings") }
-        else -> listOf("Home folder" to File(home, "Nuvio Recordings"))
+            .map { it.name to File(it, folder) }
+        else -> listOf("Home folder" to File(home, folder))
     }
     return listOf(RecordingStorageChoice("", "", defaultRoot.absolutePath, freeAtNearestAncestor(defaultRoot))) + extra.map { (label, root) ->
         val uuid = UUID.nameUUIDFromBytes(root.absolutePath.toByteArray(Charsets.UTF_8)).toString()

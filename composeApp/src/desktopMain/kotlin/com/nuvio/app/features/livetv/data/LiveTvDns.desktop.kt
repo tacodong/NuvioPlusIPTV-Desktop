@@ -30,6 +30,7 @@ private val xtreamClient by lazy { HttpClient(OkHttp) {
             followSslRedirects(false)
             retryOnConnectionFailure(false)
             dns(ForkDns.provider)
+            addInterceptor(com.nuvio.app.features.vpn.ProviderVpnInterceptor())
         }
     }
 } }

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.record
 
+import com.nuvio.app.features.menubar.TrayMenuModel
 import com.nuvio.app.core.deeplink.isDesktopAppUrl
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.menubar.DesktopMenuBarMode
@@ -77,7 +78,7 @@ internal object DesktopRecordingNotifications {
         item.toast?.let(NuvioToastController::dismiss)
     }
 
-    private fun mainWindow(): Frame? = Window.getWindows().filterIsInstance<Frame>().firstOrNull { it.isVisible && it.title == "Nuvio+IPTV" }
+    private fun mainWindow(): Frame? = Window.getWindows().filterIsInstance<Frame>().firstOrNull { it.isVisible && it.title == TrayMenuModel.APP_NAME }
 
     private fun macNotification(title: String, text: String) {
         // Arguments are data, not interpolated AppleScript. macOS owns delivery and dismissal.

@@ -1,11 +1,12 @@
 package com.nuvio.app.features.usenet
 
+import com.nuvio.app.features.vpn.WindowsPlaybackVpn
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.streams.AddonStreamGroup
 import com.nuvio.app.features.streams.StreamBadgeSettingsRepository
 import com.nuvio.app.features.streams.StreamItem
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -46,8 +47,15 @@ internal actual object UsenetPlatform {
             sizeBadges = { withContext(Dispatchers.Main) { StreamBadgeSettingsRepository.showFileSizeBadgesSnapshot() } },
             streamTemplates = { withContext(Dispatchers.Main) { DebridSettingsRepository.snapshot() } })
     }
+    private val host = lazy { DesktopUsenetEngineHost() }
+    private val protectedPlayback get() = WindowsPlaybackVpn.current().enabled
+
+    fun stopForPlaybackVpn() {
+        if (host.isInitialized()) host.value.stopForPlaybackVpn()
+    }
+
     private val sidecar by lazy {
-        UsenetSidecar(DesktopUsenetEngineHost(), { UsenetRepository.engineSettings() }, unplayable, sourceStats)
+        UsenetSidecar(host.value, { UsenetRepository.engineSettings() }, unplayable, sourceStats)
     }
 
     // Nothing to wait for on the desktop: its storage needs no app context, unlike Android's.
@@ -180,7 +188,7 @@ internal actual object UsenetPlatform {
     }
 
     actual fun prefetch(owner: Any, stream: StreamItem, season: Int?, episode: Int?, profileId: Int) {
-        if (ready) sidecar.prefetch(owner, stream, season, episode, profileId)
+        if (ready && !protectedPlayback) sidecar.prefetch(owner, stream, season, episode, profileId)
     }
 
     actual fun cancelPrefetch(owner: Any) {
@@ -210,7 +218,7 @@ internal actual object UsenetPlatform {
     // The desktop is in the foreground while one of its windows has focus.
     actual fun onAppForegrounded() {
         UsenetSidecar.appForeground = true
-        if (ready && UsenetRepository.isSupported && UsenetRepository.engineSettings().prewarmOnLaunch) sidecar.prewarm()
+        if (ready && !protectedPlayback && UsenetRepository.isSupported && UsenetRepository.engineSettings().prewarmOnLaunch) sidecar.prewarm()
     }
 
     actual fun onAppBackgrounded() {
@@ -284,7 +292,12 @@ internal actual object UsenetPlatform {
 }
 
 internal actual fun createUsenetHttpClient(socketTimeoutMillis: Long, requestTimeoutMillis: Long): HttpClient =
-    HttpClient(CIO) {
+    HttpClient(OkHttp) {
+        engine {
+            preconfigured = okhttp3.OkHttpClient.Builder()
+                .addInterceptor(com.nuvio.app.features.vpn.appWebVpn(redirects = false))
+                .followRedirects(false).followSslRedirects(false).build()
+        }
         expectSuccess = false
         install(HttpTimeout) {
             connectTimeoutMillis = 10_000

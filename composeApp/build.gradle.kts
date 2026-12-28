@@ -134,6 +134,16 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
         val props = Properties()
         localPropertiesFile.asFile.orNull?.takeIf { it.exists() }?.inputStream()?.use { props.load(it) }
 
+        // Every value is optional, but a wrong one would ship an app that can't sign in to Simkl.
+        // The value itself stays out of the message: build logs are public.
+        val simklClientId = props.getProperty("SIMKL_CLIENT_ID", "")
+        if (simklClientId.isNotEmpty() && !Regex("[0-9a-f]{64}").matches(simklClientId)) {
+            throw GradleException(
+                "SIMKL_CLIENT_ID is not a Simkl client ID (64 characters, 0-9 and a-f). " +
+                    "Correct it in local.properties, or in the repository secret for release builds."
+            )
+        }
+
         val outDir = outputDir.get().asFile
         outDir.resolve("com/nuvio/app/core/network").apply {
             mkdirs()
@@ -200,7 +210,7 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
                 |package com.nuvio.app.features.simkl
                 |
                 |object SimklConfig {
-                |    const val CLIENT_ID = "${props.getProperty("SIMKL_CLIENT_ID", "")}"
+                |    const val CLIENT_ID = "$simklClientId"
                 |    const val REDIRECT_URI = "${props.getProperty("SIMKL_REDIRECT_URI", "nuvio://auth/simkl")}"
                 |    const val APP_NAME = "${props.getProperty("SIMKL_APP_NAME", "nuvio")}"
                 |}
@@ -696,6 +706,7 @@ val generateRuntimeConfigs = tasks.register<GenerateRuntimeConfigsTask>("generat
 
 val isMacHost = System.getProperty("os.name").contains("mac", ignoreCase = true)
 val isWindowsHost = System.getProperty("os.name").contains("win", ignoreCase = true)
+val macosSpeechBridgeSource = layout.projectDirectory.file("src/desktopMain/native/macos/speech_bridge.mm")
 val macosPlayerBridgeSource = layout.projectDirectory.file("src/desktopMain/native/macos/player_bridge.mm")
 val macosLibmpvHeaders = layout.projectDirectory.dir("src/desktopMain/native/macos/include")
 fun normalizedMacosArch(value: String): String =
@@ -772,6 +783,7 @@ val macosPlayerBridgeCommand = if (missingMacosPlayerBridgeInputs.isNotEmpty()) 
           -isysroot "${'$'}{SDKROOT}" \
           -mmacosx-version-min=12.0 \
           ${shellQuote(macosPlayerBridgeSourceFile.absolutePath)} \
+          ${shellQuote(macosSpeechBridgeSource.asFile.absolutePath)} \
           -o ${shellQuote(macosPlayerBridgeOutputFile.absolutePath)} \
           -I${shellQuote("$macosPlayerBridgeJavaHome/include")} \
           -I${shellQuote("$macosPlayerBridgeJavaHome/include/darwin")} \
@@ -787,6 +799,9 @@ val macosPlayerBridgeCommand = if (missingMacosPlayerBridgeInputs.isNotEmpty()) 
           -framework Metal \
           -framework Security \
           -framework MediaPlayer \
+          -framework Network \
+          -framework Speech \
+          -framework AVFoundation \
           -lswiftCompatibility56 \
           -lswiftCompatibilityConcurrency \
           -lswiftCompatibilityPacks \
@@ -799,7 +814,7 @@ val macosPlayerBridgeCommand = if (missingMacosPlayerBridgeInputs.isNotEmpty()) 
 val buildMacosPlayerBridge = tasks.register<Exec>("buildMacosPlayerBridge") {
     notCompatibleWithConfigurationCache("Builds a host-local player bridge against the bundled macOS libmpv runtime.")
     enabled = isMacHost
-    inputs.file(macosPlayerBridgeSource)
+    inputs.files(macosPlayerBridgeSource, macosSpeechBridgeSource)
     inputs.file(bundledMacosLibmpvDylib)
     inputs.dir(macosLibmpvHeaders)
     outputs.file(macosPlayerBridgeOutput)
@@ -849,11 +864,11 @@ val windowsPlayerBridgeArch = when (System.getProperty("os.arch").lowercase()) {
     "x86" -> "x86"
     else -> "x64"
 }
+val windowsSpeechBridgeSource = layout.projectDirectory.file("src/desktopMain/native/windows/speech_bridge.cpp")
 val windowsPlayerBridgeSource = layout.projectDirectory.file("src/desktopMain/native/windows/player_bridge.cpp")
 val windowsPlayerBridgeOutput = layout.buildDirectory.file("native/windows/player_bridge.dll")
 val windowsPlayerBridgeImportLib = layout.buildDirectory.file("native/windows/player_bridge.lib")
 val windowsPlayerBridgePdb = layout.buildDirectory.file("native/windows/player_bridge.pdb")
-val windowsPlayerBridgeObj = layout.buildDirectory.file("native/windows/player_bridge.obj")
 val windowsPlayerBridgeScript = layout.buildDirectory.file("native/windows/build-player-bridge.bat")
 val windowsPlayerRuntimeOutput = layout.buildDirectory.dir("native/windows-runtime")
 if (isWindowsHost) {
@@ -929,7 +944,6 @@ val windowsPlayerBridgeCommand = if (missingWindowsPlayerBridgeInputs.isNotEmpty
     val outputFile = windowsPlayerBridgeOutput.get().asFile
     val importLibFile = windowsPlayerBridgeImportLib.get().asFile
     val pdbFile = windowsPlayerBridgePdb.get().asFile
-    val objFile = windowsPlayerBridgeObj.get().asFile
     val javaIncludeDir = File(windowsPlayerBridgeJavaHome, "include")
     val javaWin32IncludeDir = File(javaIncludeDir, "win32")
     val compileCommand = listOf(
@@ -944,10 +958,11 @@ val windowsPlayerBridgeCommand = if (missingWindowsPlayerBridgeInputs.isNotEmpty
         "/DWIN32_LEAN_AND_MEAN",
         "/permissive-",
         cmdQuote(sourceFile.absolutePath),
+        cmdQuote(windowsSpeechBridgeSource.asFile.absolutePath),
         "/I${cmdQuote(javaIncludeDir.absolutePath)}",
         "/I${cmdQuote(javaWin32IncludeDir.absolutePath)}",
         "/I${cmdQuote(windowsWebView2IncludeDir.absolutePath)}",
-        "/Fo${cmdQuote(objFile.absolutePath)}",
+        "/Fo${cmdQuote(outputFile.parentFile.absolutePath.replace('\\', '/') + "/")}",
         "/Fd${cmdQuote(pdbFile.absolutePath)}",
         "/Fe${cmdQuote(outputFile.absolutePath)}",
         "/link",
@@ -956,6 +971,7 @@ val windowsPlayerBridgeCommand = if (missingWindowsPlayerBridgeInputs.isNotEmpty
         "/IMPLIB:${cmdQuote(importLibFile.absolutePath)}",
         cmdQuote(windowsWebView2LoaderLib.absolutePath),
         "Ole32.lib",
+        "windowsapp.lib",
         "User32.lib",
         "Gdi32.lib",
         "Dwmapi.lib",
@@ -1009,7 +1025,7 @@ fun windowsCompilerCommand(compileCommand: String, script: File): List<String> {
 val buildWindowsPlayerBridge = tasks.register<Exec>("buildWindowsPlayerBridge") {
     notCompatibleWithConfigurationCache("Builds a host-local player bridge against WebView2 and libmpv for Windows.")
     enabled = isWindowsHost
-    inputs.file(windowsPlayerBridgeSource)
+    inputs.files(windowsPlayerBridgeSource, windowsSpeechBridgeSource)
     if (windowsWebView2IncludeDir.exists()) {
         inputs.dir(windowsWebView2IncludeDir)
     }
@@ -1019,7 +1035,12 @@ val buildWindowsPlayerBridge = tasks.register<Exec>("buildWindowsPlayerBridge") 
     outputs.file(windowsPlayerBridgeOutput)
     outputs.file(windowsPlayerBridgeImportLib)
     outputs.file(windowsPlayerBridgePdb)
-    onlyIf { !windowsPlayerBridgeOutput.get().asFile.exists() }
+    // Reuse an existing DLL unless a bridge source is newer (the speech bridge joined the same DLL).
+    onlyIf {
+        val output = windowsPlayerBridgeOutput.get().asFile
+        !output.exists() || listOf(windowsPlayerBridgeSource, windowsSpeechBridgeSource)
+            .any { it.asFile.lastModified() > output.lastModified() }
+    }
     commandLine(windowsPlayerBridgeCommand)
 }
 
@@ -1153,6 +1174,46 @@ val prepareMacosPlayerAppResources = tasks.register<Sync>("prepareMacosPlayerApp
         filePermissions { unix("rwxr-xr-x") }
     }
     into(macosPlayerAppResourcesRoot.map { it.dir("macos/native/macos") })
+}
+
+// ---- Playback VPN helper (macOS) ----
+// The app runs without it, and then says the VPN is unavailable. A DMG may not be built that way.
+val vpnToolsOutput = layout.buildDirectory.dir("native/macos-vpn-tools")
+val isMacosPackagingRequested = requestedGradleTasks.any { "dmg" in it || "distributable" in it }
+val hasGoToolchain = (System.getenv("PATH").orEmpty().split(File.pathSeparator) + listOf("/opt/homebrew/bin", "/usr/local/go/bin", "/usr/local/bin"))
+    .any { File(it, "go").canExecute() }
+val buildMacosVpnTools = tasks.register<Exec>("buildMacosVpnTools") {
+    notCompatibleWithConfigurationCache("Builds host-local VPN tools with Go and CMake.")
+    enabled = isMacHost && (hasGoToolchain || isMacosPackagingRequested)
+    inputs.files(rootProject.fileTree("vpn-android") {
+        include("native/**", "openvpn/desktop/**", "openvpn/windows/**", "openvpn2/desktop/**", "ci/build-desktop-vpn.sh")
+        exclude("**/*_test.go")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(vpnToolsOutput)
+    commandLine(rootProject.file("vpn-android/ci/build-desktop-vpn.sh").absolutePath, vpnToolsOutput.get().asFile.absolutePath)
+}
+val prepareMacosVpnTools = tasks.register<Sync>("prepareMacosVpnTools") {
+    enabled = isMacHost
+    dependsOn(buildMacosVpnTools)
+    from(vpnToolsOutput)
+    into(macosPlayerAppResourcesRoot.map { it.dir("macos/vpn-tools") })
+}
+prepareMacosPlayerAppResources.configure { dependsOn(prepareMacosVpnTools) }
+
+// Packaging copies resources without their execute permission, and macOS then refuses to start them.
+// The permission is not part of the signature, so it can be restored on the signed app.
+if (isMacHost) {
+    tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }.configureEach {
+        val apps = layout.buildDirectory.dir("compose/binaries/${if ("Release" in name) "main-release" else "main"}/app")
+        doLast {
+            val programs = apps.get().asFile.listFiles { file -> file.extension == "app" }.orEmpty().flatMap { app ->
+                listOf("vpn-tools/nuvio-wireguard", "vpn-tools/nuvio-openvpn2", "native/macos/nuvio-usenet")
+                    .map { app.resolve("Contents/app/resources/$it") }.filter(File::isFile)
+            }
+            check(programs.isNotEmpty()) { "No bundled programs found in ${apps.get().asFile}" }
+            programs.forEach { check(it.setExecutable(true, false)) { "Could not make $it executable" } }
+        }
+    }
 }
 
 tasks.withType<Jar>().configureEach {
@@ -1344,6 +1405,8 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "deskt
     systemProperty("nuvio.featuresRoot", forkFeaturesDir.dir("features").asFile.absolutePath)
     inputs.dir(forkFeaturesDir.dir("features")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("forkFeatures")
     inputs.dir(forkFeaturesDir.dir("strings")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("forkFeatureStrings")
+    // The saved sign-in is in Java preferences, which the profile folder below does not cover.
+    systemProperty("java.util.prefs.PreferencesFactory", "com.nuvio.app.core.storage.TestPreferences")
     jvmArgs("--add-opens=java.desktop/java.awt.event=ALL-UNNAMED")
     providers.systemProperty("SPORTS_RENDER_DIR").orNull?.let { systemProperty("SPORTS_RENDER_DIR", it) }
     inputs.property("sportsRenderDir", providers.environmentVariable("SPORTS_RENDER_DIR").orElse(""))
@@ -1351,6 +1414,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "deskt
     doFirst {
         val profile = Files.createTempDirectory(temporaryDir.toPath(), "profile-").toFile()
         systemProperty("user.home", profile.absolutePath)
+        systemProperty("nuvio.secrets.keyfile", profile.resolve("secrets.key").absolutePath)
         environment("HOME", profile.absolutePath)
         environment("XDG_CONFIG_HOME", profile.resolve("config").absolutePath)
         environment("XDG_CACHE_HOME", profile.resolve("cache").absolutePath)
@@ -1561,6 +1625,10 @@ kotlin {
                 implementation(libs.ksoup)
                 implementation(libs.sentry.jvm)
                 implementation(libs.jna)
+                implementation("net.java.dev.jna:jna-platform:${libs.versions.jna.get()}")
+                // NuTube sign-in and Music listening-party codes, and the playback VPN's profiles.
+                implementation("com.google.zxing:core:3.5.3")
+                implementation(project(":vpn-core"))
                 implementation(libs.dbus.java.core)
                 implementation(libs.dbus.java.transport.native.unixsocket)
                 implementation(files("libs/nuvio-engine-jvm-0.1.9.jar"))
@@ -1653,6 +1721,8 @@ compose.desktop {
         javaHome = desktopLauncher.get().metadata.installationPath.asFile.absolutePath
         mainClass = "com.nuvio.app.MainKt"
         val smokePlayerUrl = providers.gradleProperty("nuvio.desktop.smokePlayerUrl").orNull
+        // A test app that runs beside the installed one and shares nothing with it. See DesktopAppCopy.
+        val testCopy = providers.gradleProperty("nuvio.desktop.testCopy").orNull == "true"
             ?: System.getenv("NUVIO_DESKTOP_SMOKE_PLAYER_URL")
         jvmArgs += listOfNotNull(
             "-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua",
@@ -1687,12 +1757,13 @@ compose.desktop {
             // ids). Sharing their contents cut the live heap from 158 to 100 MB on a Mac.
             "-XX:+UseStringDeduplication",
             smokePlayerUrl?.takeIf { it.isNotBlank() }?.let { "-Dnuvio.desktop.smokePlayerUrl=$it" },
+            "-Dnuvio.desktop.testCopy=true".takeIf { testCopy },
         )
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             if (isLinuxHost) targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
-            packageName = "Nuvio+IPTV"
+            packageName = if (testCopy) "Nuvio+IPTV Test" else "Nuvio+IPTV"
             packageVersion = desktopReleasePackageVersion
             vendor = "Nuvio Media"
             if (isMacHost) {
@@ -1711,10 +1782,15 @@ compose.desktop {
                 "jdk.unsupported",
             )
             macOS {
-                bundleID = "com.nuvio.iptv.desktop"
+                bundleID = if (testCopy) "com.nuvio.iptv.desktop.test" else "com.nuvio.iptv.desktop"
                 iconFile.set(project.file("src/desktopMain/resources/icons/nuvio-app-icon-transparent.icns"))
                 infoPlist {
                     extraKeysRawXml = """
+                        <key>NSMicrophoneUsageDescription</key>
+                        <string>Nuvio uses the microphone when you start voice search.</string>
+                        <key>NSSpeechRecognitionUsageDescription</key>
+                        <string>Nuvio uses speech recognition to turn your voice into a search query.</string>
+                    """.trimIndent() + if (testCopy) "" else "\n" + """
                         <key>CFBundleURLTypes</key>
                         <array>
                             <dict>
@@ -1730,6 +1806,7 @@ compose.desktop {
                     """.trimIndent()
                 }
                 if (macosSigningIdentity != null) {
+                    entitlementsFile.set(project.file("src/desktopMain/native/macos/entitlements.plist"))
                     signing {
                         sign.set(true)
                         identity.set(macosSigningIdentity)

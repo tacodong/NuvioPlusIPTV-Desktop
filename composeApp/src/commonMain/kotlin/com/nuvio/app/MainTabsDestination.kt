@@ -223,6 +223,15 @@ internal fun MainTabsDestination(
                 label = moreLabel,
             ) else null,
         )
+        val desktopMediaItems = desktopMediaPages().map { page ->
+            FloatingNavigationItem(
+                selected = pageSelected(page),
+                focusKey = page.id,
+                onClick = { MediaPages.open(page.mediaTarget) },
+                icon = page.vector,
+                label = pageLabels.getValue(page),
+            )
+        }
         val legacyNavigationItems = listOfNotNull(
             FloatingNavigationItem(
                 selected = mediaShowing == null && selectedTab == AppScreenTab.Home,
@@ -259,6 +268,7 @@ internal fun MainTabsDestination(
                 icon = Icons.Filled.EmojiEvents,
                 label = sportsLabel,
             ) else null,
+            *desktopMediaItems.toTypedArray(),
             FloatingNavigationItem(
                 selected = mediaShowing == null && selectedTab == AppScreenTab.Settings,
                 focusKey = AppScreenTab.Settings.navigationFocusKey,

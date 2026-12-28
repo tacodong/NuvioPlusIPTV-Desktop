@@ -126,7 +126,11 @@ internal object DesktopMenuBarMode {
         if (store.getBoolean(EXPLAINED_KEY) == true) return
         store.putBoolean(EXPLAINED_KEY, true)
         val where = if (DesktopHostOs.current == DesktopHostOs.MACOS) "the menu bar" else "the system tray"
-        val why = if (work.recordings.isNotEmpty() || work.writers > 0) "to finish your recordings" else "for your recordings and reminders"
+        val why = when {
+            work.recordings.isNotEmpty() || work.writers > 0 -> "to finish your recordings"
+            work.musicTransfers && work.upcoming.isEmpty() -> "to finish your music transfers"
+            else -> "for your recordings and reminders"
+        }
         RecordingPlatform.notify("menubar-explained", TrayMenuModel.APP_NAME, "${TrayMenuModel.APP_NAME} is still running in $where $why.")
     }
 

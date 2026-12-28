@@ -39,6 +39,7 @@ import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.features.player.PlayerSettingsRepository
+import com.nuvio.app.features.search.voiceSearchAvailable
 import com.nuvio.app.isDesktop
 import com.nuvio.app.features.usenet.UsenetRepository
 import com.nuvio.app.isIos
@@ -265,6 +266,16 @@ internal fun settingsSearchEntries(
         title = contentDiscoveryPage,
         description = stringResource(Res.string.compose_settings_root_content_discovery_description),
     )
+    if (voiceSearchAvailable) {
+        addRow(
+            page = SettingsPage.ContentDiscovery,
+            key = "voice-search-languages",
+            title = stringResource(Res.string.voice_search_languages_title),
+            description = stringResource(Res.string.voice_search_languages_subtitle),
+            pageLabel = contentDiscoveryPage,
+            section = stringResource(Res.string.settings_content_discovery_section_search),
+        )
+    }
     addRow(
         page = SettingsPage.ContentDiscovery,
         key = "recent-searches",

@@ -347,7 +347,8 @@ private fun SimklProviderCard(
             if (usesPinFlow) Res.string.settings_simkl_open_pin else Res.string.settings_simkl_open_login,
         ),
         authorizationCode = uiState.pendingPinUserCode.takeIf { usesPinFlow },
-        approvalUrl = uiState.pendingPinVerificationUrl,
+        // The button opens the address with the code filled in; the card shows the short one to type.
+        approvalUrl = uiState.pendingPinVerificationUrl?.substringBefore('?'),
         approvalCodeCopiedMessage = stringResource(Res.string.settings_simkl_pin_code_copied),
         disconnectLabel = stringResource(Res.string.settings_simkl_disconnect),
         syncLabel = stringResource(Res.string.settings_simkl_sync_now),

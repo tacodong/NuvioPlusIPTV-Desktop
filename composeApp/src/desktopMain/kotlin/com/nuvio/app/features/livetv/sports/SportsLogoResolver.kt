@@ -63,7 +63,7 @@ internal object SportsLogoResolver {
     private const val MAX_BYTES = 1_500_000
 
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
+        OkHttpClient.Builder().addInterceptor(com.nuvio.app.features.vpn.appWebVpn()).connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
             .callTimeout(25, TimeUnit.SECONDS).followRedirects(true).build()
     }
 

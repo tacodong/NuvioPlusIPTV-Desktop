@@ -82,6 +82,7 @@ import com.nuvio.app.core.ui.nuvioFocusBorder
 import com.nuvio.app.core.ui.nuvioTrackTopBarFocus
 import com.nuvio.app.controller.ControllerFocusZone
 import com.nuvio.app.controller.controllerFocusable
+import com.nuvio.app.features.livetv.ui.MediaPages
 import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.cloud.CloudLibraryFile
 import com.nuvio.app.features.cloud.CloudLibraryItem
@@ -851,7 +852,9 @@ internal fun DesktopHoverSidebar(
             }
             val visibleTabs = desktopNavigationTabs.size -
                 (if (showLiveTvTab) 0 else 1) - (if (showSportsTab) 0 else 1)
-            val navColumnHeight = DesktopSidebarItemHeight * visibleTabs
+            val mediaPages = desktopMediaPages()
+            val mediaShowing by MediaPages.showing.collectAsStateWithLifecycle()
+            val navColumnHeight = DesktopSidebarItemHeight * (visibleTabs + mediaPages.size)
             val profileStackMaxHeight = (maxHeight - profileStackTop - navColumnHeight - DesktopSidebarProfileStackNavGap)
                 .coerceAtLeast(DesktopSidebarItemHeight)
             val centeredNavTop = ((maxHeight - navColumnHeight) / 2).coerceAtLeast(0.dp)
@@ -980,6 +983,22 @@ internal fun DesktopHoverSidebar(
                         onClick = { selectTab(AppScreenTab.Sports) },
                     ) { color ->
                         Icon(Icons.Filled.EmojiEvents, label, Modifier.size(DesktopSidebarIconSize), tint = color)
+                    }
+                }
+                mediaPages.forEach { page ->
+                    val label = page.label()
+                    val target = page.mediaTarget
+                    DesktopSidebarItem(
+                        id = "sidebar_${page.id}",
+                        label = label,
+                        selected = mediaShowing == target,
+                        expanded = sidebarExpanded,
+                        onClick = {
+                            onProfileStackVisibleChange(false)
+                            MediaPages.open(target)
+                        },
+                    ) { color ->
+                        Icon(page.vector, label, Modifier.size(DesktopSidebarIconSize), tint = color)
                     }
                 }
                 DesktopSidebarItem(

@@ -8,7 +8,6 @@ import com.nuvio.app.features.tracking.TrackingProviderDescriptor
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
-import io.ktor.http.encodeURLParameter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -420,13 +419,11 @@ object SimklAuthRepository : TrackingAuthProvider {
 
     private suspend fun requestPinAuthorization(generation: Long) {
         val response = try {
-            SimklApi.client.execute(
-                SimklApiRequest(
-                    method = SimklHttpMethod.GET,
-                    path = "/oauth/pin",
-                    requiresAuthentication = false,
-                    retryPolicy = SimklRetryPolicy.NEVER,
-                ),
+            tokenEngine.execute(
+                method = "POST",
+                url = SIMKL_DEVICE_URL,
+                headers = simklTokenRequestHeaders(),
+                body = encodeSimklForm(simklDeviceCodeForm(SimklConfig.CLIENT_ID)),
             )
         } catch (error: CancellationException) {
             throw error
@@ -437,9 +434,10 @@ object SimklAuthRepository : TrackingAuthProvider {
         if (profileGeneration != generation) return
 
         val now = SimklPlatformClock.nowEpochMs()
-        val pending = response
-            ?.let { runCatching { json.decodeFromString<SimklPinResponse>(it.body) }.getOrNull() }
-            ?.toPendingAuthorization(now)
+        val pending = response?.let { parseSimklDeviceCodeResponse(it.status, it.body, now, json) }
+        if (response != null && pending == null) {
+            log.w { "Simkl did not issue a sign-in code: status=${response.status}" }
+        }
         if (pending == null) {
             clearPendingAuthorization()
             persistMetadata()
@@ -451,6 +449,7 @@ object SimklAuthRepository : TrackingAuthProvider {
         storedState = storedState.copy(
             pendingAuthorizationState = null,
             pendingAuthorizationStartedAtEpochMs = now,
+            pendingPinDeviceCode = pending.deviceCode,
             pendingPinUserCode = pending.userCode,
             pendingPinVerificationUrl = pending.verificationUrl,
             pendingPinIntervalSeconds = pending.intervalSeconds,
@@ -472,89 +471,65 @@ object SimklAuthRepository : TrackingAuthProvider {
             return
         }
         if (pinPollingJob?.isActive == true) return
-        val userCode = storedState.pendingPinUserCode ?: return
+        val deviceCode = storedState.pendingPinDeviceCode ?: return
         val generation = profileGeneration
         pinPollingJob = scope.launch {
-            pollPinAuthorization(userCode, generation)
+            pollPinAuthorization(deviceCode, generation)
         }
     }
 
     private suspend fun pollPinAuthorization(
-        userCode: String,
+        deviceCode: String,
         generation: Long,
     ) {
-        val intervalSeconds = storedState.pendingPinIntervalSeconds?.coerceAtLeast(1) ?: 5
-        while (isCurrentPinAuthorization(userCode, generation)) {
-            if (isSimklPinAuthorizationExpired(
-                    expiresAtEpochMs = storedState.pendingPinExpiresAtEpochMs,
-                    nowEpochMs = SimklPlatformClock.nowEpochMs(),
-                )
-            ) {
-                expirePinAuthorization()
-                return
+        val result = awaitSimklPinApproval(
+            intervalSeconds = storedState.pendingPinIntervalSeconds ?: return,
+            expiresAtEpochMs = storedState.pendingPinExpiresAtEpochMs ?: return,
+            nowEpochMs = SimklPlatformClock::nowEpochMs,
+            sleep = { delayMs -> delay(delayMs) },
+            isCurrent = { isCurrentPinAuthorization(deviceCode, generation) },
+            onIntervalChanged = { seconds ->
+                storedState = storedState.copy(pendingPinIntervalSeconds = seconds)
+                persistMetadata()
+            },
+            poll = {
+                postTokenRequest(simklDeviceTokenForm(SimklConfig.CLIENT_ID, deviceCode)).toPinPollResult()
+            },
+        )
+        when (result) {
+            is SimklPinPollResult.Authorized -> completePinAuthorization(result.token, generation)
+            SimklPinPollResult.Expired -> expirePinAuthorization()
+            is SimklPinPollResult.Failed -> {
+                log.w { "Simkl PIN authorization failed: error=${result.error}" }
+                clearPendingAuthorization()
+                persistMetadata()
+                publish(isLoading = false, error = SimklAuthError.TOKEN_EXCHANGE_FAILED)
             }
-
-            delay(intervalSeconds * 1_000L)
-            if (!isCurrentPinAuthorization(userCode, generation)) return
-            if (isSimklPinAuthorizationExpired(
-                    expiresAtEpochMs = storedState.pendingPinExpiresAtEpochMs,
-                    nowEpochMs = SimklPlatformClock.nowEpochMs(),
-                )
-            ) {
-                expirePinAuthorization()
-                return
-            }
-
-            when (val result = pollPinAuthorizationOnce(userCode)) {
-                is SimklPinPollResult.Authorized -> {
-                    completePinAuthorization(result.accessToken, generation)
-                    return
-                }
-                SimklPinPollResult.Pending -> publish(isLoading = false, error = null)
-                SimklPinPollResult.Gone -> {
-                    expirePinAuthorization()
-                    return
-                }
-                SimklPinPollResult.Failed -> {
-                    clearPendingAuthorization()
-                    persistMetadata()
-                    publish(isLoading = false, error = SimklAuthError.TOKEN_EXCHANGE_FAILED)
-                    return
-                }
-            }
+            SimklPinPollResult.Pending, SimklPinPollResult.SlowDown, null -> Unit
         }
-    }
-
-    private suspend fun pollPinAuthorizationOnce(userCode: String): SimklPinPollResult {
-        val response = try {
-            SimklApi.client.execute(
-                SimklApiRequest(
-                    method = SimklHttpMethod.GET,
-                    path = "/oauth/pin/${userCode.encodeURLParameter()}",
-                    requiresAuthentication = false,
-                    retryPolicy = SimklRetryPolicy.NEVER,
-                ),
-            )
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Throwable) {
-            log.w { "Failed to poll Simkl PIN authorization: ${error.message}" }
-            return SimklPinPollResult.Failed
-        }
-        return runCatching { json.decodeFromString<SimklPinResponse>(response.body) }
-            .getOrNull()
-            ?.toPollResult()
-            ?: SimklPinPollResult.Failed
     }
 
     private suspend fun completePinAuthorization(
-        token: String,
+        token: SimklTokenResponse,
         generation: Long,
     ) = authorizationMutex.withLock {
         if (profileGeneration != generation) return@withLock
         publish(isLoading = true, error = null)
+        finishAuthorization(token)
+    }
+
+    private suspend fun finishAuthorization(token: SimklTokenResponse) {
         clearPendingAuthorization()
-        storeTokens(SimklTokenSet(accessToken = token), grantedScope = null)
+        refreshMutex.withLock {
+            storeTokens(
+                token.toTokenSet(nowEpochMs = SimklPlatformClock.nowEpochMs()),
+                grantedScope = token.scope,
+            )
+        }
+        val grantedScope = token.scope
+        if (grantedScope != null && "media:write" !in grantedScope.split(' ')) {
+            log.w { "Simkl granted scope '${token.scope}' without media:write; writes will be rejected" }
+        }
         publish(isLoading = false, error = null)
         fetchAndStoreUserSettings()
         SimklSyncRepository.refreshAsync(
@@ -564,11 +539,11 @@ object SimklAuthRepository : TrackingAuthProvider {
     }
 
     private fun isCurrentPinAuthorization(
-        userCode: String,
+        deviceCode: String,
         generation: Long,
     ): Boolean = isDesktop &&
         profileGeneration == generation &&
-        storedState.pendingPinUserCode == userCode &&
+        storedState.pendingPinDeviceCode == deviceCode &&
         storedState.hasPendingPinAuthorization &&
         tokens?.accessToken.isNullOrBlank()
 
@@ -633,23 +608,7 @@ object SimklAuthRepository : TrackingAuthProvider {
                 }
             }
 
-            clearPendingAuthorization()
-            refreshMutex.withLock {
-                storeTokens(
-                    token.toTokenSet(nowEpochMs = SimklPlatformClock.nowEpochMs()),
-                    grantedScope = token.scope,
-                )
-            }
-            val grantedScope = token.scope
-            if (grantedScope != null && "media:write" !in grantedScope.split(' ')) {
-                log.w { "Simkl granted scope '${token.scope}' without media:write; writes will be rejected" }
-            }
-            publish(isLoading = false, error = null)
-            fetchAndStoreUserSettings()
-            SimklSyncRepository.refreshAsync(
-                intent = TrackingRefreshIntent.INVALIDATED,
-                origin = SimklRefreshOrigin.AUTHORIZATION,
-            )
+            finishAuthorization(token)
         }
 
     private suspend fun fetchAndStoreUserSettings(activityWatermark: String? = null): Boolean {
@@ -718,7 +677,8 @@ object SimklAuthRepository : TrackingAuthProvider {
             clearPendingAuthorization()
             persistMetadata()
         }
-        publish(error = null)
+        // A request the previous profile still had in flight no longer reports back.
+        publish(isLoading = false, error = null)
         startPinPollingIfNeeded()
     }
 
@@ -738,6 +698,7 @@ object SimklAuthRepository : TrackingAuthProvider {
         storedState = storedState.copy(
             pendingAuthorizationState = null,
             pendingAuthorizationStartedAtEpochMs = null,
+            pendingPinDeviceCode = null,
             pendingPinUserCode = null,
             pendingPinVerificationUrl = null,
             pendingPinIntervalSeconds = null,
