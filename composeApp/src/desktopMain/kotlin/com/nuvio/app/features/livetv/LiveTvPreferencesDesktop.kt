@@ -3,6 +3,7 @@ package com.nuvio.app.features.livetv
 import com.nuvio.app.features.livetv.data.LiveTvDirs
 import com.nuvio.app.features.livetv.data.LiveTvFiles
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
+import com.nuvio.app.features.livetv.data.LiveTvPreferencesStore
 import com.nuvio.app.features.livetv.data.PrefValue
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -24,13 +25,20 @@ internal object LiveTvPreferencesDesktop {
     fun initialize() {
         if (initialized) return
         initialized = true
-        LiveTvPreferences.installPersistence(
-            load = { load(preferences) },
-            save = { synchronized(lock) { save(preferences, LiveTvPreferences.rawData.value) } },
-            loadDevice = { load(devicePreferences) },
-            saveDevice = { synchronized(lock) { save(devicePreferences, LiveTvPreferences.rawDevice.value) } },
-        )
+        install(LiveTvPreferences)
         LiveTvStartup.start()
+    }
+
+    internal fun install(store: LiveTvPreferencesStore) {
+        store.installPersistence(
+            load = { load(preferences) },
+            // The store saves before it updates rawData, so only the map passed in has the change.
+            save = { data -> synchronized(lock) { save(preferences, data) } },
+            loadDevice = { load(devicePreferences) },
+            // Device saves run outside the store's lock and can arrive out of order, so write
+            // the newest state instead of the map passed in, which may already be old.
+            saveDevice = { synchronized(lock) { save(devicePreferences, store.rawDevice.value) } },
+        )
     }
 
     private fun load(name: String): Map<String, PrefValue>? = runCatching {
