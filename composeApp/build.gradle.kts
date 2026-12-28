@@ -787,6 +787,7 @@ val macosPlayerBridgeCommand = if (missingMacosPlayerBridgeInputs.isNotEmpty()) 
           -framework Metal \
           -framework Security \
           -framework MediaPlayer \
+          -framework Network \
           -lswiftCompatibility56 \
           -lswiftCompatibilityConcurrency \
           -lswiftCompatibilityPacks \
@@ -1155,6 +1156,30 @@ val prepareMacosPlayerAppResources = tasks.register<Sync>("prepareMacosPlayerApp
     into(macosPlayerAppResourcesRoot.map { it.dir("macos/native/macos") })
 }
 
+// ---- Playback VPN helper (macOS) ----
+// The app runs without it, and then says the VPN is unavailable. A DMG may not be built that way.
+val vpnToolsOutput = layout.buildDirectory.dir("native/macos-vpn-tools")
+val isMacosPackagingRequested = requestedGradleTasks.any { "dmg" in it || "distributable" in it }
+val hasGoToolchain = (System.getenv("PATH").orEmpty().split(File.pathSeparator) + listOf("/opt/homebrew/bin", "/usr/local/go/bin", "/usr/local/bin"))
+    .any { File(it, "go").canExecute() }
+val buildMacosVpnTools = tasks.register<Exec>("buildMacosVpnTools") {
+    notCompatibleWithConfigurationCache("Builds host-local VPN tools with Go and CMake.")
+    enabled = isMacHost && (hasGoToolchain || isMacosPackagingRequested)
+    inputs.files(rootProject.fileTree("vpn-android") {
+        include("native/**", "openvpn/desktop/**", "openvpn/windows/**", "openvpn2/desktop/**", "ci/build-desktop-vpn.sh")
+        exclude("**/*_test.go")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(vpnToolsOutput)
+    commandLine(rootProject.file("vpn-android/ci/build-desktop-vpn.sh").absolutePath, vpnToolsOutput.get().asFile.absolutePath)
+}
+val prepareMacosVpnTools = tasks.register<Sync>("prepareMacosVpnTools") {
+    enabled = isMacHost
+    dependsOn(buildMacosVpnTools)
+    from(vpnToolsOutput)
+    into(macosPlayerAppResourcesRoot.map { it.dir("macos/vpn-tools") })
+}
+prepareMacosPlayerAppResources.configure { dependsOn(prepareMacosVpnTools) }
+
 tasks.withType<Jar>().configureEach {
     if (isWindowsHost && name == "desktopJar") {
         dependsOn(buildWindowsPlayerBridge, prepareWindowsPlayerRuntime, generateWindowsPlayerRuntimeIndex)
@@ -1351,6 +1376,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "deskt
     doFirst {
         val profile = Files.createTempDirectory(temporaryDir.toPath(), "profile-").toFile()
         systemProperty("user.home", profile.absolutePath)
+        systemProperty("nuvio.secrets.keyfile", profile.resolve("secrets.key").absolutePath)
         environment("HOME", profile.absolutePath)
         environment("XDG_CONFIG_HOME", profile.resolve("config").absolutePath)
         environment("XDG_CACHE_HOME", profile.resolve("cache").absolutePath)
@@ -1561,6 +1587,10 @@ kotlin {
                 implementation(libs.ksoup)
                 implementation(libs.sentry.jvm)
                 implementation(libs.jna)
+                implementation("net.java.dev.jna:jna-platform:${libs.versions.jna.get()}")
+                // NuTube sign-in and Music listening-party codes, and the playback VPN's profiles.
+                implementation("com.google.zxing:core:3.5.3")
+                implementation(project(":vpn-core"))
                 implementation(libs.dbus.java.core)
                 implementation(libs.dbus.java.transport.native.unixsocket)
                 implementation(files("libs/nuvio-engine-jvm-0.1.9.jar"))

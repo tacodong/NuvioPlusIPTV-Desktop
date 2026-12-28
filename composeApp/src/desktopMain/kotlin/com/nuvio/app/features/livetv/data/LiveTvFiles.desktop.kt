@@ -39,6 +39,7 @@ internal actual object LiveTvFiles {
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
             .dns(ForkDns.provider)
+            .addInterceptor(com.nuvio.app.features.vpn.ProviderVpnInterceptor(redirects = true))
             .build()
     }
 

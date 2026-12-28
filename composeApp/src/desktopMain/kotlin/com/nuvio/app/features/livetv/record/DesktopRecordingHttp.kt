@@ -28,10 +28,14 @@ internal object DesktopRecordingHttp {
         com.nuvio.app.features.addons.desktopHttpClient.newBuilder()
             .dns(ForkDns.provider).connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS)
-            .followRedirects(true).followSslRedirects(true).build()
+            .followRedirects(true).followSslRedirects(true)
+            // A recording is playback too: with the VPN on it is made through the tunnel or not at all.
+            .addInterceptor(com.nuvio.app.features.vpn.playbackSourceVpn()).build()
     }
 
     private fun calls(policy: StalkerMediaPolicy): Call.Factory {
+        // The portal's per-redirect checks below do not run inside the tunnel.
+        if (com.nuvio.app.features.vpn.WindowsPlaybackVpn.current().enabled) throw IOException("Portal recordings are not supported through the playback VPN")
         (policy.platformTransport.value as? Call.Factory)?.let { return it }
         val secure = WeakHashMap<Call, Boolean>()
         val client = http.newBuilder().dns(ForkDns.provider).addNetworkInterceptor { chain ->

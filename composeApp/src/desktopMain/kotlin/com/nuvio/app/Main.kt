@@ -36,6 +36,9 @@ import com.nuvio.app.core.ui.ProvideDesktopWindowInsets
 import com.nuvio.app.core.ui.platformTouchScroll
 import com.nuvio.app.features.discordrpc.DiscordPresenceManager
 import com.nuvio.app.features.p2p.P2pStreamingEngine
+import com.nuvio.app.features.player.desktop.WithOverVideo
+import com.nuvio.app.features.vpn.WindowsPlaybackVpn
+import com.nuvio.app.tv.DesktopMedia
 import com.nuvio.app.features.plugins.configureDesktopQuickJsLibrary
 import com.nuvio.app.features.player.PlatformPlayerSurface
 import com.nuvio.app.features.player.desktop.DesktopAppFullscreenController
@@ -122,6 +125,7 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
     AutoSyncPreferencesDesktop.initialize()
     com.nuvio.app.features.livetv.LiveTvPreferencesDesktop.initialize()
     com.nuvio.app.features.sharing.SharingPlatform.replayDeferred()
+    DesktopMedia.install()
     DiscordPresenceManager.start()
 
     application {
@@ -161,12 +165,17 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
             if (!closing.value) {
                 closing.value = true
                 RecordingPlatform.stopAlarms()
+                val music = DesktopMedia.shutdown()
                 closeScope.launch {
                     LiveTvRecorder.recordings.value.filter { it.isRecording }.forEach { LiveTvRecorder.stop(it.id) }
-                    withTimeoutOrNull(2_000L) { LiveTvRecorder.writerCount.first { it == 0 } }
+                    withTimeoutOrNull(2_000L) {
+                        LiveTvRecorder.writerCount.first { it == 0 }
+                        music?.awaitClosed()
+                    }
                     RecordingPlatform.close()
                     P2pStreamingEngine.shutdown()
                     DiscordPresenceManager.shutdown()
+                    WindowsPlaybackVpn.shutdown()
                     SentryInitializer.close()
                     exitApplication()
                 }
@@ -309,7 +318,7 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
                             LocalLaunchIcon provides appIconState.selected,
                             LocalAppIconPreview provides ::windowsIconPreview,
                         ) {
-                            MiddleClickAutoscroll { App() }
+                            WithOverVideo(window) { MiddleClickAutoscroll { App() } }
                         }
                     }
                 }

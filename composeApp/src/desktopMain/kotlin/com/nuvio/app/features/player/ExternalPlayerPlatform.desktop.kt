@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.vpn.WindowsPlaybackVpn
 import com.nuvio.app.features.player.desktop.DesktopHostOs
 import com.nuvio.app.features.player.desktop.DesktopPlaybackUserAgent
 import java.awt.FileDialog
@@ -10,6 +11,11 @@ import java.net.URI
 
 internal actual object ExternalPlayerPlatform {
     actual fun defaultPlayerId(): String? = null
+
+    /** Another app's traffic does not use the playback VPN, so it only gets files on this computer. */
+    internal fun canHandOff(request: ExternalPlayerPlaybackRequest): Boolean =
+        !WindowsPlaybackVpn.current().enabled ||
+            (WindowsPlaybackVpn.isLocalMedia(request.sourceUrl) && request.subtitles.isNullOrEmpty())
 
     @Volatile
     private var handlers: List<VideoHandler>? = null
@@ -77,6 +83,7 @@ internal actual object ExternalPlayerPlatform {
         request: ExternalPlayerPlaybackRequest,
         playerId: String?,
     ): ExternalPlayerIntentResult {
+        if (!canHandOff(request)) return ExternalPlayerIntentResult.Failed
         val player = players().firstOrNull { playerId == null || it.app.id == playerId }
             ?: return ExternalPlayerIntentResult.NotConfigured
         val command = player.command(request) ?: return ExternalPlayerIntentResult.Failed

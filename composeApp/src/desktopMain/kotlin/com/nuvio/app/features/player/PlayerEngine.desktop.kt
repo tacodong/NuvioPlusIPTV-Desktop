@@ -92,14 +92,17 @@ actual fun PlatformPlayerSurface(
         DesktopHostOs.current == DesktopHostOs.WINDOWS ||
         DesktopHostOs.current == DesktopHostOs.LINUX
     ) {
+        val source = playbackVpnGate(sourceUrl, sourceAudioUrl, sourceHeaders, streamType, clearKeys, sourceAvailable, onError)
         NativePlayerSurface(
-            sourceUrl = sourceUrl,
+            sourceUrl = source.url,
             continuousLive = continuousLive,
-            sourceAudioUrl = sourceAudioUrl,
-            sourceAvailable = sourceAvailable,
-            sourceHeaders = sourceHeaders,
+            sourceAudioUrl = source.audioUrl,
+            sourceAvailable = source.available,
+            sourceHeaders = source.headers,
+            vpnTicket = source.ticket,
+            vpn = source.vpn,
             clearKeys = clearKeys,
-            externalSubtitles = externalSubtitles,
+            externalSubtitles = if (source.vpn) emptyList() else externalSubtitles,
             modifier = modifier,
             playWhenReady = playWhenReady,
             resizeMode = resizeMode,
@@ -114,7 +117,7 @@ actual fun PlatformPlayerSurface(
             onInitialPositionHandled = onInitialPositionHandled,
             onControllerReady = onControllerReady,
             onSnapshot = onSnapshot,
-            onError = onError,
+            onError = source.onError,
         )
         return
     }
@@ -145,11 +148,15 @@ internal fun DesktopGuidePreviewSurface(
     /** The native controller itself, for what [PlayerEngineController] doesn't cover (pane sound). */
     onNativeControllerReady: (com.nuvio.app.features.player.desktop.NativePlayerController) -> Unit = {},
 ) {
+    LaunchedEffect(sourceUrl) { com.nuvio.app.tv.DesktopMedia.makeWay() }
+    val source = playbackVpnGate(sourceUrl, null, sourceHeaders, null, null, true, onError)
     NativePlayerSurface(
-        sourceUrl = sourceUrl,
+        sourceUrl = source.url,
         sourceAudioUrl = null,
-        sourceAvailable = true,
-        sourceHeaders = sourceHeaders,
+        sourceAvailable = source.available,
+        sourceHeaders = source.headers,
+        vpnTicket = source.ticket,
+        vpn = source.vpn,
         clearKeys = null,
         externalSubtitles = emptyList(),
         modifier = modifier,
@@ -171,7 +178,7 @@ internal fun DesktopGuidePreviewSurface(
         onInitialPositionHandled = { _, _ -> },
         onControllerReady = onControllerReady,
         onSnapshot = onSnapshot,
-        onError = onError,
+        onError = source.onError,
         guidePreview = true,
         guidePreviewHidden = hidden,
         onNativeControllerReady = onNativeControllerReady,
@@ -201,6 +208,8 @@ private fun NativePlayerSurface(
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
     onError: (String?) -> Unit,
+    vpnTicket: Any?,
+    vpn: Boolean,
     continuousLive: Boolean = false,
     guidePreview: Boolean = false,
     guidePreviewHidden: Boolean = false,
@@ -255,7 +264,9 @@ private fun NativePlayerSurface(
     DisposableEffect(autoSyncCoordinator) {
         onDispose { autoSyncCoordinator.dispose() }
     }
-    val readyController = remember(controller, autoSyncCoordinator) {
+    val readyController = remember(controller, autoSyncCoordinator, vpn) {
+        // Subtitle sync downloads parts of the source itself, outside the tunnel.
+        if (vpn) return@remember controller
         // setSubtitleUri replaces the external subtitles, so the retimed copy takes the original's place.
         autoSyncCoordinator.wrap(controller) { _, path -> controller.setSubtitleUri(path) }
     }
@@ -313,7 +324,7 @@ private fun NativePlayerSurface(
         )
     }
 
-    DisposableEffect(controller, sourceAvailable, sourceUrl, sourceAudioUrl, playbackHeaders, clearKeys) {
+    DisposableEffect(controller, sourceAvailable, sourceUrl, sourceAudioUrl, playbackHeaders, clearKeys, vpnTicket) {
         onDispose { controller.dispose() }
     }
 
@@ -338,6 +349,7 @@ private fun NativePlayerSurface(
         sourceAudioUrl,
         playbackHeaders,
         clearKeys,
+        vpnTicket,
         decoderPriority,
         nvidiaRtxSuperResolutionEnabled,
         nvidiaRtxHdrEnabled,

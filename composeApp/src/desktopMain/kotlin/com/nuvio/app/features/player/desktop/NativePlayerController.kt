@@ -37,6 +37,7 @@ import com.nuvio.app.features.player.SubtitleTrack
 import com.nuvio.app.features.player.inferForcedSubtitleTrack
 import com.nuvio.app.features.player.resumeStartFraction
 import com.nuvio.app.features.player.subtitleFormatBadgeForCodec
+import com.nuvio.app.features.vpn.WindowsPlaybackVpn
 import com.nuvio.app.features.player.toStorageHexString
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -144,6 +145,14 @@ internal class NativePlayerController(
     private var pictureInPictureActive = false
     @Volatile
     private var currentVolumeLevel = rememberedVolumeLevel.coerceDesktopPlayerVolumeLevel()
+    private var outputGainDb = 0
+
+    @Synchronized
+    override fun setOutputGainDb(db: Int) {
+        outputGainDb = db.coerceIn(-12, 6)
+        if (handle != 0L) NativePlayerBridge.setVolume(handle, desktopOutputVolume(currentVolumeLevel, outputGainDb))
+    }
+
     private var pendingSubtitleDelayMs: Int? = null
     private var pendingSubtitleStyle: SubtitleStyleState? = null
     private var pendingUseLibass: Boolean = false
@@ -667,7 +676,8 @@ internal class NativePlayerController(
         if (DesktopHostOs.current != DesktopHostOs.MACOS) return
         currentNowPlayingTitle = title.orEmpty()
         currentNowPlayingSubtitle = subtitle.orEmpty()
-        currentArtworkUrl = artworkUrl.orEmpty()
+        // macOS fetches this picture itself, outside the tunnel.
+        currentArtworkUrl = artworkUrl.orEmpty().takeUnless { WindowsPlaybackVpn.current().includeAppWeb }.orEmpty()
         handle.takeIf { it != 0L }?.let { current ->
             NativePlayerBridge.setNowPlayingMetadata(
                 current,
@@ -902,7 +912,7 @@ internal class NativePlayerController(
             rememberedVolumeLevel = nextLevel
             currentVolumeLevel = nextLevel
             DesktopPlayerVolumeStorage.saveVolumeLevel(nextLevel)
-            NativePlayerBridge.setVolume(current, nextLevel)
+            NativePlayerBridge.setVolume(current, desktopOutputVolume(nextLevel, outputGainDb))
             controlsState = controlsState.copy(volumeLevel = nextLevel)
             updateControls(controlsState)
         }
@@ -914,7 +924,7 @@ internal class NativePlayerController(
         if (current != 0L) {
             val nextLevel = level.coerceDesktopPlayerVolumeLevel()
             currentVolumeLevel = nextLevel
-            NativePlayerBridge.setVolume(current, nextLevel)
+            NativePlayerBridge.setVolume(current, desktopOutputVolume(nextLevel, outputGainDb))
             controlsState = controlsState.copy(volumeLevel = nextLevel)
             updateControls(controlsState)
         }
@@ -926,7 +936,7 @@ internal class NativePlayerController(
         if (current == 0L) return
         val level = rememberedVolumeLevel.coerceDesktopPlayerVolumeLevel()
         currentVolumeLevel = level
-        NativePlayerBridge.setVolume(current, level)
+        NativePlayerBridge.setVolume(current, desktopOutputVolume(level, outputGainDb))
         controlsState = controlsState.copy(volumeLevel = level)
         log.d { "applied remembered volume level=$level handle=$current" }
     }
@@ -1474,6 +1484,8 @@ internal class NativePlayerController(
 
     override fun setSubtitleUri(url: String) {
         log.d { "setSubtitleUri ${url.toPlaybackLogKey()} handle=$handle" }
+        // The player would fetch a remote subtitle itself, outside the tunnel.
+        if (WindowsPlaybackVpn.current().enabled && url.startsWith("http", ignoreCase = true)) return
         handle.takeIf { it != 0L }?.let { current ->
             NativePlayerBridge.clearExternalSubtitles(current)
             NativePlayerBridge.addSubtitleUrl(current, url)

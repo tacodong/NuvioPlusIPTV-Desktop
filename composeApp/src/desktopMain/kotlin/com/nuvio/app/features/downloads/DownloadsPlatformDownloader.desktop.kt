@@ -1,5 +1,7 @@
 package com.nuvio.app.features.downloads
 
+import com.nuvio.app.features.vpn.playbackSourceVpn
+import com.nuvio.app.features.vpn.WindowsPlaybackVpn
 import com.nuvio.app.core.storage.DesktopStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +29,15 @@ private val desktopDownloadHttpClient: HttpClient = HttpClient.newBuilder()
     .followRedirects(HttpClient.Redirect.NORMAL)
     .build()
 
+/** With the playback VPN on, a film or episode is downloaded through the tunnel or not at all. */
+private val protectedDownloadHttpClient by lazy {
+    okhttp3.OkHttpClient.Builder()
+        .connectTimeout(Duration.ofSeconds(60))
+        .readTimeout(Duration.ofSeconds(60))
+        .addInterceptor(playbackSourceVpn())
+        .build()
+}
+
 internal actual object DownloadsPlatformDownloader {
     private val downloadsDir: File
         get() = File(DesktopStorage.rootDir.resolve("downloads").also { it.createDirectories() }.toUri())
@@ -47,6 +58,10 @@ internal actual object DownloadsPlatformDownloader {
     ): DownloadsTaskHandle {
         val job = SupervisorJob()
         val scope = CoroutineScope(job + Dispatchers.IO)
+
+        if (request.item.nuTubeDownloadHeight != null) {
+            return startNuTubeDownload(scope, request.item, downloadsDir.toPath(), onProgress, onSuccess, onFailure, onPaused)
+        }
 
         scope.launch {
             val destination = File(downloadsDir, request.destinationFileName)
@@ -151,19 +166,19 @@ internal actual object DownloadsPlatformDownloader {
         var resumeFromBytes = tempFile.partialLength()
         var response = sendDownloadRequest(request, resumeFromBytes.takeIf { it > 0L })
 
-        if (resumeFromBytes > 0L && (response.statusCode() == 416 ||
-                response.statusCode() == 206 && response.contentRange()?.start != resumeFromBytes)
+        if (resumeFromBytes > 0L && (response.status == 416 ||
+                response.status == 206 && response.contentRange()?.start != resumeFromBytes)
         ) {
-            response.body().close()
+            response.body.close()
             resumeFromBytes = 0L
             response = sendDownloadRequest(request, null)
         }
 
-        val statusCode = response.statusCode()
+        val statusCode = response.status
         val freshRangeEndExclusive = if (statusCode == 206 && resumeFromBytes == 0L) {
             val range = response.contentRange()
             if (range == null || range.start != 0L || range.total == null) {
-                response.body().close()
+                response.body.close()
                 error("Download server returned an unusable byte range for a full request")
             }
             range.end + 1L
@@ -171,7 +186,7 @@ internal actual object DownloadsPlatformDownloader {
             null
         }
         if (statusCode !in 200..299) {
-            response.body().close()
+            response.body.close()
             if (statusCode == 408 || statusCode == 429 || statusCode in 500..599) {
                 throw IOException("Download failed with HTTP $statusCode")
             }
@@ -188,14 +203,14 @@ internal actual object DownloadsPlatformDownloader {
         val totalBytes = resolveTotalBytes(
             startingBytes = startingBytes,
             isPartialResume = isPartialResume,
-            contentRangeHeader = response.headers().firstValue("Content-Range").orElse(null),
-            contentLength = response.headers().firstValue("Content-Length").orElse(null)?.toLongOrNull(),
+            contentRangeHeader = response.contentRangeHeader,
+            contentLength = response.contentLengthHeader?.toLongOrNull(),
         )
         var downloadedBytes = startingBytes
         onProgress(downloadedBytes, totalBytes)
         var lastProgressAtNanos = System.nanoTime()
 
-        response.body().use { input ->
+        response.body.use { input ->
             FileOutputStream(tempFile, appendToTemp).use { output ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 while (true) {
@@ -228,22 +243,34 @@ internal actual object DownloadsPlatformDownloader {
     private suspend fun sendDownloadRequest(
         request: DownloadPlatformRequest,
         rangeStart: Long?,
-    ): HttpResponse<java.io.InputStream> {
+    ): DownloadResponse {
+        val headers = request.sourceHeaders.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() } +
+            if (rangeStart != null && rangeStart > 0L) mapOf("Range" to "bytes=$rangeStart-") else emptyMap()
+        if (WindowsPlaybackVpn.current().enabled) {
+            val call = protectedDownloadHttpClient.newCall(
+                okhttp3.Request.Builder().url(request.sourceUrl).apply { headers.forEach(::header) }.build(),
+            )
+            val response = runInterruptible { call.execute() }
+            return DownloadResponse(response.code, response.header("Content-Range"), response.header("Content-Length"),
+                checkNotNull(response.body).byteStream())
+        }
         val builder = HttpRequest.newBuilder()
             .uri(URI(request.sourceUrl))
             .timeout(Duration.ofSeconds(60))
             .GET()
-        request.sourceHeaders.forEach { (key, value) ->
-            if (key.isNotBlank() && value.isNotBlank()) {
-                builder.header(key, value)
-            }
-        }
-        if (rangeStart != null && rangeStart > 0L) {
-            builder.header("Range", "bytes=$rangeStart-")
-        }
-        return runInterruptible { desktopDownloadHttpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream()) }
+        headers.forEach(builder::header)
+        val response = runInterruptible { desktopDownloadHttpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream()) }
+        return DownloadResponse(response.statusCode(), response.headers().firstValue("Content-Range").orElse(null),
+            response.headers().firstValue("Content-Length").orElse(null), response.body())
     }
 }
+
+private class DownloadResponse(
+    val status: Int,
+    val contentRangeHeader: String?,
+    val contentLengthHeader: String?,
+    val body: java.io.InputStream,
+)
 
 private fun openDirectoryWithPlatformCommand(directory: File): Boolean {
     val osName = System.getProperty("os.name").orEmpty().lowercase()
@@ -302,8 +329,8 @@ private data class ContentRange(val start: Long, val end: Long, val total: Long?
 
 private val ContentRangePattern = Regex("""bytes (\d+)-(\d+)/(\d+|\*)""", RegexOption.IGNORE_CASE)
 
-private fun HttpResponse<*>.contentRange(): ContentRange? {
-    val header = headers().firstValue("Content-Range").orElse(null)?.trim() ?: return null
+private fun DownloadResponse.contentRange(): ContentRange? {
+    val header = contentRangeHeader?.trim() ?: return null
     val (firstByte, lastByte, totalBytes) = ContentRangePattern.matchEntire(header)?.destructured ?: return null
     val start = firstByte.toLongOrNull() ?: return null
     val end = lastByte.toLongOrNull() ?: return null

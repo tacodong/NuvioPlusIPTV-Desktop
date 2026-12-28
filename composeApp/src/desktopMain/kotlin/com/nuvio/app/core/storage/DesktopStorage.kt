@@ -149,6 +149,24 @@ internal object DesktopStorage {
             if (changed.isNotEmpty()) SharingPlatform.storeChanged(name, changed)
         }
 
+        internal fun rawGet(key: String): String? = getRawString(key)
+
+        /**
+         * Edits the physical keys as one map. The edit is all or nothing: [guard] runs just before saving and
+         * may throw to abandon it, and a failed save throws and leaves the previous values in place.
+         */
+        internal fun editRaw(guard: () -> Unit = {}, write: (MutableMap<String, String>) -> Unit): Boolean {
+            var edited = false
+            updateRaw(strict = true) { read ->
+                val previous = keys().mapNotNull { key -> read(key)?.let { key to it } }.toMap()
+                val next = previous.toMutableMap().also(write)
+                edited = previous != next
+                if (edited) guard()
+                (previous.keys + next.keys).filter { previous[it] != next[it] }.associateWith { next[it] }
+            }
+            return edited
+        }
+
         private fun setRaw(key: String, value: String?) {
             if (value == null) properties.remove(key) else properties.setProperty(key, value)
         }

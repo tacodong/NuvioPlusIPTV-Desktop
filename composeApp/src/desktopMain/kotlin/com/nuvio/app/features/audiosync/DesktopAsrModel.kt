@@ -140,6 +140,7 @@ internal object DesktopAsrModel {
     private fun fetch(url: String, directory: File, asset: AsrModelFiles.Asset, onBytes: (Long) -> Unit): String? {
         var connection: HttpURLConnection? = null
         return try {
+            if (com.nuvio.app.features.vpn.WindowsPlaybackVpn.current().includeAppWeb) return "turn off the VPN for app traffic to download this file"
             var location = URL(url)
             var redirects = 0
             while (true) {

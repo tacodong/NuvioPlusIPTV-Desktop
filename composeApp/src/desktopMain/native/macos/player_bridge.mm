@@ -1,3 +1,4 @@
+#include <Network/Network.h>
 #import <Cocoa/Cocoa.h>
 #import <IOKit/IOKitLib.h>
 #import <IOKit/hidsystem/ev_keymap.h>
@@ -4238,4 +4239,22 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setSubtitleAppeara
                                    shadowOffset:(double)shadowOffset
                                      shadowBlur:(double)shadowBlur];
     });
+}
+
+// Whether macOS counts the current internet connection as metered: a phone's hotspot or Low Data Mode.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_isMacosNetworkMetered(JNIEnv *, jobject) {
+    dispatch_queue_t queue = dispatch_queue_create("com.nuvio.network-cost", DISPATCH_QUEUE_SERIAL);
+    dispatch_semaphore_t answered = dispatch_semaphore_create(0);
+    __block bool metered = false;
+    nw_path_monitor_t monitor = nw_path_monitor_create();
+    nw_path_monitor_set_queue(monitor, queue);
+    nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
+        metered = nw_path_is_expensive(path) || nw_path_is_constrained(path);
+        dispatch_semaphore_signal(answered);
+    });
+    nw_path_monitor_start(monitor);
+    const bool known = dispatch_semaphore_wait(answered, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC)) == 0;
+    nw_path_monitor_cancel(monitor);
+    return known && metered ? JNI_TRUE : JNI_FALSE;
 }

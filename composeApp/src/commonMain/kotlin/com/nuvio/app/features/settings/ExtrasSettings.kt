@@ -42,7 +42,6 @@ import com.nuvio.app.features.livetv.ui.MediaPages
 import com.nuvio.app.features.livetv.ui.musicSettingsContent
 import com.nuvio.app.features.livetv.ui.nuTubeSettingsContent
 import com.nuvio.app.features.player.thumbs.SeekThumbsPlatform
-import com.nuvio.app.isDesktop
 import com.nuvio.app.isIos
 import com.nuvio.app.phoneMenuSettingsContent
 import nuvio.composeapp.generated.resources.*
@@ -97,7 +96,7 @@ internal val EXTRAS_PAGES: List<SettingsPage> = listOf(
 private val ExtrasHeading.available: Boolean
     get() = when (this) {
         ExtrasHeading.Downloads -> !isIos
-        ExtrasHeading.Vpn -> !isIos && !isDesktop
+        ExtrasHeading.Vpn -> !isIos
         ExtrasHeading.Music -> MediaPages.available
         ExtrasHeading.NuTube -> MediaPages.videosAvailable
         ExtrasHeading.SeekThumbnails -> SeekThumbsPlatform.supported

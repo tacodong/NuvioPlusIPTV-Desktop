@@ -1,5 +1,6 @@
 package com.nuvio.app.features.menubar
 
+import com.nuvio.app.tv.WindowsMusicTransferTray
 import com.nuvio.app.features.livetv.LiveTvAlarms
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.features.livetv.model.LiveTvClock
@@ -32,6 +33,7 @@ internal object DesktopPendingWork {
         liveGames = runCatching {
             SportsLiveWatch.games(SportsRepository.events.value, SportsRepository.follows.value, SportsRepository.settings.value, nowMs).size
         }.getOrDefault(0),
+        musicTransfers = WindowsMusicTransferTray.work().keepInTray,
     )
 
     /** Re-reads on every recorder or alarm change, and now and then for the clock-driven parts (games). */
@@ -39,7 +41,7 @@ internal object DesktopPendingWork {
         LiveTvRecorder.recordings,
         LiveTvRecorder.writerCount,
         RecordingPlatform.queuedAlarms,
-        flow { while (true) { emit(Unit); delay(TICK_MS) } },
+        combine(flow { while (true) { emit(Unit); delay(TICK_MS) } }, WindowsMusicTransferTray.changes()) { _, _ -> Unit },
     ) { _, _, _, _ -> read() }
 
     fun time(ms: Long): String = runCatching { clockText(ms) }.getOrElse {

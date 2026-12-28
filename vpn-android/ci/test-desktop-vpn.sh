@@ -16,9 +16,10 @@ if [ ! -x "$server/build/openvpn" ]; then
     git -C "$server" apply --include=CMakeLists.txt "$root/openvpn2/desktop/unix-pipes.patch"
     settings=()
     while IFS= read -r line; do settings+=("-D$line"); done < <(
-        grep -E '^(CMAKE_MAKE_PROGRAM|CMAKE_BUILD_TYPE|CMAKE_OSX_DEPLOYMENT_TARGET|UNSUPPORTED_BUILDS|MBED|MBED_INCLUDE_PATH|MBED_LIBRARY_PATH|BUILD_TESTING|ENABLE_LZ4|ENABLE_LZO|ENABLE_PKCS11|USE_WERROR|ENABLE_DNS_UPDOWN_BY_DEFAULT):' "$work/openvpn2/CMakeCache.txt")
-    cmake=$(sed -n 's/^CMAKE_COMMAND:INTERNAL=//p' "$work/openvpn2/CMakeCache.txt")
-    "$cmake" -S "$server" -B "$server/build" -G Ninja "${settings[@]}" >/dev/null
+        grep -E '^(CMAKE_MAKE_PROGRAM|CMAKE_BUILD_TYPE|CMAKE_OSX_DEPLOYMENT_TARGET|UNSUPPORTED_BUILDS|MBED|MBED_INCLUDE_PATH|MBED_LIBRARY_PATH|BUILD_TESTING|ENABLE_LZ4|ENABLE_LZO|ENABLE_PKCS11|USE_WERROR|ENABLE_DNS_UPDOWN_BY_DEFAULT):' "$work/openvpn2-source/build/CMakeCache.txt")
+    generator=$(sed -n 's/^CMAKE_GENERATOR:INTERNAL=//p' "$work/openvpn2-source/build/CMakeCache.txt")
+    cmake=$(sed -n 's/^CMAKE_COMMAND:INTERNAL=//p' "$work/openvpn2-source/build/CMakeCache.txt")
+    "$cmake" -S "$server" -B "$server/build" -G "$generator" "${settings[@]}" >/dev/null
     "$cmake" --build "$server/build" --target openvpn -j 3
 fi
 
