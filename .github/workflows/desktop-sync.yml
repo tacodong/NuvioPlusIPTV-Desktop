@@ -372,25 +372,25 @@ jobs:
       - name: Build the test app
         run: |
           ./gradlew :composeApp:createDistributable -q -Pnuvio.desktop.testCopy=true
-          app="composeApp/build/compose/binaries/main/app/Nuvio+IPTV Preview.app"
+          app="composeApp/build/compose/binaries/main/app/Nuvio+IPTV Test.app"
           for tool in nuvio-wireguard nuvio-openvpn2; do test -x "$app/Contents/app/resources/vpn-tools/$tool"; done
           codesign --verify --deep --strict "$app"
           # Never hand out a copy that could open the installed app's data or links.
-          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.nuvio.iptv.desktop.preview
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.nuvio.iptv.desktop.test
           if plutil -extract CFBundleURLTypes raw "$app/Contents/Info.plist"; then exit 1; fi
           grep -q -- '-Dnuvio.desktop.testCopy=true' "$app/Contents/app/"*.cfg
           mkdir -p release-assets
-          ditto -c -k --keepParent "$app" "release-assets/Nuvio+IPTV-Preview-macOS-arm64.zip"
+          ditto -c -k --keepParent "$app" "release-assets/Nuvio+IPTV-Test-macOS-arm64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: mac-test-app
-          path: release-assets/Nuvio+IPTV-Preview-macOS-arm64.zip
+          path: release-assets/Nuvio+IPTV-Test-macOS-arm64.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
       - name: Remove app keys and the staged app
         if: always()
-        run: rm -rf -- local.properties release-assets "composeApp/build/compose/binaries/main/app/Nuvio+IPTV Preview.app"
+        run: rm -rf -- local.properties release-assets "composeApp/build/compose/binaries/main/app/Nuvio+IPTV Test.app"
 
   release:
     needs: [prepare, installers]

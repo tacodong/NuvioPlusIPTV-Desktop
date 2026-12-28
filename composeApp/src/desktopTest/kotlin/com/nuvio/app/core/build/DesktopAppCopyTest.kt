@@ -30,8 +30,8 @@ class DesktopAppCopyTest {
 
     @Test fun aTestCopyUsesItsOwnNamesAndLeavesTheInstalledAppsAlone() {
         System.setProperty(DesktopAppCopy.PROPERTY, "true")
-        assertEquals("Nuvio+IPTV saved sign-ins Preview", keychainItem())
-        assertEquals("Nuvio Recordings Preview", recordingFolder())
+        assertEquals("Nuvio+IPTV saved sign-ins Test", keychainItem())
+        assertEquals("Nuvio Recordings Test", recordingFolder())
         assertFalse(DesktopLoginItem(DesktopHostOs.MACOS, launcher = { "/x" }).isAvailable)
         assertFalse(AppUpdaterPlatform.isSupported)
     }

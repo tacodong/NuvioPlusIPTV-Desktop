@@ -1753,7 +1753,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             if (isLinuxHost) targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
-            packageName = if (testCopy) "Nuvio+IPTV Preview" else "Nuvio+IPTV"
+            packageName = if (testCopy) "Nuvio+IPTV Test" else "Nuvio+IPTV"
             packageVersion = desktopReleasePackageVersion
             vendor = "Nuvio Media"
             if (isMacHost) {
@@ -1772,7 +1772,7 @@ compose.desktop {
                 "jdk.unsupported",
             )
             macOS {
-                bundleID = if (testCopy) "com.nuvio.iptv.desktop.preview" else "com.nuvio.iptv.desktop"
+                bundleID = if (testCopy) "com.nuvio.iptv.desktop.test" else "com.nuvio.iptv.desktop"
                 iconFile.set(project.file("src/desktopMain/resources/icons/nuvio-app-icon-transparent.icns"))
                 infoPlist {
                     extraKeysRawXml = """
