@@ -1,5 +1,6 @@
 package com.nuvio.app.core.storage
 
+import com.nuvio.app.core.build.DesktopAppCopy
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.sharing.DesktopSharingKeys
 import com.nuvio.app.features.sharing.SharingPlatform
@@ -20,12 +21,12 @@ internal object DesktopStorage {
     val appDataDir by lazy { resolveAppDataDir() }
     val accounts by lazy { DesktopAccounts(appDataDir) }
     val legacyImageCacheDir: Path
-        get() = Paths.get(System.getProperty("java.io.tmpdir")).resolve("coil3_desktop_image_cache")
+        get() = Paths.get(System.getProperty("java.io.tmpdir")).resolve(DesktopAppCopy.name("coil3_desktop_image_cache"))
 
     private val directories by lazy {
         val cache = runCatching { resolveCacheDir().also { Files.createDirectories(it) } }
             .getOrElse {
-                Paths.get(System.getProperty("java.io.tmpdir")).resolve("nuvio-cache")
+                Paths.get(System.getProperty("java.io.tmpdir")).resolve(DesktopAppCopy.name("nuvio-cache"))
                     .also { Files.createDirectories(it) }
             }
         DesktopAccountDirectories(appDataDir, cache, legacyImageCacheDir)
@@ -61,14 +62,14 @@ internal object DesktopStorage {
         val osName = System.getProperty("os.name").orEmpty().lowercase(Locale.ROOT)
         val userHome = Paths.get(System.getProperty("user.home").orEmpty())
         return when {
-            osName.contains("mac") -> userHome.resolve("Library/Application Support/Nuvio+IPTV")
+            osName.contains("mac") -> userHome.resolve(DesktopAppCopy.name("Library/Application Support/Nuvio+IPTV"))
             osName.contains("win") -> {
                 val appData = System.getenv("APPDATA")?.takeIf { it.isNotBlank() }
-                (appData?.let(Paths::get) ?: userHome.resolve("AppData/Roaming")).resolve("Nuvio+IPTV")
+                (appData?.let(Paths::get) ?: userHome.resolve("AppData/Roaming")).resolve(DesktopAppCopy.name("Nuvio+IPTV"))
             }
             else -> {
                 val xdgConfig = System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() }
-                (xdgConfig?.let(Paths::get) ?: userHome.resolve(".config")).resolve("nuvio-iptv")
+                (xdgConfig?.let(Paths::get) ?: userHome.resolve(".config")).resolve(DesktopAppCopy.name("nuvio-iptv"))
             }
         }
     }
@@ -77,14 +78,14 @@ internal object DesktopStorage {
         val osName = System.getProperty("os.name").orEmpty().lowercase(Locale.ROOT)
         val userHome = Paths.get(System.getProperty("user.home").orEmpty())
         return when {
-            osName.contains("mac") -> userHome.resolve("Library/Caches/Nuvio+IPTV")
+            osName.contains("mac") -> userHome.resolve(DesktopAppCopy.name("Library/Caches/Nuvio+IPTV"))
             osName.contains("win") -> {
                 val localAppData = System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }
-                (localAppData?.let(Paths::get) ?: userHome.resolve("AppData/Local")).resolve("Nuvio+IPTV/Cache")
+                (localAppData?.let(Paths::get) ?: userHome.resolve("AppData/Local")).resolve("${DesktopAppCopy.name("Nuvio+IPTV")}/Cache")
             }
             else -> {
                 val xdgCache = System.getenv("XDG_CACHE_HOME")?.takeIf { it.isNotBlank() }
-                (xdgCache?.let(Paths::get) ?: userHome.resolve(".cache")).resolve("nuvio-iptv")
+                (xdgCache?.let(Paths::get) ?: userHome.resolve(".cache")).resolve(DesktopAppCopy.name("nuvio-iptv"))
             }
         }
     }

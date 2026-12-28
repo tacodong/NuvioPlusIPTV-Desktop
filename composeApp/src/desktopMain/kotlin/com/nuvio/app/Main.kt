@@ -1,5 +1,6 @@
 package com.nuvio.app
 
+import com.nuvio.app.core.build.DesktopAppCopy
 import com.nuvio.app.features.autosync.AutoSyncPreferencesDesktop
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -208,7 +209,7 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
 
         if (DesktopMenuBarMode.windowOpen.value) SwingWindow(
             onCloseRequest = closeWindow,
-            title = if (smokePlayerUrl == null) "Nuvio+IPTV" else "Nuvio Player Smoke",
+            title = if (smokePlayerUrl == null) DesktopAppCopy.name("Nuvio+IPTV") else "Nuvio Player Smoke",
             state = windowState,
             icon = remember(appIconState.selected) { windowsIconPreview(appIconState.selected) }
                 ?: painterResource(appIconState.selected.transparentPreviewResource),

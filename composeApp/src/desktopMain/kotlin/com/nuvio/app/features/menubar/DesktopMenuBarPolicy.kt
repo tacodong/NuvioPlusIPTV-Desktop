@@ -113,7 +113,7 @@ internal data class TrayMenuModel(
     data class Line(val id: String, val text: String)
 
     companion object {
-        const val APP_NAME = "Nuvio+IPTV"
+        val APP_NAME = com.nuvio.app.core.build.DesktopAppCopy.name("Nuvio+IPTV")
 
         fun build(work: PendingWork, nowMs: Long, time: (Long) -> String): TrayMenuModel {
             val recordingLines = work.recordings.map { r ->

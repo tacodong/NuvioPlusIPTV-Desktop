@@ -1711,6 +1711,8 @@ compose.desktop {
         javaHome = desktopLauncher.get().metadata.installationPath.asFile.absolutePath
         mainClass = "com.nuvio.app.MainKt"
         val smokePlayerUrl = providers.gradleProperty("nuvio.desktop.smokePlayerUrl").orNull
+        // A test app that runs beside the installed one and shares nothing with it. See DesktopAppCopy.
+        val testCopy = providers.gradleProperty("nuvio.desktop.testCopy").orNull == "true"
             ?: System.getenv("NUVIO_DESKTOP_SMOKE_PLAYER_URL")
         jvmArgs += listOfNotNull(
             "-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua",
@@ -1745,12 +1747,13 @@ compose.desktop {
             // ids). Sharing their contents cut the live heap from 158 to 100 MB on a Mac.
             "-XX:+UseStringDeduplication",
             smokePlayerUrl?.takeIf { it.isNotBlank() }?.let { "-Dnuvio.desktop.smokePlayerUrl=$it" },
+            "-Dnuvio.desktop.testCopy=true".takeIf { testCopy },
         )
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             if (isLinuxHost) targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
-            packageName = "Nuvio+IPTV"
+            packageName = if (testCopy) "Nuvio+IPTV Test" else "Nuvio+IPTV"
             packageVersion = desktopReleasePackageVersion
             vendor = "Nuvio Media"
             if (isMacHost) {
@@ -1769,7 +1772,7 @@ compose.desktop {
                 "jdk.unsupported",
             )
             macOS {
-                bundleID = "com.nuvio.iptv.desktop"
+                bundleID = if (testCopy) "com.nuvio.iptv.desktop.test" else "com.nuvio.iptv.desktop"
                 iconFile.set(project.file("src/desktopMain/resources/icons/nuvio-app-icon-transparent.icns"))
                 infoPlist {
                     extraKeysRawXml = """
@@ -1777,6 +1780,7 @@ compose.desktop {
                         <string>Nuvio uses the microphone when you start voice search.</string>
                         <key>NSSpeechRecognitionUsageDescription</key>
                         <string>Nuvio uses speech recognition to turn your voice into a search query.</string>
+                    """.trimIndent() + if (testCopy) "" else "\n" + """
                         <key>CFBundleURLTypes</key>
                         <array>
                             <dict>

@@ -1,5 +1,6 @@
 package com.nuvio.app.core.storage
 
+import com.nuvio.app.core.build.DesktopAppCopy
 import com.sun.jna.Platform
 import com.sun.jna.platform.win32.Crypt32Util
 import java.io.IOException
@@ -101,7 +102,7 @@ internal class KeyedSecretVault(private val source: SecretKeySource) : SecretVau
  * the login password. The key goes through the tool's standard input, never its arguments.
  */
 internal class MacKeychainKey(
-    private val service: String = "Nuvio+IPTV saved sign-ins",
+    private val service: String = DesktopAppCopy.name("Nuvio+IPTV saved sign-ins"),
     private val account: String = "encryption-key",
     private val run: (List<String>, String?) -> ToolResult = ::runSecurityTool,
 ) : SecretKeySource {

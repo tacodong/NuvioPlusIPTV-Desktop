@@ -1,5 +1,6 @@
 package com.nuvio.app.core.auth
 
+import com.nuvio.app.core.build.DesktopAppCopy
 import com.nuvio.app.core.network.ServerConfigurationRepository
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.core.storage.DesktopStorage
@@ -30,7 +31,8 @@ internal actual object PlatformAccountSession {
         val digest = MessageDigest.getInstance("SHA-256").digest(server.encodeToByteArray()).toHexString()
         // supabase-kt 3.4.1 used JVM Java Preferences with this backend-derived key.
         val accounts = DesktopStorage.accounts
-        val legacy = if (accounts.currentId == LegacyDesktopAccount && !accounts.state.value.legacyAuthMigrated) {
+        // Moving the old sign-in here removes it from the installed app, so a test copy must not do it.
+        val legacy = if (!DesktopAppCopy.isTest && accounts.currentId == LegacyDesktopAccount && !accounts.state.value.legacyAuthMigrated) {
             val key = "sb-${server.substringAfterLast("//").replace('/', '-').replace('.', '-')}-session"
             SettingsSessionManager(key = key)
         } else {
