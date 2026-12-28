@@ -225,7 +225,8 @@ class MobileSportsGameStripTest {
         if (!node.isDisplayed()) node.performScrollTo()
         if (!node.isDisplayed()) {
             // In a short picker the title of a tall card starts below the rows: scroll them to it.
-            val rows = compose.onNode(verticalRows)
+            // Unmerged: the panel around them is clickable and would answer with the pane buttons' scroll.
+            val rows = compose.onNode(verticalRows, useUnmergedTree = true)
             val title = node.fetchSemanticsNode()
             val hidden = title.positionInRoot.y + title.size.height - rows.fetchSemanticsNode().boundsInRoot.bottom
             rows.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, hidden) }
