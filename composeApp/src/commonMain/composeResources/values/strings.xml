@@ -3589,7 +3589,7 @@
     <string name="sentry_enable_dialog_subtitle_desktop">Crash reports help identify Windows and macOS failures without asking you to collect logs manually.</string>
     <string name="sentry_disable_dialog_subtitle_desktop">Future application crashes from this computer will not be reported. This can make platform-specific bugs much harder to fix.</string>
     <string name="sentry_help_body_desktop">Reports are grouped by app version, operating system, architecture, and stack trace so the most common real crashes can be fixed first.</string>
-    <string name="sentry_sent_body_desktop">Unhandled application errors, stack traces, app version, operating system, architecture, Java runtime metadata, and safe diagnostic breadcrumbs.</string>
+    <string name="sentry_sent_body_desktop">Unhandled application errors, stack traces, app version, operating system, architecture, Java runtime metadata, and safe diagnostic breadcrumbs. After a native crash, the next launch also sends the crashing thread's frames, CPU features and the file names of loaded native libraries.</string>
     <string name="settings_licenses_attributions_mpv_title">mpv / libmpv</string>
     <string name="settings_licenses_attributions_mpv_body">Used for playback on desktop builds.</string>
     <string name="settings_licenses_attributions_mpv_license">Source code and license terms are available in the mpv repository.</string>
