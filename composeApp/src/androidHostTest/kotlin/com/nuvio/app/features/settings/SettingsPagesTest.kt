@@ -244,19 +244,26 @@ class SettingsPagesTest {
                 "liquid-glass" to SettingsPage.Layout,
                 "navigation-bar" to SettingsPage.Layout,
                 "app-icon" to SettingsPage.Appearance,
-                "catalogs" to SettingsPage.Catalogs,
                 "catalogs-follow-addons-order" to SettingsPage.Catalogs,
             ).forEach { (key, page) ->
-                assertEquals(SettingsSearchTarget.Page(page), entries.single { it.key == key }.target)
+                val entry = entries.single { it.key == key }
+                assertEquals(SettingsSearchTarget.Row(page, entry.title), entry.target)
             }
+            assertEquals(SettingsSearchTarget.Page(SettingsPage.Catalogs), entries.single { it.key == "catalogs" }.target)
             assertEquals("Services", entries.single { it.key == "tracking" }.category)
             assertEquals(SettingsSearchTarget.Collections, entries.single { it.key == "collections" }.target)
             assertEquals("Content & Discovery", entries.single { it.key == "collections" }.page)
             PlayerSettingsRepository.setAndroidPlaybackEngine(AndroidPlaybackEngine.Libmpv)
         }
         compose.runOnIdle {
-            assertTrue(entries.none { it.target == SettingsSearchTarget.Page(SettingsPage.PlaybackBuffer) })
-            assertTrue(entries.any { it.target == SettingsSearchTarget.Page(SettingsPage.PlaybackVideo) })
+            assertTrue(entries.none { it.opens(SettingsPage.PlaybackBuffer) })
+            assertTrue(entries.any { it.opens(SettingsPage.PlaybackVideo) })
         }
+    }
+
+    private fun SettingsSearchEntry.opens(page: SettingsPage) = when (val target = target) {
+        is SettingsSearchTarget.Page -> target.page == page
+        is SettingsSearchTarget.Row -> target.page == page
+        else -> false
     }
 }
