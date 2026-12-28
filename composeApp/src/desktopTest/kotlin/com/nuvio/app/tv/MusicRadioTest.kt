@@ -15,7 +15,6 @@ class MusicRadioTest {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test fun stationUrlsStayLocalAndRestoreForPlayback() {
-        if (!com.nuvio.app.isWindows) return // Windows protects the stored URL with DPAPI.
         val store = DesktopStorage.Store(temporary.root.toPath().resolve("radio.properties"), "radio-test")
         val radio = MusicRadio(store)
         assertFalse(radio.add("Bad", "file:///private"))

@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.search.SearchHistoryRepository
+import com.nuvio.app.features.search.VoiceSearchLanguagesSettingsRow
+import com.nuvio.app.features.search.voiceSearchAvailable
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.collections_header
 import nuvio.composeapp.generated.resources.compose_settings_page_addons
@@ -45,6 +47,10 @@ internal fun LazyListScope.contentDiscoveryContent(
             isTablet = isTablet,
         ) {
             SettingsGroup(isTablet = isTablet) {
+                if (voiceSearchAvailable) {
+                    VoiceSearchLanguagesSettingsRow(isTablet = isTablet)
+                    SettingsGroupDivider(isTablet = isTablet)
+                }
                 SettingsSwitchRow(
                     title = stringResource(Res.string.settings_content_discovery_recent_searches),
                     description = stringResource(Res.string.settings_content_discovery_recent_searches_description),

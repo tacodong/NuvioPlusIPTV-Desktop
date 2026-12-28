@@ -298,49 +298,54 @@ fun SearchScreen(
                                 }
                             }
                         }
-                        NuvioInputField(
-                            value = query,
-                            onValueChange = {
-                                if (!isDesktop) {
-                                    if (it.isBlank()) focusRequester.freeFocus() else focusRequester.captureFocus()
-                                }
-                                query = it
-                            },
-                            placeholder = stringResource(Res.string.compose_search_placeholder),
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
-                            shape = RoundedCornerShape(NuvioTokens.Radius.xl),
-                            modifier = Modifier
-                                .focusRequester(focusRequester)
-                                .controllerFocusable(
-                                    id = "search_input_field",
-                                    zone = ControllerFocusZone.Content,
-                                    groupKey = "search_header",
-                                    isTextInput = true,
-                                    selectLabel = "Search",
-                                    secondaryActionLabel = stringResource(Res.string.compose_search_clear),
-                                    onSecondaryAction = if (isDesktop && query.isNotEmpty()) {
-                                        { query = "" }
-                                    } else null,
-                                    onSelect = { focusRequester.requestFocus() },
-                                )
-                                .onFocusChanged {
-                                    isSearchFocused = it.isFocused
-                                    if (!isDesktop && query.isNotBlank()) focusRequester.captureFocus()
-                                },
-                            trailingContent = if (query.isNotBlank()) {
-                                {
-                                    IconButton(onClick = { query = "" }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = stringResource(Res.string.compose_search_clear),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                        // Desktop voice controls ported from TV SearchScreen.kt.
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            NuvioInputField(
+                                value = query,
+                                onValueChange = {
+                                    if (!isDesktop) {
+                                        if (it.isBlank()) focusRequester.freeFocus() else focusRequester.captureFocus()
                                     }
-                                }
-                            } else {
-                                null
-                            },
-                        )
+                                    query = it
+                                },
+                                placeholder = stringResource(Res.string.compose_search_placeholder),
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+                                shape = RoundedCornerShape(NuvioTokens.Radius.xl),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(focusRequester)
+                                    .controllerFocusable(
+                                        id = "search_input_field",
+                                        zone = ControllerFocusZone.Content,
+                                        groupKey = "search_header",
+                                        isTextInput = true,
+                                        selectLabel = "Search",
+                                        secondaryActionLabel = stringResource(Res.string.compose_search_clear),
+                                        onSecondaryAction = if (isDesktop && query.isNotEmpty()) {
+                                            { query = "" }
+                                        } else null,
+                                        onSelect = { focusRequester.requestFocus() },
+                                    )
+                                    .onFocusChanged {
+                                        isSearchFocused = it.isFocused
+                                        if (!isDesktop && query.isNotBlank()) focusRequester.captureFocus()
+                                    },
+                                trailingContent = if (query.isNotBlank()) {
+                                    {
+                                        IconButton(onClick = { query = "" }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = stringResource(Res.string.compose_search_clear),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                            if (isDesktop) VoiceSearchControls(onQueryChange = { query = it })
+                        }
                     }
                     androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(14.dp))
                 }

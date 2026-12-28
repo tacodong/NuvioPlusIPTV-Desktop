@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from TV strings_voice_search_languages.xml; the desktop picker uses a dropdown. -->
+<resources>
+    <string name="voice_search_language_auto">Auto</string>
+    <string name="voice_search_language_device">Device language</string>
+    <string name="voice_search_languages_title">Voice search languages</string>
+    <string name="voice_search_languages_subtitle">Pick the languages you search in.</string>
+    <string name="cd_voice_search_language">Voice search language: %1$s</string>
+    <string name="voice_search_language_unsupported">This device can’t recognize %1$s. Pick another language, or add it in the device’s voice settings.</string>
+    <string name="search_voice_start">Start voice search</string>
+    <string name="search_voice_stop">Stop voice search</string>
+    <string name="search_voice_mic_permission">Allow Nuvio to use the microphone in your system privacy settings.</string>
+    <string name="search_voice_speech_permission">Allow Nuvio to use Speech Recognition in System Settings → Privacy &amp; Security.</string>
+    <string name="search_voice_online_privacy">Turn on Online speech recognition in Windows Settings → Privacy &amp; security → Speech.</string>
+    <string name="search_voice_no_mic">No microphone was found. Connect or enable a microphone in your system sound settings.</string>
+    <string name="search_voice_unavailable">Voice search is currently unavailable.</string>
+    <string name="search_voice_failed">Voice search could not recognize speech. Try again.</string>
+</resources>

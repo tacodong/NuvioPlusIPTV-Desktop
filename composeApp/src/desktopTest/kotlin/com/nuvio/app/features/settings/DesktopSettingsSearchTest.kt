@@ -7,7 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -19,9 +21,11 @@ import com.nuvio.app.controller.controllerInputEnabled
 import com.nuvio.app.core.storage.DesktopStorage
 import com.nuvio.app.core.ui.DesktopEscapeShortcut
 import com.nuvio.app.core.ui.NuvioTheme
+import com.nuvio.app.features.search.voiceSearchAvailable
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.settings_advanced_controller_input
 import nuvio.composeapp.generated.resources.settings_playback_decoder_priority
+import nuvio.composeapp.generated.resources.voice_search_languages_title
 import org.jetbrains.compose.resources.stringResource
 import org.junit.Rule
 import kotlin.test.Test
@@ -55,6 +59,27 @@ class DesktopSettingsSearchTest {
         } finally {
             controllerInputEnabled = original
         }
+    }
+
+    @Test
+    fun searchFindsVoiceSearchLanguagesOnlyWhereVoiceSearchExists() {
+        lateinit var title: String
+        compose.setContent {
+            NuvioTheme {
+                title = stringResource(Res.string.voice_search_languages_title)
+                SettingsScreen()
+            }
+        }
+        compose.onNode(hasSetTextAction()).performTextInput(title)
+        val rows = compose.onAllNodes(hasText(title) and !hasSetTextAction())
+        if (!voiceSearchAvailable) {
+            rows.assertCountEquals(0)
+            return
+        }
+        rows.assertCountEquals(1)
+        rows[0].performClick()
+        // The result opens the page with the row on it, above Recent searches.
+        compose.onNode(hasText(title) and hasClickAction()).performScrollTo().assertIsDisplayed()
     }
 
     @Test

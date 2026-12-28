@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from TV strings_voice_search_languages.xml; the desktop picker uses a dropdown. -->
+<resources>
+    <string name="voice_search_language_auto">خودکار</string>
+    <string name="voice_search_language_device">آلے کی زبان</string>
+    <string name="voice_search_languages_title">صوتی تلاش کی زبانیں</string>
+    <string name="voice_search_languages_subtitle">وہ زبانیں منتخب کریں جن میں آپ تلاش کرتے ہیں۔</string>
+    <string name="cd_voice_search_language">صوتی تلاش کی زبان: %1$s</string>
+    <string name="voice_search_language_unsupported">یہ آلہ %1$s کو نہیں پہچان سکتا۔ کوئی دوسری زبان منتخب کریں یا اسے آلے کی صوتی ترتیبات میں شامل کریں۔</string>
+</resources>

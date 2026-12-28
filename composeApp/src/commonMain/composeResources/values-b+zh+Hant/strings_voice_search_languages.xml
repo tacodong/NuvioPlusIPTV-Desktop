@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from TV strings_voice_search_languages.xml; the desktop picker uses a dropdown. -->
+<resources>
+    <string name="voice_search_language_auto">自動</string>
+    <string name="voice_search_language_device">裝置語言</string>
+    <string name="voice_search_languages_title">語音搜尋語言</string>
+    <string name="voice_search_languages_subtitle">選擇你搜尋時使用的語言。</string>
+    <string name="cd_voice_search_language">語音搜尋語言：%1$s</string>
+    <string name="voice_search_language_unsupported">這部裝置無法辨識%1$s。請選擇其他語言，或在裝置的語音設定中新增該語言。</string>
+</resources>

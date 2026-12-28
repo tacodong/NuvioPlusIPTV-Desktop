@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from TV strings_voice_search_languages.xml; the desktop picker uses a dropdown. -->
+<resources>
+    <string name="voice_search_language_auto">Otomatis</string>
+    <string name="voice_search_language_device">Bahasa perangkat</string>
+    <string name="voice_search_languages_title">Bahasa penelusuran suara</string>
+    <string name="voice_search_languages_subtitle">Pilih bahasa yang Anda gunakan untuk mencari.</string>
+    <string name="cd_voice_search_language">Bahasa penelusuran suara: %1$s</string>
+    <string name="voice_search_language_unsupported">Perangkat ini tidak dapat mengenali %1$s. Pilih bahasa lain, atau tambahkan di setelan suara perangkat.</string>
+</resources>
