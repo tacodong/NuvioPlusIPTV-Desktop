@@ -23,6 +23,7 @@ import com.nuvio.app.controller.controllerFocusable
 import com.nuvio.app.core.ui.DialogButton
 import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.ui.LocalScreenActive
+import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.profiles.ProfileRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -98,8 +99,14 @@ private fun ProfileVoiceSearchControls(profileId: Int, onQueryChange: (String) -
         ) {
             Icon(if (listening) Icons.Rounded.Stop else Icons.Rounded.Mic, contentDescription = micLabel)
         }
+        // The button only has room for a code, so say the language's full name when it's switched.
+        val next = languages.cycle()
+        val nextName = stringResource(Res.string.cd_voice_search_language, voiceSearchLanguageName(next.active))
         VoiceSearchLanguageChip(languages.active, languages.chosen, listening, {
-            if (languages.chosen.size > 1) save(languages.cycle()) else openPicker()
+            if (languages.chosen.size > 1) {
+                save(next)
+                NuvioToastController.show(nextName)
+            } else openPicker()
         }, openPicker)
     }
 

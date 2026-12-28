@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.controller.ControllerFocusEngine
@@ -63,15 +64,24 @@ private fun nativeName(tag: String): String {
 private fun localName(tag: String): String =
     Locale.forLanguageTag(tag).getDisplayName(Locale.getDefault()).capitalizedIn(Locale.getDefault())
 
-@Composable
-internal fun voiceSearchLanguageLabel(tag: String, chosen: List<String>): String {
-    if (tag == DEVICE_LANGUAGE) return stringResource(Res.string.voice_search_language_auto)
-    val locale = Locale.forLanguageTag(tag)
-    val sameLanguage = chosen.count { Locale.forLanguageTag(it).language == locale.language }
-    return if (sameLanguage > 1) nativeName(tag)
-    else locale.getDisplayLanguage(locale).capitalizedIn(locale)
+/**
+ * The language's official code for the chip: "EN", "HU", "YUE". The region is added ("EN-US") only
+ * when two picked languages would otherwise read the same. Taken from the tag itself, because
+ * Locale can give outdated codes ("iw" for Hebrew, "in" for Indonesian).
+ */
+internal fun voiceSearchLanguageCode(tag: String, chosen: List<String>): String {
+    val language = tag.substringBefore('-')
+    val sameLanguage = chosen.count { it.substringBefore('-') == language }
+    return (if (sameLanguage > 1) tag else language).uppercase(Locale.ROOT)
 }
 
+/** The chip's short label: the language's code, or "Auto" for the device language. */
+@Composable
+internal fun voiceSearchLanguageLabel(tag: String, chosen: List<String>): String =
+    if (tag == DEVICE_LANGUAGE) stringResource(Res.string.voice_search_language_auto)
+    else voiceSearchLanguageCode(tag, chosen)
+
+/** Full name for messages, the list and the screen reader: "中文 (中国)", or "Device language". */
 @Composable
 internal fun voiceSearchLanguageName(tag: String): String =
     if (tag == DEVICE_LANGUAGE) stringResource(Res.string.voice_search_language_device) else nativeName(tag)
@@ -98,7 +108,8 @@ internal fun VoiceSearchLanguageChip(
             .onFocusChanged { focused = it.isFocused }
             .semantics { contentDescription = description },
     ) {
-        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Wide enough for "EN-US", so the search box doesn't move when the language changes.
+        Text(label, Modifier.widthIn(min = 56.dp), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     IconButton(
         onClick = onOpenPicker,

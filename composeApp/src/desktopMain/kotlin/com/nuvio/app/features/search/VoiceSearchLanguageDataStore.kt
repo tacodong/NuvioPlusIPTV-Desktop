@@ -33,7 +33,7 @@ internal object VoiceSearchLanguageDataStore {
 }
 
 // Language choices from TV VoiceSearchLanguagePicker.kt, in TV order.
-private val tvLanguageOptions = listOf(
+internal val tvLanguageOptions = listOf(
     "en-US", "en-GB", "zh-CN", "zh-TW", "yue-HK", "es-ES", "es-MX", "fr-FR", "de-DE", "it-IT",
     "pt-BR", "pt-PT", "ja-JP", "ko-KR", "hi-IN", "bn-IN", "ta-IN", "vi-VN", "th-TH", "id-ID",
     "ms-MY", "fil-PH", "ar-SA", "he-IL", "tr-TR", "ru-RU", "uk-UA", "pl-PL", "cs-CZ", "sk-SK",
