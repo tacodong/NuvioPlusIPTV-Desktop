@@ -87,7 +87,9 @@ private fun RootTabPane(
             Box(
                 Modifier.fillMaxSize()
                     .graphicsLayer()
-                    .focusProperties { canFocus = active }
+                    // Only ever take focus away. canFocus = true would also reach the page's scrolling
+                    // lists, which then take the focus themselves instead of passing it to their items.
+                    .focusProperties { if (!active) canFocus = false }
                     .pointerInput(active) {
                         if (!active) {
                             awaitPointerEventScope {

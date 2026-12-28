@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -138,6 +140,7 @@ internal fun MuiGamePage(page: SportsGamePageData) {
                     }
                 }
             }
+            val pageFocus = remember { FocusRequester() }
             Box(Modifier.fillMaxSize()) {
                 MuiGameDrawer(page.active && !page.modalOpen, close, if (sortMenu || delayMenu) close else page.onBack) {
                     Column(Modifier.fillMaxSize()) {
@@ -150,7 +153,7 @@ internal fun MuiGamePage(page: SportsGamePageData) {
                                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { header(true) }
                             }
                         }
-                        GameDetailList(state, Modifier.weight(1f), preview != null) {
+                        GameDetailList(state, Modifier.weight(1f).focusRequester(pageFocus), preview != null) {
                             if (preview == null) item("head") { header(false) }
                             item("title") { titleBlock() }
                             item("actions") { actionsBlock() }
@@ -161,7 +164,8 @@ internal fun MuiGamePage(page: SportsGamePageData) {
                             }
                         }
                     }
-                    Row(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 10.dp),
+                    // These buttons lie on top of the page, where the search for the next box below doesn't look inside it.
+                    Row(Modifier.align(Alignment.TopEnd).focusProperties { if (preview == null) down = pageFocus }.padding(top = 5.dp, end = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         FullscreenActionButton(buttonSize = 22.dp, iconSize = 14.dp, contentColor = Mui.Dim)
                         MuiFocusBox(Modifier.size(24.dp), requester = back, shape = CircleShape, scale = 1f,

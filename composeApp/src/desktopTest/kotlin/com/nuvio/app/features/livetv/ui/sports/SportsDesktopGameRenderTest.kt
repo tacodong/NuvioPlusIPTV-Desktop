@@ -203,6 +203,29 @@ class SportsDesktopGameRenderTest {
         }
     }
 
+    /** The panel opens on its close button, which lies on top of the scrolling page. */
+    @Test
+    fun arrowsGoFromTheCloseButtonThroughThePage() {
+        MuiInput.keyboard = true
+        render(Viewport(1440, 900), { Fixture("soccer") }) {
+            repeat(3) { frame().close() }
+            fun focused() = assertNotNull(nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }).boundsInRoot
+            fun inside(tag: String) = assertNotNull(nodes().tag(tag)).boundsInRoot.contains(focused().center)
+            val close = focused()
+            assertTrue(close.top < 40f && close.left > 1380f, "Expected the close button, got $close")
+            key(Key.DirectionDown)
+            assertTrue(focused().top >= close.bottom, "Down should enter the page")
+            key(Key.DirectionDown)
+            assertTrue(inside("desktop-game-actions"), "then the actions")
+            key(Key.DirectionDown)
+            assertTrue(inside("desktop-game-tabs"), "then the tabs")
+            key(Key.DirectionDown)
+            assertTrue(focused().top >= assertNotNull(nodes().tag("desktop-game-tabs")).boundsInRoot.bottom, "then the channels")
+            repeat(4) { key(Key.DirectionUp) }
+            assertTrue(focused().bottom <= close.bottom, "Up goes back to the buttons in the corner")
+        }
+    }
+
     private fun ImageComposeScene.hover(at: Offset) {
         pointerInput(PointerEventType.Move, Offset(5f, 5f), type = PointerType.Mouse)
         frame().close()

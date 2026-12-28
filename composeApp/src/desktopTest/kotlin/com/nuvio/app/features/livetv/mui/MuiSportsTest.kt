@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
+import com.nuvio.app.AppScreenTab
+import com.nuvio.app.RootTabHost
 import com.nuvio.app.UiThreadRule
 import com.nuvio.app.oneThreadScene
 import com.nuvio.app.pointerInput
@@ -31,6 +33,7 @@ import com.nuvio.app.features.livetv.sports.*
 import java.io.File
 import java.util.Locale
 import java.util.TimeZone
+import org.jetbrains.compose.resources.stringResource
 import kotlin.test.*
 import org.jetbrains.skia.EncodedImageFormat
 
@@ -200,6 +203,71 @@ class MuiSportsTest {
                 }
             } finally { scene.close() }
         }
+    }
+
+    /** In the app's own tab host: what a page inherits from there decides whether its lists let the highlight through. */
+    @Test
+    fun arrowKeysStepThroughTheItemsOfScrollingRows() {
+        val leagues = listOf(
+            League("fixture/gridiron", Sport.AMERICAN_FOOTBALL, "Fixture Gridiron", "FG"),
+            League("fixture/court", Sport.BASKETBALL, "Fixture Court", "FC"),
+            League("fixture/ice", Sport.HOCKEY, "Fixture Ice", "FI"),
+        )
+        val ref = com.nuvio.app.features.livetv.model.LiveTvClock.nowMs()
+        val games = (0..5).map { fixture(it).copy(leagueId = leagues.first().id, startMs = ref + 60_000L * it) }
+        val data = SportsHubFixture("all", ref, games, SportsFollows(), SportsSettings(videoWindow = false),
+            emptyMap(), leagues, emptyList(), emptyList(), emptyMap())
+        val routes = com.nuvio.app.features.livetv.ui.sports.SportsActions({ _, _ -> }, { _, _ -> }, {}, {})
+        var sportNames = emptyList<String>()
+        MuiInput.keyboard = true
+        val scene = oneThreadScene(1440, 900, Density(1f))
+        var frame = 0L
+        fun paint() = repeat(10) { frame += 40_000_000; scene.draw(frame).close(); Thread.sleep(4) }
+        /** Null when nothing that can be seen has the focus. */
+        fun focused() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
+            .firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
+        fun name() = focused()?.config?.let { c ->
+            (c.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + c.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ")
+        }
+        fun press(key: Key) {
+            scene.keyInput(KeyEvent(key, KeyEventType.KeyDown))
+            scene.keyInput(KeyEvent(key, KeyEventType.KeyUp))
+            paint()
+        }
+        try {
+            scene.setContent {
+                sportNames = leagues.map { stringResource(it.sport.labelRes) }
+                NuvioTheme(darkTheme = true) {
+                    CompositionLocalProvider(LocalSportsArtwork provides false, LocalSportsHubFixture provides data) {
+                        RootTabHost(AppScreenTab.Sports) { MuiSportsScreen({}, routes) }
+                    }
+                }
+            }
+            repeat(4) { paint() }
+            assertNotNull(focused(), "The page opens with the highlight on All Events")
+            press(Key.DirectionRight)
+            val seen = sportNames.map { press(Key.DirectionRight); name() }
+            sportNames.zip(seen).forEach { (sport, at) -> assertTrue(at.orEmpty().contains(sport), "Right should reach $sport, was on $at") }
+            val back = sportNames.dropLast(1).reversed().map { press(Key.DirectionLeft); name() }
+            sportNames.dropLast(1).reversed().zip(back).forEach { (sport, at) -> assertTrue(at.orEmpty().contains(sport), "Left should reach $sport, was on $at") }
+
+            val bar = assertNotNull(focused()).boundsInRoot
+            press(Key.DirectionDown)
+            val day = assertNotNull(focused(), "Down should reach the day pills").boundsInRoot
+            assertTrue(day.top >= bar.bottom && day.height < 80f, "Expected a day pill, got $day")
+            press(Key.DirectionRight)
+            val nextDay = assertNotNull(focused(), "Right should reach the next day").boundsInRoot
+            assertEquals(day.top, nextDay.top, 6f)
+            assertTrue(nextDay.left > day.left)
+            press(Key.DirectionLeft)
+            press(Key.DirectionDown)
+            val card = assertNotNull(focused(), "Down should reach the games").boundsInRoot
+            assertTrue(card.top >= day.bottom && card.height > 80f, "Expected a game card, got $card")
+            press(if (card.left < 300f) Key.DirectionRight else Key.DirectionLeft)
+            val nextCard = assertNotNull(focused(), "The next game").boundsInRoot
+            assertEquals(card.top, nextCard.top, 6f)
+            assertTrue(nextCard.left != card.left)
+        } finally { scene.close() }
     }
 
     @Test
