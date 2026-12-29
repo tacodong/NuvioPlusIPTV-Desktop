@@ -155,8 +155,8 @@ internal fun HomePosterHoverPreview(
         previewSuppressedUntilExit = false
     }
 
-    LaunchedEffect(canShowPreview, anchorHovered) {
-        if (!canShowPreview && anchorHovered) previewSuppressedUntilExit = true
+    LaunchedEffect(screenActive, anchorHovered) {
+        if (!screenActive && anchorHovered) previewSuppressedUntilExit = true
     }
     val needsHoverHost = canShowPreview && !previewSuppressedUntilExit && (anchorHovered || popupMounted)
 
