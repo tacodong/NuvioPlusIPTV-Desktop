@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -26,6 +27,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.jelly.JellyNavigationBar
@@ -33,9 +38,8 @@ import com.nuvio.app.features.settings.NavBarStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
-internal val DesktopNavLabelExpansion = 84.dp
-private val DesktopNavMinLabelRoom = 48.dp
-private val DesktopNavMinLongLabelRoom = 76.dp
+internal val DesktopNavLabelExpansion = 64.dp
+private val DesktopNavMaxLabelExpansion = 120.dp
 private val DesktopNavPillShape = RoundedCornerShape(50)
 private val DesktopNavTopSheenBrush = Brush.verticalGradient(
     listOf(
@@ -101,14 +105,17 @@ internal fun DesktopNavigationBar(
         }
         // With many pages in a narrow window, icons alone read better than labels cut to a few letters.
         val labelRoom = (maxWidth - 8.dp) / items.size - iconSize - 20.dp
-        val neededRoom = if (items.any { it.label.length > 8 }) DesktopNavMinLongLabelRoom else DesktopNavMinLabelRoom
+        // Beyond the icon's own 20 dp, a tab needs its name plus 2 dp (16 dp side padding, 6 dp gap).
+        val neededRoom = (widestDesktopNavLabel(items) + 2.dp).coerceAtMost(DesktopNavMaxLabelExpansion)
+        val labelExpansion = (neededRoom + 4.dp).coerceAtLeast(DesktopNavLabelExpansion)
         val shownLabelFraction = if (labelRoom < neededRoom) 0f else labelFraction
-        val trackWidth = ((iconSize + 20.dp + DesktopNavLabelExpansion * shownLabelFraction) * items.size + 8.dp).coerceAtMost(maxWidth)
+        val trackWidth = ((iconSize + 20.dp + labelExpansion * shownLabelFraction) * items.size + 8.dp).coerceAtMost(maxWidth)
         JellyNavigationBar(
             items = items,
             labelFraction = shownLabelFraction,
             glowStrength = glowStrength,
             horizontalLabels = true,
+            labelExpansion = labelExpansion,
             iconSize = iconSize,
             modifier = Modifier.width(trackWidth).height(iconSize + 20.dp).hoverable(interactionSource),
             focusIdForIndex = { index ->
@@ -143,6 +150,22 @@ internal fun DesktopNavigationBar(
         }
     }
 }
+
+/** Every page gets the same width, so the longest name decides how much the bar needs. */
+@Composable
+private fun widestDesktopNavLabel(items: List<FloatingNavigationItem>): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = desktopNavLabelStyle()
+    val density = LocalDensity.current
+    val labels = items.map { it.label }
+    return remember(labels, style, density, measurer) {
+        with(density) { labels.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }.toDp() }
+    }
+}
+
+@Composable
+internal fun desktopNavLabelStyle(): TextStyle =
+    MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
 
 internal fun desktopNavigationLabelFraction(
     style: NavBarStyle,

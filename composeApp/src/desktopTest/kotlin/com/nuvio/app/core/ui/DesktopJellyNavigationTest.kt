@@ -13,7 +13,12 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.mutableStateOf
+import com.nuvio.app.features.settings.NavBarStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -104,6 +109,36 @@ class DesktopJellyNavigationTest {
             assertTrue(profileOpened)
             assertTrue(clicks.isEmpty())
         }
+    }
+
+    /** Names are whole or gone: ten pages used to leave "On Dema..." in the bar. */
+    @Test
+    fun manyPagesShowWholeNamesOrOnlyIcons() {
+        val labels = listOf(
+            "Home", "Search", "Library", "Live TV", "Sports", "On Demand", "Recordings", "NuTube", "Music", "Settings",
+        )
+        val width = mutableStateOf(1400.dp)
+        val scale = 0.72f
+        compose.setContent {
+            // The test window is 1024 px wide, so the wide case is drawn smaller.
+            NuvioTheme { CompositionLocalProvider(LocalDensity provides Density(scale)) {
+                Box(Modifier.size(width.value, 80.dp).background(Color(0xFF151619))) {
+                    DesktopNavigationBar(
+                        items = labels.map { FloatingNavigationItem(label = it, selected = it == "On Demand", onClick = {}, icon = Icons.Default.Home) },
+                        navBarStyle = NavBarStyle.EXPANDED,
+                    )
+                }
+            } }
+        }
+        val slot = { compose.onNodeWithContentDescription("On Demand").fetchSemanticsNode().boundsInRoot.width / scale }
+        compose.waitForIdle()
+        savePreview("many-wide")
+        // Icon 28, gap 6, "On Demand" 80, side padding 16.
+        assertTrue(slot() >= 28 + 6 + 80 + 16, "wide: ${slot()}")
+        compose.runOnIdle { width.value = 900.dp }
+        compose.waitForIdle()
+        savePreview("many-narrow")
+        assertEquals(48f, slot(), 1.5f)
     }
 
     private fun setContent(withProfile: Boolean = false, onLibraryPosition: ((Float) -> Unit)? = null) {

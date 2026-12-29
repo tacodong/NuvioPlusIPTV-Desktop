@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.DesktopNavLabelExpansion
 import com.nuvio.app.core.ui.FloatingNavigationItem
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.detectJellyTabGestures
@@ -39,6 +40,7 @@ internal fun JellyNavigationBar(
     compactSize: Boolean = false,
     glowStrength: Float = 1f,
     horizontalLabels: Boolean = false,
+    labelExpansion: Dp = DesktopNavLabelExpansion,
     iconSize: Dp = if (compactSize) 24.dp else 28.dp,
     /** Optional spatial-focus ids (one per item) used by the controller navigation engine. */
     focusIdForIndex: ((Int) -> String)? = null,
@@ -136,6 +138,7 @@ internal fun JellyNavigationBar(
                             compactSize = compactSize,
                             modifier = Modifier.matchParentSize(),
                             horizontalLabels = horizontalLabels,
+                            labelExpansion = labelExpansion,
                             iconSize = iconSize,
                         )
                     }
@@ -161,6 +164,7 @@ internal fun JellyNavigationBar(
                                 compactSize = compactSize,
                                 modifier = Modifier.matchParentSize(),
                                 horizontalLabels = horizontalLabels,
+                                labelExpansion = labelExpansion,
                                 iconSize = iconSize,
                             )
                         }
@@ -172,6 +176,7 @@ internal fun JellyNavigationBar(
                         compactSize = compactSize,
                         modifier = Modifier.matchParentSize(),
                         horizontalLabels = horizontalLabels,
+                        labelExpansion = labelExpansion,
                         iconSize = iconSize,
                         focusIdForIndex = focusIdForIndex,
                         labelHeight = labelHeight,

@@ -867,7 +867,8 @@ internal fun DesktopHoverSidebar(
             val navColumnHeight = (itemHeight * pages.size).coerceAtMost(navRoom)
             val profileStackMaxHeight =
                 (maxHeight - profileStackTop - DesktopSidebarItemMinHeight * pages.size - DesktopSidebarProfileStackNavGap)
-                    .coerceAtLeast(DesktopSidebarItemHeight)
+                    // In a short window the menu scrolls, so the profiles keep half the room.
+                    .coerceAtLeast((maxHeight - profileStackTop) / 2)
             val centeredNavTop = ((maxHeight - navColumnHeight) / 2).coerceAtLeast(0.dp)
             val availableNavOffset = (maxHeight - navColumnHeight - centeredNavTop).coerceAtLeast(0.dp)
             val navColumnOffset = (minNavTop - centeredNavTop)
