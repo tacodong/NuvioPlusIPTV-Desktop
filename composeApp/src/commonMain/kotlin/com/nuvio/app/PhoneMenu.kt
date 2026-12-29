@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
@@ -357,8 +358,9 @@ internal val MenuPage.vector: ImageVector
         MenuPage.Calendar -> Icons.Filled.CalendarMonth
         MenuPage.Recordings -> Icons.Filled.FiberManualRecord
         MenuPage.Downloads -> Icons.Filled.Download
-        MenuPage.NuTube -> Icons.Filled.OndemandVideo
-        MenuPage.Music -> Icons.Filled.MusicNote
+        // Desktop's menu uses Android TV's icons.
+        MenuPage.NuTube -> if (isDesktop) Icons.Filled.Movie else Icons.Filled.OndemandVideo
+        MenuPage.Music -> if (isDesktop) Icons.Filled.LibraryMusic else Icons.Filled.MusicNote
         MenuPage.Settings -> Icons.Rounded.Settings
     }
 
