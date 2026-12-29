@@ -25,7 +25,7 @@ Each desktop pre-release is homelessbrian's release plus a `.desktop.N` build nu
 
 1. Download the `.dmg` from the [latest release](https://github.com/tacodong/NuvioPlusIPTV-Desktop/releases) (Apple silicon: Apple menu → About This Mac shows an "Apple M…" chip).
 2. Open the .dmg and drag **Nuvio+IPTV** to Applications.
-3. The app isn't signed by Apple yet, so macOS blocks it the first time. Open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**. Or, in Terminal:
+3. The app isn't notarised by Apple yet, so macOS blocks it the first time. Open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**. Or, in Terminal:
 
    ```bash
    xattr -dr com.apple.quarantine "/Applications/Nuvio+IPTV.app"
@@ -47,7 +47,7 @@ Download the installer for your platform from [Releases](https://github.com/taco
 
 - Multiview on Linux (it works on Mac and Windows)
 - Intel Macs (Apple silicon only for now)
-- Signed, notarised builds
+- Notarised builds: releases are signed with this fork's own certificate, not an Apple one, which is why the first launch needs **Open Anyway**
 - Setup Sync with TV and phone: homelessbrian's sync service only accepts builds with his app key, which the desktop builds (Mac, Windows and Linux) don't have yet. Move a setup over from TV or phone with Live TV backup export and import instead. Meanwhile, desktop release builds sync through a temporary stand-in, [sync-standin/](sync-standin/README.md): a Cloudflare Worker, set by the `LIVETV_SYNC_URL` repo secret, that keeps an encrypted copy of each setup and only accepts listed accounts. It syncs desktop installs with each other, not with TV or phone; for accounts not on its list, turning Setup Sync on says it isn't available. At cutover the key goes in the `LIVETV_APP_KEY` secret, `LIVETV_SYNC_URL` is removed, the next build syncs with TV and phone, and the stand-in is deleted.
 - The playback VPN on Linux and in this repo's Windows builds (the app code is there, the tunnel helper is only bundled on Mac)
 - Portal (Stalker) channels that need the provider's own authenticated player

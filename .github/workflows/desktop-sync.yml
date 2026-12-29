@@ -269,7 +269,16 @@ jobs:
         if: runner.os == 'macOS'
         env:
           ITERATION: ${{ needs.prepare.outputs.iteration }}
-        run: scripts/build-mac-release.sh "$ITERATION"
+          # The fork's own release certificate. Pull request builds never get it.
+          NUVIO_MAC_CERTIFICATE_P12: ${{ github.event_name != 'pull_request' && secrets.NUVIO_MAC_CERTIFICATE_P12 || '' }}
+          NUVIO_MAC_CERTIFICATE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.NUVIO_MAC_CERTIFICATE_PASSWORD || '' }}
+        run: |
+          # A release signed differently would make macOS forget the permissions people gave the app.
+          if [[ "$GITHUB_EVENT_NAME" != pull_request && -z "$NUVIO_MAC_CERTIFICATE_P12" ]]; then
+            echo '::error::The Mac signing certificate secret is missing.'
+            exit 1
+          fi
+          scripts/build-mac-release.sh "$ITERATION"
       - name: Install WebView2 SDK
         if: runner.os == 'Windows'
         env:
