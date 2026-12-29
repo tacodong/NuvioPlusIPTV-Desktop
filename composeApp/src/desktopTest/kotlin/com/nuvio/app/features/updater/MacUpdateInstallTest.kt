@@ -41,7 +41,7 @@ class MacUpdateInstallTest {
         assertFalse("hdiutil" in swap || "ditto" in swap)
         assertFalse("kill -0" in stage)
         assertTrue("kill -0 42" in swap)
-        assertTrue("open '/Applications/Nuvio+IPTV.app'" in swap)
+        assertTrue("open -n '/Applications/Nuvio+IPTV.app'" in swap)
     }
 
     @Test

@@ -457,7 +457,8 @@ internal fun macUpdateCommands(
         append("i=0; ")
         append("while [ \$i -lt $macExitWaitTicks ] && kill -0 $currentPid 2>/dev/null; do sleep 0.1; i=\$((i+1)); done; ")
         append("if mv -- $target $old && mv -- $staged $target; then ")
-        append("open $target; rm -f -- $dmg; rm -rf -- $old; ")
+        // -n: macOS can still list the app that just quit as running, and a plain open then fails.
+        append("open -n $target; rm -f -- $dmg; rm -rf -- $old; ")
         append("else ")
         append("[ -d $old ] && [ ! -d $target ] && mv -- $old $target; open $dmg; rm -rf -- $staged; fi")
     }
