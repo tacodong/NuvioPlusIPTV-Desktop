@@ -101,7 +101,7 @@ internal fun VoiceSearchLanguageChip(
     OutlinedButton(
         onClick = onClick,
         enabled = !isVoiceListening,
-        border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+        border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
         modifier = Modifier.widthIn(max = 180.dp)
             .controllerFocusable(id = "search_voice_language", groupKey = "search_header", enabled = !isVoiceListening,
                 selectLabel = description, secondaryActionLabel = pickerLabel, onSecondaryAction = onOpenPicker, onSelect = onClick)

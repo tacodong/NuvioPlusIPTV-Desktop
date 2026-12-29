@@ -2,12 +2,16 @@ package com.nuvio.app.features.search
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,6 +34,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+
+/** Gives the buttons a light color: the search page sets none, so plain icons would be black on black. */
+@Composable
+internal fun VoiceSearchRow(content: @Composable RowScope.() -> Unit) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+        Row(content = content)
+    }
+}
 
 // Ported from TV SearchScreen.kt and SearchViewModel.kt. The desktop screen owns the mic session.
 @Composable
@@ -89,7 +101,7 @@ private fun ProfileVoiceSearchControls(profileId: Int, onQueryChange: (String) -
         }
     }
 
-    Row {
+    VoiceSearchRow {
         IconButton(
             onClick = toggle,
             modifier = Modifier.controllerFocusable(
