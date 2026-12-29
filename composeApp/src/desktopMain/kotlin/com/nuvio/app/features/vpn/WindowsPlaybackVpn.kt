@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +59,8 @@ internal object WindowsPlaybackVpn {
     private val lock = Any()
     private val selectedMode = MutableStateFlow(readMode())
     private var slot: Slot? = null
+    private val routeLoss = MutableStateFlow(0L)
+    val routeLosses = routeLoss.asStateFlow()
 
     val changes = combine(selectedMode, WindowsVpnProfiles.revision, LiveTvPreferences.activeProfile, AuthRepository.state) { _, _, _, _ ->
         current()
@@ -196,6 +199,12 @@ internal object WindowsPlaybackVpn {
                     slot.ready.completeExceptionally(IOException("VPN settings changed. Reopen the stream."))
                 } else {
                     slot.ready.complete(session)
+                    session.observeExit {
+                        synchronized(lock) {
+                            // Idle retirement and settings changes already have their own lifecycle.
+                            if (!slot.retired && isCurrent(ticket)) routeLoss.value++
+                        }
+                    }
                 }
             }
         } catch (failure: CancellationException) {

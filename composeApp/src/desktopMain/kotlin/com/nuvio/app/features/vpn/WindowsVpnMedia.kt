@@ -2,6 +2,7 @@ package com.nuvio.app.features.vpn
 
 import com.nuvio.app.features.livetv.stalker.StalkerMediaPolicy
 import com.nuvio.app.features.player.desktop.DesktopMediaRelay
+import com.nuvio.app.features.player.desktop.DesktopPlaybackUserAgent
 import com.nuvio.app.features.player.sanitizePlaybackHeaders
 import okhttp3.Call
 import okhttp3.Headers
@@ -21,6 +22,8 @@ internal object WindowsVpnMedia {
         "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade",
         "range", "if-range", "accept-encoding",
     )
+    /** Headers that name the page a stream belongs to, never who is watching. */
+    private val pageHeaders = setOf("referer", "origin", "accept", "accept-language", "x-requested-with")
     private val transport = OkHttpClient.Builder()
         .readTimeout(45, TimeUnit.SECONDS)
         .build()
@@ -40,24 +43,34 @@ internal object WindowsVpnMedia {
         }, streamType, allowHttpsDowngrade = stalkerPolicy == null)
     }
 
-    /** Only GET and HEAD for one media source. A DRM license needs its own request policy. */
+    /** Scoped GET/HEAD for one media source. A protected check never falls back to an
+     * unprotected route. Unprotected checks also keep [pageHeaders] on other origins, because the
+     * player sends them there and some providers refuse a request without them. */
     fun calls(
-        session: WindowsVpnSession,
+        session: WindowsVpnSession?,
         origin: String,
         headers: Map<String, String>,
         requireCurrent: () -> Unit,
         stalkerPolicy: StalkerMediaPolicy? = null,
+        probe: Boolean = false,
     ): Call.Factory {
         val source = origin.toHttpUrlOrNull() ?: throw IOException("Invalid media source address.")
         checkRoute(source, session, requireCurrent)
         val sourceHeaders = sanitizePlaybackHeaders(headers).filterKeys { it.lowercase() !in reservedHeaders }
-        val base = transport.newBuilder().addInterceptor { chain ->
+        val cachedUa = probe && DesktopPlaybackUserAgent.usesFallbackForHost(origin, sourceHeaders)
+        val initialHeaders = if (cachedUa) DesktopPlaybackUserAgent.withFallbackUserAgent(sourceHeaders) else sourceHeaders
+        val base = transport.newBuilder().followRedirects(false).followSslRedirects(false).apply {
+            if (probe) retryOnConnectionFailure(false)
+        }.addInterceptor { chain ->
             val original = chain.request()
+            val keepPageHeaders = probe && session == null && stalkerPolicy == null
             if (original.method != "GET" && original.method != "HEAD") {
                 throw IOException("Unsupported protected media request.")
             }
             var target = original.url
             var secure = target.isHttps
+            var activeHeaders = initialHeaders
+            var uaRetried = false
             repeat(6) { redirects ->
                 if (chain.call().isCanceled()) throw IOException("The media request was cancelled.")
                 checkRoute(target, session, requireCurrent)
@@ -67,8 +80,10 @@ internal object WindowsVpnMedia {
                 secure = secure || target.isHttps
                 val outgoing = Headers.Builder()
                 requestHeaders.forEach { name -> original.header(name)?.let { outgoing.set(name, it) } }
-                sourceHeaders.forEach { (name, value) ->
-                    if ((stalkerPolicy == null && sameOrigin(source, target)) || name.equals("User-Agent", true)) {
+                if (probe) outgoing.set("Connection", "close")
+                activeHeaders.forEach { (name, value) ->
+                    if ((stalkerPolicy == null && sameOrigin(source, target)) || name.equals("User-Agent", true) ||
+                        (keepPageHeaders && name.lowercase() in pageHeaders)) {
                         outgoing.set(name, value)
                     }
                 }
@@ -76,7 +91,16 @@ internal object WindowsVpnMedia {
                     if (name.lowercase() !in reservedHeaders) outgoing.set(name, value)
                 }
                 val request = original.newBuilder().url(target).headers(outgoing.build()).build()
-                val response = chain.proceed(request)
+                var response = chain.proceed(request)
+                if (probe) {
+                    DesktopPlaybackUserAgent.retryHeaders(response.code, activeHeaders, sourceHeaders, cachedUa, uaRetried)?.let { retry ->
+                        response.close()
+                        checkRoute(target, session, requireCurrent)
+                        uaRetried = true
+                        activeHeaders = retry
+                        response = chain.proceed(request.newBuilder().header("User-Agent", checkNotNull(DesktopPlaybackUserAgent.userAgent(retry))).build())
+                    }
+                }
                 val next = try {
                     checkRoute(target, session, requireCurrent)
                     stalkerPolicy?.headersFor(target.toString())
@@ -94,14 +118,15 @@ internal object WindowsVpnMedia {
         }.build()
         // The helper makes the scheme decision for each hop, including CONNECT. There is
         // no second client that can reopen the request if protected traffic fails.
-        return session.protect(base)
+        return session?.protect(base) ?: base
     }
 
     private fun sameOrigin(first: HttpUrl, second: HttpUrl): Boolean =
         first.scheme == second.scheme && first.host == second.host && first.port == second.port
 
-    private fun checkRoute(target: HttpUrl, session: WindowsVpnSession, requireCurrent: () -> Unit) {
+    private fun checkRoute(target: HttpUrl, session: WindowsVpnSession?, requireCurrent: () -> Unit) {
         requireCurrent()
+        if (session == null) return
         if (!session.alive()) throw IOException("The VPN tunnel is unavailable.")
         if (target.username.isNotEmpty() || target.password.isNotEmpty() || target.fragment != null ||
             localOrUnusableHost(target.host)) {

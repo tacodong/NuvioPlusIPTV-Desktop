@@ -88,18 +88,6 @@ private object ProbeLoadPolicy : DefaultLoadErrorHandlingPolicy(0) {
     ): LoadErrorHandlingPolicy.FallbackSelection? = null
 }
 
-/** One budget covers queue admission, provider/VPN preparation and media; it never resets per phase. */
-internal suspend fun boundedSportsProbeCheck(
-    timeoutMs: Long = SPORTS_PROBE_TIMEOUT_MS,
-    verified: () -> SportsProbeResult? = { null },
-    check: suspend (preparationComplete: () -> Unit) -> SportsProbeResult,
-): SportsProbeResult {
-    var prepared = false
-    return withTimeoutOrNull(timeoutMs) { check { prepared = true } }
-        ?: if (prepared) verified() ?: sportsProbeResult(SportsProbeStatus.UNVERIFIED, SPORTS_PROBE_TIMED_OUT)
-        else sportsProbeResult(SportsProbeStatus.DEFERRED, "VPN or provider")
-}
-
 /** Real Media3 periods and sample queues; the source factory remains injectable for loopback tests. */
 @OptIn(UnstableApi::class)
 internal suspend fun probeSportsMediaSource(
@@ -292,9 +280,6 @@ internal suspend fun probeSportsMediaSource(
         withContext(NonCancellable + Dispatchers.IO) { thread.join(2_000L) }
     }
 }
-
-internal fun sportsProbeResult(status: SportsProbeStatus, detail: String? = null) =
-    SportsProbeResult(status, checkedAtMs = System.currentTimeMillis(), detail = detail)
 
 @OptIn(UnstableApi::class)
 internal fun sportsProbeFailure(failure: Exception): SportsProbeResult {

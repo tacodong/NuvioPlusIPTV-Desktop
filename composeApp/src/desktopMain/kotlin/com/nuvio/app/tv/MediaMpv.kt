@@ -2,6 +2,7 @@ package com.nuvio.app.tv
 
 import com.nuvio.app.features.player.desktop.DesktopHostOs
 import com.nuvio.app.features.player.desktop.NativePlayerBridge
+import com.nuvio.app.features.player.desktop.libMpvLoadOptions
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
@@ -37,7 +38,7 @@ internal interface LibMpv : Library {
             (names.mapNotNull { folder?.resolve(it)?.takeIf { file -> file.isFile }?.absolutePath } + names)
                 .firstNotNullOfOrNull { path ->
                     runCatching {
-                        Native.load(path, LibMpv::class.java, mapOf(Library.OPTION_STRING_ENCODING to "UTF-8"))
+                        Native.load(path, LibMpv::class.java, libMpvLoadOptions)
                     }.getOrNull()
                 }
         }
