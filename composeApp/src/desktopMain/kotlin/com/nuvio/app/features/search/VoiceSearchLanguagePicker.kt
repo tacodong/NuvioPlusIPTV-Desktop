@@ -119,11 +119,11 @@ internal fun VoiceSearchLanguageChip(
                     selectLabel = description, secondaryActionLabel = pickerLabel, onSecondaryAction = onOpenPicker, onSelect = onClick)
                 .clickable(enabled = !isVoiceListening, role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = description }
-                .padding(start = 14.dp, end = 2.dp),
+                .padding(start = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             // Wide enough for "EN-US", so the search box doesn't move when the language changes.
-            Text(label, Modifier.widthIn(min = 48.dp, max = 120.dp), color = colors.primary.copy(alpha = contentAlpha),
+            Text(label, Modifier.widthIn(min = 56.dp, max = 120.dp), color = colors.primary.copy(alpha = contentAlpha),
                 style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(
@@ -131,7 +131,7 @@ internal fun VoiceSearchLanguageChip(
                 .controllerFocusable(id = "search_voice_language_picker", groupKey = "search_header",
                     enabled = !isVoiceListening, shape = shape, selectLabel = pickerLabel, onSelect = onOpenPicker)
                 .clickable(enabled = !isVoiceListening, role = Role.Button, onClick = onOpenPicker)
-                .padding(start = 2.dp, end = 10.dp),
+                .padding(end = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Rounded.ArrowDropDown, contentDescription = pickerLabel, tint = LocalContentColor.current.copy(alpha = contentAlpha))
