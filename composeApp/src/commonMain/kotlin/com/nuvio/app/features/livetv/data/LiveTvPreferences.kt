@@ -1143,7 +1143,8 @@ internal open class LiveTvPreferencesStore {
         }
     }
     private fun sharingProject(raw: Map<String,PrefValue>,id: Int): Map<String,PrefValue> {
-        if(SharingPolicy.current.allProfiles.isEmpty() && SharingPolicy.current.individual.isEmpty()) return raw
+        val rules=SharingPolicy.current
+        if(rules.allProfiles.isEmpty() && rules.individual.isEmpty()) return raw
         val keys=SharingLiveRouting.keys(id)
         if(keys.isEmpty()) return raw
         val out=raw.toMutableMap(); val encoded=sharingEncoded(raw,keys)
@@ -1343,7 +1344,14 @@ internal open class LiveTvPreferencesStore {
 
     fun currentPlaylists(): List<PlaylistSource> = LiveTvCodec.decodePlaylists(_data.value.str(LiveTvKeys.playlists))
     fun currentEpgSources(): List<EpgSource> = LiveTvCodec.decodeEpgs(_data.value.str(LiveTvKeys.epgs))
-    fun currentSettings(): LiveTvSettings = readSettings(withMyMenu(_data.value, currentProfile))
+    /** The settings of the profile in use, right now: the same values as [settings], without waiting for the flow. */
+    fun currentSettings(): LiveTvSettings = currentProfile.let { id -> readSettings(withMyMenu(sharingProject(_data.value, id), id)) }
+
+    /**
+     * The settings under their plain keys, without the sharing choices. Only for writing a backup's
+     * plain keys: a value the profile in use keeps to itself has its own key and must not replace them.
+     */
+    internal fun storedSettings(): LiveTvSettings = readSettings(withMyMenu(_data.value, currentProfile))
 
     val settings: StateFlow<LiveTvSettings> = combine(_data, _profile, SharingPolicy.state) { p, id, _ -> readSettings(withMyMenu(sharingProject(p,id), id)) }
         .distinctUntilChanged()
@@ -1766,13 +1774,17 @@ internal open class LiveTvPreferencesStore {
         // written to a profile's own copy when it changed, so saving some other setting never
         // freezes today's menu into that profile or touches another profile's menu. (The defaults
         // map above is always built as the first profile's, so it holds every key.)
-        val menuOwner = if (forDefaults) 1 else groupsOf(p).owner(currentProfile)
+        // A choice shared by all profiles, or kept by this one, goes where [my] reads it back.
+        val groups = groupsOf(p)
+        fun menuKey(k: String) = if (forDefaults) k else my(k, currentProfile, groups)
         val seenMenu = readSettings(withMyMenu(p, currentProfile))
         fun putMenuBool(k: String, v: Boolean, seen: Boolean) {
-            if (menuOwner <= 1) p[k] = v else if (v != seen) p[own(k, menuOwner)] = v
+            val at = menuKey(k)
+            if (at == k || v != seen) p[at] = v
         }
         fun putMenuString(k: String, v: String, seen: String) {
-            if (menuOwner <= 1) p[k] = v else if (v != seen) p[own(k, menuOwner)] = v
+            val at = menuKey(k)
+            if (at == k || v != seen) p[at] = v
         }
         putMenuBool(LiveTvKeys.showInSidebar, s.showInSidebar, seenMenu.showInSidebar)
         p[LiveTvKeys.showNames] = s.showChannelNames
@@ -2143,8 +2155,9 @@ internal open class LiveTvPreferencesStore {
 
     /** Sports on/off for the profile in use (matched profiles: their group's one copy). */
     fun setSportsShowInSidebar(on: Boolean) = edit { p ->
-        val owner = groupsOf(p).owner(currentProfile)
-        p[own(LiveTvKeys.sportsInSidebar, owner)] = on
+        val groups = groupsOf(p)
+        val owner = groups.owner(currentProfile)
+        p[my(LiveTvKeys.sportsInSidebar, currentProfile, groups)] = on
         // The first profile's choice also stays in the shared Sports settings, where older
         // versions and sync read it.
         if (owner <= 1) p[LiveTvKeys.sports] = withSportsFlag(p.str(LiveTvKeys.sports), on)
@@ -2156,18 +2169,20 @@ internal open class LiveTvPreferencesStore {
     fun editSportsSettings(transform: (String?) -> String) = edit { p ->
         val before = p.str(LiveTvKeys.sports)
         val after = transform(before)
-        val owner = groupsOf(p).owner(currentProfile)
+        val groups = groupsOf(p)
+        val owner = groups.owner(currentProfile)
+        val flagKey = my(LiveTvKeys.sportsInSidebar, currentProfile, groups)
         if (owner <= 1) {
             // The first profile: the shared settings are its copy; its own on/off follows them.
             p[LiveTvKeys.sports] = after
-            p[LiveTvKeys.sportsInSidebar] = sportsFlagFromJson(after)
+            p[flagKey] = sportsFlagFromJson(after)
         } else {
             // Other profiles: the shared settings keep the first profile's on/off. If this
             // edit changed the on/off, that change is this profile's own choice. The change
             // is measured against this profile's own on/off before the edit (the edit starts
             // from what this profile sees), not the shared settings' on/off.
             val newFlag = sportsFlagFromJson(after)
-            if (newFlag != sportsFlagFor(p, currentProfile)) p[own(LiveTvKeys.sportsInSidebar, owner)] = newFlag
+            if (newFlag != sportsFlagFor(p, currentProfile)) p[flagKey] = newFlag
             p[LiveTvKeys.sports] = withSportsFlag(after, sportsFlagFromJson(before))
         }
     }

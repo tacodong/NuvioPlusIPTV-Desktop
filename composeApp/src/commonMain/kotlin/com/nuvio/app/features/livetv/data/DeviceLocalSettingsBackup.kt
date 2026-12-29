@@ -119,7 +119,8 @@ internal object DeviceLocalSettingsBackup {
 }
 
 internal fun LiveTvPreferencesStore.withDeviceSettingsBackup(data: JsonObject): JsonObject {
-    val settings = currentSettings()
+    // The plain keys written here are the shared values, whichever profile makes the backup.
+    val settings = storedSettings()
     val confirmed = (rawDevice.value["recording_retention_confirmed_days"] as? PrefValue.Int)?.value
     val explicit = JsonObject(data + (LiveTvKeys.onDemandArtworkSource to buildJsonObject {
         put("t", "str"); put("v", settings.onDemandArtworkSource)
