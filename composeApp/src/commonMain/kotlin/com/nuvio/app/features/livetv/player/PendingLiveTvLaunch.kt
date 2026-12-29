@@ -43,3 +43,22 @@ internal class PendingLiveTvLaunch(private val scope: CoroutineScope) {
         next.start()
     }
 }
+
+/**
+ * A double-click on a channel is two clicks: the first opens the player, and the second one lands
+ * while it is opening and would open the same channel again on top of it.
+ */
+internal class RepeatedLiveOpen(private val nowMs: () -> Long) {
+    private var lastKey: String? = null
+    private var openedAtMs = 0L
+
+    fun opened(key: String) {
+        lastKey = key
+        openedAtMs = nowMs()
+    }
+
+    fun isRepeat(key: String, playerOnTop: Boolean): Boolean =
+        playerOnTop && key == lastKey && nowMs() - openedAtMs in 0 until REPEAT_MS
+
+    private companion object { const val REPEAT_MS = 1_000L }
+}

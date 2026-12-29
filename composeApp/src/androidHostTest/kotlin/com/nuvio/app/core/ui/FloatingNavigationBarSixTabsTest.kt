@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.AppScreenTab
+import com.nuvio.app.desktopNavigationTabs
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -44,7 +45,7 @@ class FloatingNavigationBarSixTabsTest {
                 CompositionLocalProvider(LocalLayoutDirection provides direction.value) {
                     val scroll = rememberNuvioNavBarScrollState()
                     if (collapsed.value) scroll.collapse() else scroll.expand()
-                    val items = AppScreenTab.entries.filter { it != AppScreenTab.More }.map { tab ->
+                    val items = desktopNavigationTabs.map { tab ->
                         FloatingNavigationItem(
                             label = tab.name,
                             selected = selected.value == tab,
@@ -64,7 +65,7 @@ class FloatingNavigationBarSixTabsTest {
                 collapsed.value = compact
             }
             compose.waitForIdle()
-            for (tab in AppScreenTab.entries.filter { it != AppScreenTab.More }) {
+            for (tab in desktopNavigationTabs) {
                 val node = compose.onNodeWithContentDescription(tab.name)
                 node.assertIsDisplayed()
                 assertTrue(node.fetchSemanticsNode().boundsInRoot.width >= 47.9f, "48dp touch slot for $tab")
@@ -84,8 +85,8 @@ class FloatingNavigationBarSixTabsTest {
             NuvioTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides direction.value) {
                     Box(Modifier.width(320.dp)) {
-                        NuvioClassicNavigationBar(itemCount = AppScreenTab.entries.filter { it != AppScreenTab.More }.size) {
-                            AppScreenTab.entries.filter { it != AppScreenTab.More }.forEach { tab ->
+                        NuvioClassicNavigationBar(itemCount = desktopNavigationTabs.size) {
+                            desktopNavigationTabs.forEach { tab ->
                                 NavItem(
                                     selected = selected.value == tab,
                                     onClick = { selected.value = tab },
@@ -101,7 +102,7 @@ class FloatingNavigationBarSixTabsTest {
         for (layoutDirection in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
             compose.runOnIdle { direction.value = layoutDirection }
             compose.waitForIdle()
-            for (tab in AppScreenTab.entries.filter { it != AppScreenTab.More }) {
+            for (tab in desktopNavigationTabs) {
                 val node = compose.onNodeWithContentDescription(tab.name)
                 node.assertIsDisplayed()
                 assertTrue(node.fetchSemanticsNode().boundsInRoot.width >= 51.9f, "32dp icon plus20dp padding for $tab")

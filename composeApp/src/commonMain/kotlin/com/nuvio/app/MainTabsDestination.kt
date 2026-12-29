@@ -159,6 +159,8 @@ internal fun MainTabsDestination(
         LaunchedEffect(useMenu) { PhoneMenu.setInUse(useMenu) }
         val menuLayout by remember { PhoneMenu.layout }.collectAsStateWithLifecycle(PhoneMenu.current())
         val visiblePages = rememberVisibleMenuPages()
+        val desktopPages = if (isDesktop) rememberDesktopMenuPages() else emptyList()
+        if (isDesktop) SideEffect { DesktopMenu.shown(desktopPages) }
         val barPages = PhoneMenu.barPages(menuLayout, visiblePages)
         val showMore = PhoneMenu.morePages(menuLayout, visiblePages).isNotEmpty()
         val pageLabels = MenuPage.entries.associateWith { it.label() }
@@ -168,14 +170,15 @@ internal fun MainTabsDestination(
         val moreSelected = selectedTab == AppScreenTab.More ||
             (useMenu && selectedMenuPage != null && selectedMenuPage !in barPages)
         // NuTube and Music show as pages above the menu bar: their item is the lit one while they're open.
+        fun pageTab(page: MenuPage) = if (isDesktop) page.desktopTab else page.tab
         fun pageSelected(page: MenuPage) = when {
             page == MenuPage.NuTube -> mediaShowing == MediaPages.VIDEOS
             page == MenuPage.Music -> mediaShowing == MediaPages.MUSIC
             mediaShowing != null -> false
-            else -> page.tab != null && page.tab == selectedTab
+            else -> pageTab(page).let { it != null && it == selectedTab }
         }
         fun openPage(page: MenuPage) {
-            val tab = page.tab
+            val tab = pageTab(page)
             // Any other page leaves NuTube or Music.
             if (page != MenuPage.NuTube && page != MenuPage.Music) MediaPages.close()
             if (tab != null) onTabSelected(tab) else tabActions.onOpenMenuPage(page)
@@ -223,16 +226,17 @@ internal fun MainTabsDestination(
                 label = moreLabel,
             ) else null,
         )
-        val desktopMediaItems = desktopMediaPages().map { page ->
+        val desktopMenuItems = desktopPages.filter { it != MenuPage.Settings }.map { page ->
             FloatingNavigationItem(
                 selected = pageSelected(page),
-                focusKey = page.id,
-                onClick = { MediaPages.open(page.mediaTarget) },
-                icon = page.vector,
+                focusKey = page.navigationFocusKey,
+                onClick = { openPage(page) },
+                icon = if (page.drawable == null) page.vector else null,
+                drawable = page.drawable,
                 label = pageLabels.getValue(page),
             )
         }
-        val legacyNavigationItems = listOfNotNull(
+        val tabNavigationItems = if (isDesktop) desktopMenuItems else listOfNotNull(
             FloatingNavigationItem(
                 selected = mediaShowing == null && selectedTab == AppScreenTab.Home,
                 focusKey = AppScreenTab.Home.navigationFocusKey,
@@ -268,7 +272,8 @@ internal fun MainTabsDestination(
                 icon = Icons.Filled.EmojiEvents,
                 label = sportsLabel,
             ) else null,
-            *desktopMediaItems.toTypedArray(),
+        )
+        val legacyNavigationItems = tabNavigationItems + listOf(
             FloatingNavigationItem(
                 selected = mediaShowing == null && selectedTab == AppScreenTab.Settings,
                 focusKey = AppScreenTab.Settings.navigationFocusKey,
@@ -443,9 +448,9 @@ internal fun MainTabsDestination(
                     DesktopHoverSidebarHost(
                         selectedTab = selectedTab,
                         navBarStyleSetting = navBarStyleSetting,
-                        showLiveTvTab = showLiveTvTab,
-                        showSportsTab = showSportsTab,
-                        onTabSelected = onTabSelected,
+                        pages = desktopPages,
+                        isPageSelected = ::pageSelected,
+                        onPageSelected = ::openPage,
                         onProfileSelected = onProfileSelected,
                         onAddProfileRequested = onAddProfileRequested,
                         modifier = Modifier.align(Alignment.CenterStart),
@@ -544,9 +549,9 @@ internal fun MainTabsDestination(
 private fun DesktopHoverSidebarHost(
     selectedTab: AppScreenTab,
     navBarStyleSetting: NavBarStyle,
-    showLiveTvTab: Boolean,
-    showSportsTab: Boolean,
-    onTabSelected: (AppScreenTab) -> Unit,
+    pages: List<MenuPage>,
+    isPageSelected: (MenuPage) -> Boolean,
+    onPageSelected: (MenuPage) -> Unit,
     onProfileSelected: (NuvioProfile) -> Unit,
     onAddProfileRequested: () -> Unit,
     modifier: Modifier = Modifier,
@@ -570,10 +575,9 @@ private fun DesktopHoverSidebarHost(
 
     content { lerp(DesktopSidebarCollapsedWidth, DesktopSidebarExpandedWidth, expansion) }
     DesktopHoverSidebar(
-        selectedTab = selectedTab,
-        showLiveTvTab = showLiveTvTab,
-        showSportsTab = showSportsTab,
-        onTabSelected = onTabSelected,
+        pages = pages,
+        isPageSelected = isPageSelected,
+        onPageSelected = onPageSelected,
         onProfileSelected = onProfileSelected,
         onAddProfileRequested = onAddProfileRequested,
         sidebarExpanded = isSidebarExpanded,

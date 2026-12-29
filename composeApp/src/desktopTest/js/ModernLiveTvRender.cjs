@@ -189,6 +189,13 @@ async function main() {
           assert.equal(await page.locator('#seek').isVisible(), false);
           assert.equal(await page.locator('[data-modern-action="seekBack"], [data-modern-action="seekForward"]').count(), 0);
           assert.ok(await page.locator('.modern-live-progress').isVisible());
+          // A bar button that was just used keeps the focus; Up and Down still change the channel.
+          await page.locator('[data-modern-action="play"]').focus();
+          await page.keyboard.press('ArrowRight');
+          assert.equal(await page.evaluate(() => document.activeElement.closest('.modern-live-bar') !== null), true);
+          await page.keyboard.press('ArrowDown');
+          await page.clock.runFor(250);
+          assert.deepEqual(await page.evaluate(() => messages.filter(m => m.type === 'keyboardLiveChannel').map(m => m.value)), [1]);
         }
         if (scenario === 'catchup') {
           const track = page.locator('.modern-live-timeline #seek');

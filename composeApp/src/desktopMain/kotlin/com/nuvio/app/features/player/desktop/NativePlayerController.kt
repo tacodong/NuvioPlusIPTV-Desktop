@@ -145,6 +145,7 @@ internal class NativePlayerController(
     private var pictureInPictureActive = false
     @Volatile
     private var currentVolumeLevel = rememberedVolumeLevel.coerceDesktopPlayerVolumeLevel()
+    private val mute = DesktopPlayerMute()
     private var outputGainDb = 0
 
     @Synchronized
@@ -625,7 +626,7 @@ internal class NativePlayerController(
         }
         NativePlayerBridge.updateControls(current, stateWithVolume.toControlsJson(
             isFullscreen, playbackStatsVisible, playbackStats, liveTimeline, continuousLive,
-            liveTimeshiftActive, ::refreshControlsForImage, modernLiveTv,
+            liveTimeshiftActive, ::refreshControlsForImage, modernLiveTv, rememberedVolumeLevel,
         ))
     }
 
@@ -919,6 +920,7 @@ internal class NativePlayerController(
         val current = handle
         if (current != 0L) {
             val nextLevel = level.coerceDesktopPlayerVolumeLevel()
+            mute.onVolumeChosen()
             rememberedVolumeLevel = nextLevel
             currentVolumeLevel = nextLevel
             DesktopPlayerVolumeStorage.saveVolumeLevel(nextLevel)
@@ -932,7 +934,7 @@ internal class NativePlayerController(
     private fun setTemporaryVolume(level: Float) {
         val current = handle
         if (current != 0L) {
-            val nextLevel = level.coerceDesktopPlayerVolumeLevel()
+            val nextLevel = mute.onToggled(level, rememberedVolumeLevel).coerceDesktopPlayerVolumeLevel()
             currentVolumeLevel = nextLevel
             NativePlayerBridge.setVolume(current, outputVolume(nextLevel))
             controlsState = controlsState.copy(volumeLevel = nextLevel)
@@ -944,7 +946,7 @@ internal class NativePlayerController(
     private fun applyRememberedVolume() {
         val current = handle
         if (current == 0L) return
-        val level = rememberedVolumeLevel.coerceDesktopPlayerVolumeLevel()
+        val level = mute.startLevel(rememberedVolumeLevel).coerceDesktopPlayerVolumeLevel()
         currentVolumeLevel = level
         NativePlayerBridge.setVolume(current, outputVolume(level))
         controlsState = controlsState.copy(volumeLevel = level)
@@ -1775,9 +1777,12 @@ private fun PlayerControlsState.toControlsJson(
     liveTimeshiftActive: Boolean,
     onImageReady: () -> Unit,
     modernLiveTv: ModernLiveTvState?,
+    unmuteVolumeLevel: Float,
 ): String =
     buildString {
         append('{')
+        appendJsonField("unmuteVolumeLevel", unmuteVolumeLevel)
+        append(',')
         appendJsonField("playbackStatsVisible", playbackStatsVisible)
         append(',')
         appendJsonField("playbackStatsTitle", playbackStatsTitle)

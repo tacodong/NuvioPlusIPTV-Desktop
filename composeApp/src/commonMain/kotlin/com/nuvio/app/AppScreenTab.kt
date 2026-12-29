@@ -11,6 +11,11 @@ enum class AppScreenTab {
     Settings,
     /** The phone menu's More tab: pages that aren't in the bar (Settings › Menu & Features). */
     More,
+    /** Menu pages on desktop, as on Android TV. Phones open them as screens instead. */
+    Calendar,
+    OnDemand,
+    Recordings,
+    Downloads,
     ;
 
     companion object {
@@ -19,7 +24,11 @@ enum class AppScreenTab {
     }
 }
 
-internal val desktopNavigationTabs = AppScreenTab.entries.filter { it != AppScreenTab.More }
+private val desktopMenuOnlyTabs =
+    setOf(AppScreenTab.Calendar, AppScreenTab.OnDemand, AppScreenTab.Recordings, AppScreenTab.Downloads)
+
+internal val desktopNavigationTabs =
+    AppScreenTab.entries.filter { it != AppScreenTab.More && it !in desktopMenuOnlyTabs }
 
 internal val AppScreenTab.navigationFocusKey: String
     get() = when (this) {
@@ -30,6 +39,10 @@ internal val AppScreenTab.navigationFocusKey: String
         AppScreenTab.Sports -> "sports"
         AppScreenTab.Settings -> "settings"
         AppScreenTab.More -> "more"
+        AppScreenTab.Calendar -> "calendar"
+        AppScreenTab.OnDemand -> "ondemand"
+        AppScreenTab.Recordings -> "recordings"
+        AppScreenTab.Downloads -> "downloads"
     }
 
 internal fun AppScreenTab.toNativeNavigationTab(): NativeNavigationTab = when (this) {
@@ -40,6 +53,9 @@ internal fun AppScreenTab.toNativeNavigationTab(): NativeNavigationTab = when (t
     AppScreenTab.Sports -> NativeNavigationTab.Sports
     AppScreenTab.Settings -> NativeNavigationTab.Settings
     AppScreenTab.More -> NativeNavigationTab.More
+    // Desktop only: the native tab bar never shows these.
+    AppScreenTab.Calendar, AppScreenTab.OnDemand, AppScreenTab.Recordings, AppScreenTab.Downloads,
+    -> NativeNavigationTab.More
 }
 
 internal fun NativeNavigationTab.toAppScreenTab(): AppScreenTab = when (this) {

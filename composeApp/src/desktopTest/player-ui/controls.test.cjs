@@ -52,6 +52,21 @@ test("the wheel adjusts volume off the timeline and seeks over it or with shift"
   assert.deepEqual(await commands(page), []);
 });
 
+test("a page that starts muted unmutes to the chosen volume", async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    window.events = [];
+    window.chrome ??= {};
+    window.chrome.webview = { postMessage: message => window.events.push(message) };
+  });
+  await page.goto(controls);
+  await page.evaluate(() => window.playerControls({ controlsVisible: true, volumeLevel: 0, unmuteVolumeLevel: 0.4 }));
+  await page.keyboard.press("m");
+  const sent = await page.evaluate(() => window.events.filter(e => e.type === "volumeChangeTemporary").map(e => e.value));
+  assert.deepEqual(sent, [0.4]);
+});
+
 test("motion reveals idle controls immediately and restarts the timer over video", async t => {
   const page = await player(t);
   await page.clock.runFor(3600);

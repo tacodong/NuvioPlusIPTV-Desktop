@@ -502,6 +502,8 @@ const ModernLiveTv = (() => {
         return true;
       }
       if (!e.key.startsWith("Arrow") || (!view && !bar.contains(doc.activeElement))) return false;
+      // The bar is one row: Up and Down still change the channel after one of its buttons was used.
+      if (!view && ["ArrowUp", "ArrowDown"].includes(e.key)) return false;
       const direction = ["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 1;
       const inList = doc.activeElement?.closest(".modern-live-list");
       const buttons = Array.from((inList && ["ArrowUp", "ArrowDown"].includes(e.key) ? inList : view ? panel : bar)

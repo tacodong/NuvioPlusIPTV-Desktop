@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.ui.DesktopNavLabelExpansion
 import com.nuvio.app.core.ui.FloatingNavigationItem
 import com.nuvio.app.core.ui.accentBrush
+import com.nuvio.app.core.ui.desktopNavLabelStyle
 import com.nuvio.app.core.ui.gradientMask
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.themePalette
@@ -90,6 +91,7 @@ internal fun JellyTabRow(
     compactSize: Boolean,
     modifier: Modifier,
     horizontalLabels: Boolean = false,
+    labelExpansion: Dp = DesktopNavLabelExpansion,
     iconSize: Dp = if (compactSize) 24.dp else 28.dp,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -113,7 +115,7 @@ internal fun JellyTabRow(
             ) {
                 JellyTabContent(
                     item.label, labelFraction, labelHeight, compactSize,
-                    horizontalLabels, iconSize, color, active,
+                    horizontalLabels, labelExpansion, iconSize, color, active,
                 ) {
                     when {
                         item.icon != null -> Icon(item.icon, null, iconModifier, tint = iconTint)
@@ -133,6 +135,7 @@ internal fun JellyTabTargets(
     compactSize: Boolean,
     modifier: Modifier,
     horizontalLabels: Boolean = false,
+    labelExpansion: Dp = DesktopNavLabelExpansion,
     iconSize: Dp = if (compactSize) 24.dp else 28.dp,
     focusIdForIndex: ((Int) -> String)? = null,
     labelHeight: Dp = if (compactSize) 14.dp else 16.dp,
@@ -194,7 +197,7 @@ internal fun JellyTabTargets(
                     ) {
                         JellyTabContent(
                             item.label, labelFraction, labelHeight, compactSize,
-                            horizontalLabels, iconSize, Color.Transparent, false,
+                            horizontalLabels, labelExpansion, iconSize, Color.Transparent, false,
                         ) {
                             item.content(onClick)
                         }
@@ -212,13 +215,14 @@ private fun JellyTabContent(
     labelHeight: Dp,
     compactSize: Boolean,
     horizontal: Boolean,
+    labelExpansion: Dp,
     iconSize: Dp,
     color: Color,
     active: Boolean,
     icon: @Composable () -> Unit,
 ) {
     val labelStyle = if (horizontal) {
-        MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+        desktopNavLabelStyle()
     } else {
         jellyTabLabelStyle(compactSize, active)
     }
@@ -260,7 +264,7 @@ private fun JellyTabContent(
         ) { measurables, constraints ->
             val iconPlaceable = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
             val gap = 6.dp.roundToPx()
-            val expandedWidth = constraints.maxWidth + (DesktopNavLabelExpansion * (1f - labelFraction)).roundToPx()
+            val expandedWidth = constraints.maxWidth + (labelExpansion * (1f - labelFraction)).roundToPx()
             val labelPlaceable = measurables[1].measure(
                 constraints.copy(minWidth = 0, minHeight = 0, maxWidth = (expandedWidth - iconPlaceable.width - gap).coerceAtLeast(0)),
             )
