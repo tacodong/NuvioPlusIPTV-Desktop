@@ -71,6 +71,28 @@ class DesktopProbeLogicTest {
         assertNull(targetAuthorization.get())
     }
 
+    @Test fun otherOriginsGetPageHeadersButNoCredentials() {
+        val sent = mapOf(
+            "Referer" to "https://page.example.test/", "Origin" to "https://page.example.test",
+            "Authorization" to "example", "Cookie" to "example", "X-Plex-Token" to "example",
+        )
+        val received = java.util.concurrent.ConcurrentHashMap<String, String>()
+        withServer({
+            sent.keys.forEach { name -> requestHeaders.getFirst(name)?.let { received[name] = it } }
+            send(200)
+        }) { target ->
+            withServer({ responseHeaders.set("Location", target); send(302) }) { origin ->
+                val calls = WindowsVpnMedia.calls(null, origin, sent, {}, probe = true)
+                // A redirect and a segment on another host both leave the source's origin.
+                listOf(origin, target).forEach { url ->
+                    received.clear()
+                    calls.newCall(Request.Builder().url(url).build()).execute().use { assertEquals(200, it.code) }
+                    assertEquals(sent.filterKeys { it == "Referer" || it == "Origin" }, received.toMap())
+                }
+            }
+        }
+    }
+
     @Test fun capsTotalProviderReadsWithoutAnEngine() {
         val budget = DesktopProbeInspection(10_000)
         withServer({ send(200, ByteArray(35_000)) }) { url ->

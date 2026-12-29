@@ -22,6 +22,8 @@ internal object WindowsVpnMedia {
         "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade",
         "range", "if-range", "accept-encoding",
     )
+    /** Headers that name the page a stream belongs to, never who is watching. */
+    private val pageHeaders = setOf("referer", "origin", "accept", "accept-language", "x-requested-with")
     private val transport = OkHttpClient.Builder()
         .readTimeout(45, TimeUnit.SECONDS)
         .build()
@@ -41,8 +43,9 @@ internal object WindowsVpnMedia {
         }, streamType, allowHttpsDowngrade = stalkerPolicy == null)
     }
 
-    /** Scoped GET/HEAD for one media source. Unprotected checks use the same header and
-     * redirect policy with no session; a protected check never falls back to that route. */
+    /** Scoped GET/HEAD for one media source. A protected check never falls back to an
+     * unprotected route. Unprotected checks also keep [pageHeaders] on other origins, because the
+     * player sends them there and some providers refuse a request without them. */
     fun calls(
         session: WindowsVpnSession?,
         origin: String,
@@ -60,6 +63,7 @@ internal object WindowsVpnMedia {
             if (probe) retryOnConnectionFailure(false)
         }.addInterceptor { chain ->
             val original = chain.request()
+            val keepPageHeaders = probe && session == null && stalkerPolicy == null
             if (original.method != "GET" && original.method != "HEAD") {
                 throw IOException("Unsupported protected media request.")
             }
@@ -78,7 +82,8 @@ internal object WindowsVpnMedia {
                 requestHeaders.forEach { name -> original.header(name)?.let { outgoing.set(name, it) } }
                 if (probe) outgoing.set("Connection", "close")
                 activeHeaders.forEach { (name, value) ->
-                    if ((stalkerPolicy == null && sameOrigin(source, target)) || name.equals("User-Agent", true)) {
+                    if ((stalkerPolicy == null && sameOrigin(source, target)) || name.equals("User-Agent", true) ||
+                        (keepPageHeaders && name.lowercase() in pageHeaders)) {
                         outgoing.set(name, value)
                     }
                 }
