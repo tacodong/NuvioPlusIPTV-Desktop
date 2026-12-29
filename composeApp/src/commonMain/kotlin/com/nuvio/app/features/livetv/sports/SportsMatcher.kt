@@ -844,10 +844,10 @@ internal class SportsMatcher(private val db: GuideSearch = GuideSearch.Store) {
         private fun namesA(text: String) = any(text, a) && (college == null || any(without(text, notA), a))
         private fun namesB(text: String) = any(text, b) && (college == null || any(without(text, notB), b))
 
-        /** One college team by its letters right beside the other's name: "UNC at Duke", "Duke vs 7 UNC". */
-        private fun lettersBeside(text: String): Boolean = college != null && (
+        /** One team by its letters right beside the other's name: "UNC at Duke", "Duke vs 7 UNC", "DET @ Chiefs". */
+        private fun lettersBeside(text: String): Boolean =
             (abbrA != null && hasWord(text, abbrA) && namesB(text) && beside(without(text, notB), abbrA, b)) ||
-                (abbrB != null && hasWord(text, abbrB) && namesA(text) && beside(without(text, notA), abbrB, a)))
+                (abbrB != null && hasWord(text, abbrB) && namesA(text) && beside(without(text, notA), abbrB, a))
 
         private fun beside(text: String, letters: String, names: List<String>): Boolean {
             // Rankings in between don't matter ("Duke at No. 7 UNC").
