@@ -33,8 +33,9 @@ import com.nuvio.app.features.settings.NavBarStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
-internal val DesktopNavLabelExpansion = 64.dp
+internal val DesktopNavLabelExpansion = 84.dp
 private val DesktopNavMinLabelRoom = 48.dp
+private val DesktopNavMinLongLabelRoom = 76.dp
 private val DesktopNavPillShape = RoundedCornerShape(50)
 private val DesktopNavTopSheenBrush = Brush.verticalGradient(
     listOf(
@@ -100,7 +101,8 @@ internal fun DesktopNavigationBar(
         }
         // With many pages in a narrow window, icons alone read better than labels cut to a few letters.
         val labelRoom = (maxWidth - 8.dp) / items.size - iconSize - 20.dp
-        val shownLabelFraction = if (labelRoom < DesktopNavMinLabelRoom) 0f else labelFraction
+        val neededRoom = if (items.any { it.label.length > 8 }) DesktopNavMinLongLabelRoom else DesktopNavMinLabelRoom
+        val shownLabelFraction = if (labelRoom < neededRoom) 0f else labelFraction
         val trackWidth = ((iconSize + 20.dp + DesktopNavLabelExpansion * shownLabelFraction) * items.size + 8.dp).coerceAtMost(maxWidth)
         JellyNavigationBar(
             items = items,
