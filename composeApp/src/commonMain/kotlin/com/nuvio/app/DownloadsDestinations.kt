@@ -46,6 +46,21 @@ internal fun DownloadShowDestination(
     )
 }
 
+/** Downloads as a page of the desktop menu. */
+@Composable
+internal fun DownloadsMenuPage(
+    navController: NuvioNavigator,
+    onBack: () -> Unit,
+    onOpenDownload: (DownloadItem) -> Unit,
+) {
+    DownloadsScreen(
+        onBack = onBack,
+        onOpenDownload = onOpenDownload,
+        onOpenDetails = navController::openDownloadDetails,
+        onOpenSettings = { navController.navigate(DownloadsSettingsRoute()) },
+    )
+}
+
 private fun NuvioNavigator.openDownloadDetails(item: DownloadItem) {
     navigate(
         DetailRoute(

@@ -3,6 +3,7 @@ package com.nuvio.app.features.livetv
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.nuvio.app.features.livetv.player.PendingLiveTvLaunch
+import com.nuvio.app.features.livetv.player.RepeatedLiveOpen
 import com.nuvio.app.navigation.NuvioNavigator
 import com.nuvio.app.navigation.PlayerRoute
 import com.nuvio.app.navigation.TabsRoute
@@ -14,6 +15,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PendingLiveTvLaunchTest {
@@ -54,6 +57,21 @@ class PendingLiveTvLaunchTest {
         runCurrent()
 
         assertEquals(listOf(TabsRoute, second), nav.routes)
+    }
+
+    @Test
+    fun aDoubleClickOpensTheChannelOnce() {
+        var now = 5_000L
+        val repeated = RepeatedLiveOpen { now }
+        assertFalse(repeated.isRepeat("cnn", playerOnTop = false))
+        repeated.opened("cnn")
+        now += 300
+        assertTrue(repeated.isRepeat("cnn", playerOnTop = true))
+        // Another channel, a player already closed again, or a later open (a reminder) all go ahead.
+        assertFalse(repeated.isRepeat("bbc", playerOnTop = true))
+        assertFalse(repeated.isRepeat("cnn", playerOnTop = false))
+        now += 1_000
+        assertFalse(repeated.isRepeat("cnn", playerOnTop = true))
     }
 
     private fun navigator(pending: PendingLiveTvLaunch) = NuvioNavigator(

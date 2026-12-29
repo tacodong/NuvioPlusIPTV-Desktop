@@ -285,6 +285,7 @@ internal fun MainAppContent(
         val navBackStack = rememberNavBackStack(navigationSavedStateConfiguration, initialRoute)
         val coroutineScope = rememberCoroutineScope()
         val pendingLiveTvLaunch = remember(coroutineScope) { PendingLiveTvLaunch(coroutineScope) }
+        val repeatedLiveOpen = remember { com.nuvio.app.features.livetv.player.RepeatedLiveOpen(com.nuvio.app.features.livetv.model.LiveTvClock::nowMs) }
         val pendingRecordingLaunch = remember(coroutineScope) {
             com.nuvio.app.features.livetv.record.documents.RecordingPlaybackCommand(coroutineScope)
         }
@@ -537,6 +538,7 @@ internal fun MainAppContent(
             AppScreenTab.Sports -> Unit // Keep the chosen Sports filter and position on reselect.
             AppScreenTab.Settings -> settingsRootActionRequests.tryEmit(Unit)
             AppScreenTab.More -> Unit
+            AppScreenTab.Calendar, AppScreenTab.OnDemand, AppScreenTab.Recordings, AppScreenTab.Downloads -> Unit
         }
     }
 
@@ -1076,11 +1078,15 @@ internal fun MainAppContent(
         }
 
         fun openLiveChannel(channel: LiveChannel, nowTitle: String?) {
+            if (repeatedLiveOpen.isRepeat(channel.key, navController.currentRoute is PlayerRoute)) return
             pendingLiveTvLaunch.start(
                 prepare = { LiveTvPlayback.prepare(channel, activePlaybackProfileId, nowTitle) },
                 onPrepared = { result ->
                     result.onSuccess { launchId ->
-                        if (launchId != null) navController.navigate(PlayerRoute(launchId = launchId, title = channel.name))
+                        if (launchId != null) {
+                            repeatedLiveOpen.opened(channel.key)
+                            navController.navigate(PlayerRoute(launchId = launchId, title = channel.name))
+                        }
                     }.onFailure { failure ->
                         NuvioToastController.show(when (failure) {
                             is com.nuvio.app.features.livetv.stalker.StalkerRoutingException -> stalkerVpnProtectionText
@@ -1166,12 +1172,17 @@ internal fun MainAppContent(
         }
 
         fun openLiveCatchup(channel: LiveChannel, program: EpgProgram) {
+            val openKey = "${channel.key}@${program.startMs}"
+            if (repeatedLiveOpen.isRepeat(openKey, navController.currentRoute is PlayerRoute)) return
             pendingLiveTvLaunch.start(
                 prepare = { LiveTvPlayback.prepareCatchup(channel, program, activePlaybackProfileId) },
                 onPrepared = { result ->
                     result.onSuccess { launchId ->
                         if (launchId == null) NuvioToastController.show(liveTvCatchupUnavailable)
-                        else navController.navigate(PlayerRoute(launchId = launchId, title = program.title))
+                        else {
+                            repeatedLiveOpen.opened(openKey)
+                            navController.navigate(PlayerRoute(launchId = launchId, title = program.title))
+                        }
                     }.onFailure { failure ->
                         NuvioToastController.show(when (failure) {
                             is com.nuvio.app.features.livetv.stalker.StalkerRoutingException -> stalkerVpnProtectionText
@@ -1874,7 +1885,7 @@ internal fun MainAppContent(
                     },
                     onBumperLeft = {
                         if (currentRoute is TabsRoute) {
-                            val tabs = desktopNavigationTabs
+                            val tabs = DesktopMenu.tabs
                             val index = tabs.indexOf(selectedTab).coerceAtLeast(0)
                             activateTab(tabs[(index - 1 + tabs.size) % tabs.size])
                             true
@@ -1884,7 +1895,7 @@ internal fun MainAppContent(
                     },
                     onBumperRight = {
                         if (currentRoute is TabsRoute) {
-                            val tabs = desktopNavigationTabs
+                            val tabs = DesktopMenu.tabs
                             val index = tabs.indexOf(selectedTab).coerceAtLeast(0)
                             activateTab(tabs[(index + 1) % tabs.size])
                             true
@@ -2106,6 +2117,26 @@ internal fun MainAppContent(
                                         page == MenuPage.Music -> com.nuvio.app.features.livetv.ui.MediaPages.open(com.nuvio.app.features.livetv.ui.MediaPages.MUSIC)
                                     }
                                 },
+                                menuPageContent = { tab, onBack ->
+                                    when (tab) {
+                                        AppScreenTab.Calendar -> CalendarScreen(
+                                            onBack = onBack,
+                                            onOpenTitle = { type, id, title -> navController.navigate(DetailRoute(type = type, id = id, title = title)) },
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                        AppScreenTab.OnDemand ->
+                                            OnDemandScreen(onBack = onBack, actions = onDemandActions, modifier = Modifier.fillMaxSize())
+                                        AppScreenTab.Recordings -> RecordingsScreen(
+                                            onBack = onBack,
+                                            onPlay = ::openRecording,
+                                            modifier = Modifier.fillMaxSize(),
+                                            onOpenSettings = { navController.navigate(LiveTvRecordingSettingsRoute()) },
+                                        )
+                                        AppScreenTab.Downloads -> DownloadsMenuPage(navController, onBack, ::openDownloadedItem)
+                                        else -> Unit
+                                    }
+                                },
+                                onMenuPageBack = { activateTab(AppScreenTab.Home) },
                                 onEditMenuClick = {
                                     requestedSettingsPageName = "ExtrasHome"
                                     activateTab(AppScreenTab.Settings)
@@ -2372,6 +2403,10 @@ internal fun MainAppContent(
                             AppScreenTab.Sports -> "Sports"
                             AppScreenTab.Settings -> "Settings"
                             AppScreenTab.More -> "More"
+                            AppScreenTab.Calendar -> "Calendar"
+                            AppScreenTab.OnDemand -> "On Demand"
+                            AppScreenTab.Recordings -> "Recordings"
+                            AppScreenTab.Downloads -> "Downloads"
                         }
                     SportsGameScreen(
                         eventId = route.eventId,

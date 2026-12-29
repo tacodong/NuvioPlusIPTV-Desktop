@@ -3888,6 +3888,10 @@ window.playerControls = nextState => {
     ? state.isPlaying
     : pendingIsPlaying;
   const currentVolumeLevel = hasReceivedPlayerControls ? state.volumeLevel : undefined;
+  // This page started muted (the channel was changed while muted): unmuting goes back to the chosen volume.
+  if (!hasReceivedPlayerControls && nextState.volumeLevel === 0 && nextState.unmuteVolumeLevel > 0) {
+    preMuteVolumeLevel = nextState.unmuteVolumeLevel;
+  }
   state = {
     ...state,
     ...nextState,

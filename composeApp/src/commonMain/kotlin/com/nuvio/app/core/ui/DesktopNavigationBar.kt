@@ -34,6 +34,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
 internal val DesktopNavLabelExpansion = 64.dp
+private val DesktopNavMinLabelRoom = 48.dp
 private val DesktopNavPillShape = RoundedCornerShape(50)
 private val DesktopNavTopSheenBrush = Brush.verticalGradient(
     listOf(
@@ -97,10 +98,13 @@ internal fun DesktopNavigationBar(
             viewportWidth > 1600.dp -> 30.dp
             else -> 28.dp
         }
-        val trackWidth = ((iconSize + 20.dp + DesktopNavLabelExpansion * labelFraction) * items.size + 8.dp).coerceAtMost(maxWidth)
+        // With many pages in a narrow window, icons alone read better than labels cut to a few letters.
+        val labelRoom = (maxWidth - 8.dp) / items.size - iconSize - 20.dp
+        val shownLabelFraction = if (labelRoom < DesktopNavMinLabelRoom) 0f else labelFraction
+        val trackWidth = ((iconSize + 20.dp + DesktopNavLabelExpansion * shownLabelFraction) * items.size + 8.dp).coerceAtMost(maxWidth)
         JellyNavigationBar(
             items = items,
-            labelFraction = labelFraction,
+            labelFraction = shownLabelFraction,
             glowStrength = glowStrength,
             horizontalLabels = true,
             iconSize = iconSize,

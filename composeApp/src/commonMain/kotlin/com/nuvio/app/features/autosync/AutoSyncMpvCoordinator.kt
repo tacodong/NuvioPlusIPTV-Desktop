@@ -267,7 +267,8 @@ internal class AutoSyncMpvCoordinator(
  * Open so a platform can keep extra interfaces of its controller (iOS system controls).
  */
 internal open class AutoSyncMpvEngineController(
-    private val base: PlayerEngineController,
+    /** The platform's own controller, for features that need more than [PlayerEngineController]. */
+    val base: PlayerEngineController,
     private val coordinator: AutoSyncMpvCoordinator,
     private val replaceExternalSubtitle: (replacedUrl: String, path: String) -> Unit,
 ) : PlayerEngineController by base, AutoSyncPlayerController {

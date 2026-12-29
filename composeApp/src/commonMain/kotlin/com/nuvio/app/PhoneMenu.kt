@@ -20,6 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.GridView
@@ -353,21 +356,16 @@ internal val MenuPage.vector: ImageVector
         MenuPage.Search -> Icons.Filled.Home // drawn from [drawable]
         MenuPage.Library -> Icons.Filled.Home // drawn from [drawable]
         MenuPage.LiveTv -> Icons.Filled.LiveTv
-        MenuPage.Sports -> Icons.Filled.SportsSoccer
-        MenuPage.OnDemand -> Icons.Filled.Movie
+        MenuPage.Sports -> if (isDesktop) Icons.Filled.EmojiEvents else Icons.Filled.SportsSoccer
+        MenuPage.OnDemand -> if (isDesktop) Icons.Filled.VideoLibrary else Icons.Filled.Movie
         MenuPage.Calendar -> Icons.Filled.CalendarMonth
-        MenuPage.Recordings -> Icons.Filled.FiberManualRecord
+        MenuPage.Recordings -> if (isDesktop) Icons.Filled.RadioButtonChecked else Icons.Filled.FiberManualRecord
         MenuPage.Downloads -> Icons.Filled.Download
         // Desktop's menu uses Android TV's icons.
         MenuPage.NuTube -> if (isDesktop) Icons.Filled.Movie else Icons.Filled.OndemandVideo
         MenuPage.Music -> if (isDesktop) Icons.Filled.LibraryMusic else Icons.Filled.MusicNote
         MenuPage.Settings -> Icons.Rounded.Settings
     }
-
-/** NuTube and Music in the desktop navigation, which has no menu editor: shown while their page is on. */
-@Composable
-internal fun desktopMediaPages(): List<MenuPage> =
-    if (isDesktop) rememberVisibleMenuPages().filter { it == MenuPage.NuTube || it == MenuPage.Music } else emptyList()
 
 internal val MenuPage.mediaTarget: String
     get() = if (this == MenuPage.NuTube) MediaPages.VIDEOS else MediaPages.MUSIC

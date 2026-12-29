@@ -359,7 +359,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         subtitleSyncStatusTitle = stringResource(Res.string.autosync_status_title),
         streamInfoLabel = stringResource(Res.string.cd_stream_info),
         streamInfoSections = streamInfoSections,
-        title = title,
+        title = liveTitleOr(title),
         episodeText = episodeText,
         streamTitle = activeStreamTitle,
         providerName = activeProviderName,

@@ -15,3 +15,25 @@ internal fun resolveDesktopPlayerVolumeLevel(
     rememberedLevel: Float,
 ): Float =
     (requestedLevel ?: currentLevel ?: rememberedLevel).coerceDesktopPlayerVolumeLevel()
+
+/**
+ * The player's mute button. Changing channel starts a new native player and controls page, so the
+ * mute is kept here and applied to the next one too.
+ */
+internal class DesktopPlayerMute {
+    private var muted = false
+
+    /** Mute or unmute. A fresh controls page doesn't know the old volume, so unmuting goes back to [remembered]. */
+    fun onToggled(level: Float, remembered: Float): Float {
+        val wasMuted = muted
+        muted = level <= 0f
+        return if (!muted && wasMuted && remembered > 0f) remembered else level
+    }
+
+    /** The slider or volume keys: any volume chosen that way ends the mute. */
+    fun onVolumeChosen() {
+        muted = false
+    }
+
+    fun startLevel(remembered: Float): Float = if (muted) 0f else remembered
+}

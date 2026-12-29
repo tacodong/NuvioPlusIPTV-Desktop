@@ -47,7 +47,7 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
         ModernLiveTvSleepTimer(overlayScope, owner, { LiveTvPreferences.activeProfileGeneration }) { runtime.shouldPlay = false }
     }
     DisposableEffect(sleepTimer) { onDispose { sleepTimer.stop() } }
-    val controller = runtime.playerController as? NativePlayerController ?: return
+    val controller = runtime.playerController.nativePlayerController() ?: return
     MuiSyncColors()
     val user by LiveTvPreferences.userState.collectAsStateWithLifecycle()
     val settings by LiveTvPreferences.settings.collectAsStateWithLifecycle()

@@ -16,6 +16,8 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.widthIn
@@ -82,7 +84,6 @@ import com.nuvio.app.core.ui.nuvioFocusBorder
 import com.nuvio.app.core.ui.nuvioTrackTopBarFocus
 import com.nuvio.app.controller.ControllerFocusZone
 import com.nuvio.app.controller.controllerFocusable
-import com.nuvio.app.features.livetv.ui.MediaPages
 import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.cloud.CloudLibraryFile
 import com.nuvio.app.features.cloud.CloudLibraryItem
@@ -140,6 +141,7 @@ internal val DesktopSidebarCollapsedWidth = 68.dp
 internal val DesktopSidebarExpandedWidth = 192.dp
 private val DesktopSidebarExpandedContentWidth = 156.dp
 private val DesktopSidebarItemHeight = 56.dp
+private val DesktopSidebarItemMinHeight = 44.dp
 private val DesktopSidebarIconSlotSize = 38.dp
 private val DesktopSidebarIconSize = NuvioTokens.Icon.lg
 private val DesktopSidebarProfileStackTopGap = 6.dp
@@ -232,6 +234,9 @@ internal data class AppTabActions(
     val onLiveTvMultiviewClick: () -> Unit = {},
     /** Opens a page from the menu bar or the More tab (Settings › Menu & Features). */
     val onOpenMenuPage: (MenuPage) -> Unit = {},
+    /** Calendar, On Demand, Recordings and Downloads as pages of the desktop menu. */
+    val menuPageContent: @Composable (tab: AppScreenTab, onBack: () -> Unit) -> Unit = { _, _ -> },
+    val onMenuPageBack: () -> Unit = {},
     /** Opens Settings › Menu & Features. */
     val onEditMenuClick: () -> Unit = {},
 )
@@ -376,6 +381,17 @@ internal fun AppTabHost(
                     onSwitchProfile = actions.onSwitchProfile,
                     modifier = Modifier.fillMaxSize(),
                 )
+            }
+
+            AppScreenTab.Calendar, AppScreenTab.OnDemand, AppScreenTab.Recordings, AppScreenTab.Downloads -> {
+                // These look things up again while they're open, so they close when another page is
+                // chosen; the holder keeps their place for the way back.
+                val pageState = rememberSaveableStateHolder()
+                if (selectedTab == tab) pageState.SaveableStateProvider(tab.name) {
+                    Box(contentModifier.padding(top = state.topChromePadding ?: 0.dp)) {
+                        actions.menuPageContent(tab, actions.onMenuPageBack)
+                    }
+                }
             }
 
             AppScreenTab.Settings -> {
@@ -804,10 +820,9 @@ private fun TabletTopPillItem(
 
 @Composable
 internal fun DesktopHoverSidebar(
-    selectedTab: AppScreenTab,
-    showLiveTvTab: Boolean,
-    showSportsTab: Boolean,
-    onTabSelected: (AppScreenTab) -> Unit,
+    pages: List<MenuPage>,
+    isPageSelected: (MenuPage) -> Boolean,
+    onPageSelected: (MenuPage) -> Unit,
     onProfileSelected: (NuvioProfile) -> Unit,
     onAddProfileRequested: () -> Unit,
     sidebarExpanded: Boolean = false,
@@ -827,10 +842,6 @@ internal fun DesktopHoverSidebar(
     var profileStackHeight by remember { mutableStateOf(0.dp) }
     val activeProfileName = activeProfile?.name ?: stringResource(Res.string.compose_nav_profile)
     val profileTopPadding = statusBarPadding + 18.dp
-    fun selectTab(tab: AppScreenTab) {
-        onProfileStackVisibleChange(false)
-        onTabSelected(tab)
-    }
 
     Surface(
         modifier = modifier
@@ -848,15 +859,15 @@ internal fun DesktopHoverSidebar(
             val minNavTop = if (profileStackVisible) {
                 profileStackTop + profileStackHeight + DesktopSidebarProfileStackNavGap
             } else {
-                0.dp
+                profileStackTop
             }
-            val visibleTabs = desktopNavigationTabs.size -
-                (if (showLiveTvTab) 0 else 1) - (if (showSportsTab) 0 else 1)
-            val mediaPages = desktopMediaPages()
-            val mediaShowing by MediaPages.showing.collectAsStateWithLifecycle()
-            val navColumnHeight = DesktopSidebarItemHeight * (visibleTabs + mediaPages.size)
-            val profileStackMaxHeight = (maxHeight - profileStackTop - navColumnHeight - DesktopSidebarProfileStackNavGap)
-                .coerceAtLeast(DesktopSidebarItemHeight)
+            // A long menu closes up before it has to scroll, and to make room for the profile list.
+            val navRoom = (maxHeight - minNavTop).coerceAtLeast(DesktopSidebarItemMinHeight)
+            val itemHeight = (navRoom / pages.size).coerceIn(DesktopSidebarItemMinHeight, DesktopSidebarItemHeight)
+            val navColumnHeight = (itemHeight * pages.size).coerceAtMost(navRoom)
+            val profileStackMaxHeight =
+                (maxHeight - profileStackTop - DesktopSidebarItemMinHeight * pages.size - DesktopSidebarProfileStackNavGap)
+                    .coerceAtLeast(DesktopSidebarItemHeight)
             val centeredNavTop = ((maxHeight - navColumnHeight) / 2).coerceAtLeast(0.dp)
             val availableNavOffset = (maxHeight - navColumnHeight - centeredNavTop).coerceAtLeast(0.dp)
             val navColumnOffset = (minNavTop - centeredNavTop)
@@ -916,104 +927,31 @@ internal fun DesktopHoverSidebar(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .offset(y = animatedNavColumnOffset)
+                    .heightIn(max = navRoom)
+                    .verticalScroll(rememberScrollState())
                     .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                DesktopSidebarItem(
-                    id = "sidebar_home",
-                    label = stringResource(Res.string.compose_nav_home),
-                    selected = selectedTab == AppScreenTab.Home,
-                    expanded = sidebarExpanded,
-                    onClick = { selectTab(AppScreenTab.Home) },
-                ) { color ->
-                    Icon(
-                        imageVector = Icons.Filled.Home,
-                        contentDescription = stringResource(Res.string.compose_nav_home),
-                        modifier = Modifier.size(DesktopSidebarIconSize),
-                        tint = color,
-                    )
-                }
-                DesktopSidebarItem(
-                    id = "sidebar_search",
-                    label = stringResource(Res.string.compose_nav_search),
-                    selected = selectedTab == AppScreenTab.Search,
-                    expanded = sidebarExpanded,
-                    onClick = { selectTab(AppScreenTab.Search) },
-                ) { color ->
-                    Icon(
-                        painter = painterResource(Res.drawable.sidebar_search),
-                        contentDescription = stringResource(Res.string.compose_nav_search),
-                        modifier = Modifier.size(DesktopSidebarIconSize),
-                        tint = color,
-                    )
-                }
-                DesktopSidebarItem(
-                    id = "sidebar_library",
-                    label = stringResource(Res.string.compose_nav_library),
-                    selected = selectedTab == AppScreenTab.Library,
-                    expanded = sidebarExpanded,
-                    onClick = { selectTab(AppScreenTab.Library) },
-                ) { color ->
-                    Icon(
-                        painter = painterResource(Res.drawable.sidebar_library),
-                        contentDescription = stringResource(Res.string.compose_nav_library),
-                        modifier = Modifier.size(DesktopSidebarIconSize),
-                        tint = color,
-                    )
-                }
-                if (showLiveTvTab) {
-                    val label = stringResource(Res.string.livetv_title)
-                    DesktopSidebarItem(
-                        id = "sidebar_live_tv",
-                        label = label,
-                        selected = selectedTab == AppScreenTab.LiveTv,
-                        expanded = sidebarExpanded,
-                        onClick = { selectTab(AppScreenTab.LiveTv) },
-                    ) { color ->
-                        Icon(Icons.Filled.LiveTv, label, Modifier.size(DesktopSidebarIconSize), tint = color)
-                    }
-                }
-                if (showSportsTab) {
-                    val label = stringResource(Res.string.livetv_sports)
-                    DesktopSidebarItem(
-                        id = "sidebar_sports",
-                        label = label,
-                        selected = selectedTab == AppScreenTab.Sports,
-                        expanded = sidebarExpanded,
-                        onClick = { selectTab(AppScreenTab.Sports) },
-                    ) { color ->
-                        Icon(Icons.Filled.EmojiEvents, label, Modifier.size(DesktopSidebarIconSize), tint = color)
-                    }
-                }
-                mediaPages.forEach { page ->
+                pages.forEach { page ->
                     val label = page.label()
-                    val target = page.mediaTarget
                     DesktopSidebarItem(
-                        id = "sidebar_${page.id}",
+                        id = "sidebar_${page.navigationFocusKey}",
                         label = label,
-                        selected = mediaShowing == target,
+                        selected = isPageSelected(page),
                         expanded = sidebarExpanded,
+                        height = itemHeight,
                         onClick = {
                             onProfileStackVisibleChange(false)
-                            MediaPages.open(target)
+                            onPageSelected(page)
                         },
                     ) { color ->
-                        Icon(page.vector, label, Modifier.size(DesktopSidebarIconSize), tint = color)
+                        val drawable = page.drawable
+                        if (drawable != null) {
+                            Icon(painterResource(drawable), label, Modifier.size(DesktopSidebarIconSize), tint = color)
+                        } else {
+                            Icon(page.vector, label, Modifier.size(DesktopSidebarIconSize), tint = color)
+                        }
                     }
-                }
-                DesktopSidebarItem(
-                    id = "sidebar_settings",
-                    label = stringResource(Res.string.compose_settings_page_root),
-                    selected = selectedTab == AppScreenTab.Settings,
-                    expanded = sidebarExpanded,
-                    onClick = { selectTab(AppScreenTab.Settings) },
-                ) { color ->
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = stringResource(Res.string.compose_settings_page_root),
-                        modifier = Modifier.size(DesktopSidebarIconSize),
-                        tint = color,
-                    )
                 }
             }
         }
@@ -1086,6 +1024,7 @@ private fun DesktopSidebarItem(
     label: String,
     selected: Boolean,
     expanded: Boolean,
+    height: Dp,
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit,
 ) {
@@ -1097,7 +1036,7 @@ private fun DesktopSidebarItem(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .height(DesktopSidebarItemHeight)
+            .height(height)
             .padding(horizontal = 6.dp, vertical = 4.dp)
             .controllerFocusable(
                 id = id,
