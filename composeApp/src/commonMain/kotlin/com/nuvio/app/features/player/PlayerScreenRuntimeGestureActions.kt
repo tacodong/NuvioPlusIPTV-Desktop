@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.player.openings.OpeningSoundPlatform
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
@@ -243,7 +244,7 @@ internal fun PlayerScreenRuntime.finishTimelineSeek(positionMs: Long) {
 
 internal fun PlayerScreenRuntime.skipInterval(interval: SkipInterval) {
     val durationMs = playbackSnapshot.durationMs
-    val rawMs = interval.internalSkipAction(skipIntervals, durationMs)?.targetMs ?: return
+    val rawMs = interval.copy(endTime = OpeningSoundPlatform.skippableEnd(interval)).internalSkipAction(skipIntervals, durationMs)?.targetMs ?: return
     val requestedMs = if (durationMs > 0L) rawMs.coerceAtMost(durationMs - 1) else rawMs
     val seekMs = if (isPartyControlLocked) ownSeekTarget(requestedMs) ?: return else requestedMs
     playerController?.seekTo(seekMs)

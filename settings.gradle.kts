@@ -35,6 +35,7 @@ dependencyResolutionManagement {
 
 include(":composeApp")
 include(":androidApp")
+include(":opening-sound")
 include(":vpn-core")
 include(":vpn-android")
 include(":desktopSentry")

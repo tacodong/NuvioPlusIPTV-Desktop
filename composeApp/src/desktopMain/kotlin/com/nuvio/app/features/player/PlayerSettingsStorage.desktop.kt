@@ -99,6 +99,8 @@ internal actual object PlayerSettingsStorage {
     private const val streamAutoPlayFallbackMaxSourcesKey = "stream_auto_play_fallback_max_sources"
     private const val streamAutoPlayFallbackStartupTimeoutSecondsKey = "stream_auto_play_fallback_startup_timeout_seconds"
     private const val skipIntroEnabledKey = "skip_intro_enabled"
+    private const val recognizeOpeningsKey = "recognize_openings_enabled"
+    private const val shareOpeningsKey = "share_openings_enabled"
     private const val autoSkipSegmentTypesKey = "auto_skip_segment_types"
     private const val animeSkipEnabledKey = "animeskip_enabled"
     private const val animeSkipClientIdKey = "animeskip_client_id"
@@ -194,6 +196,8 @@ internal actual object PlayerSettingsStorage {
         streamAutoPlayFallbackMaxSourcesKey,
         streamAutoPlayFallbackStartupTimeoutSecondsKey,
         skipIntroEnabledKey,
+        recognizeOpeningsKey,
+        shareOpeningsKey,
         autoSkipSegmentTypesKey,
         preloadNextEpisodeSourcesKey,
         stillWatchingEnabledKey,
@@ -412,6 +416,11 @@ internal actual object PlayerSettingsStorage {
     actual fun saveStreamAutoPlayFallbackStartupTimeoutSeconds(seconds: Int) = saveInt(streamAutoPlayFallbackStartupTimeoutSecondsKey, seconds)
     actual fun loadSkipIntroEnabled(): Boolean? = loadBoolean(skipIntroEnabledKey)
     actual fun saveSkipIntroEnabled(enabled: Boolean) = saveBoolean(skipIntroEnabledKey, enabled)
+    // Not used on desktop (OpeningSoundPlatform is off here); kept so the account's choice isn't lost.
+    actual fun loadRecognizeOpenings(): Boolean? = loadBoolean(recognizeOpeningsKey)
+    actual fun saveRecognizeOpenings(enabled: Boolean) = saveBoolean(recognizeOpeningsKey, enabled)
+    actual fun loadShareOpenings(): Boolean? = loadBoolean(shareOpeningsKey)
+    actual fun saveShareOpenings(enabled: Boolean) = saveBoolean(shareOpeningsKey, enabled)
     actual fun loadAutoSkipSegmentTypes(): Set<String>? = loadStringSet(autoSkipSegmentTypesKey)
     actual fun saveAutoSkipSegmentTypes(segmentTypes: Set<String>) = saveStringSet(autoSkipSegmentTypesKey, segmentTypes)
     actual fun loadAnimeSkipEnabled(): Boolean? = loadBoolean(animeSkipEnabledKey)
@@ -557,6 +566,8 @@ internal actual object PlayerSettingsStorage {
         loadStreamAutoPlayFallbackMaxSources()?.let { put(streamAutoPlayFallbackMaxSourcesKey, encodeSyncInt(it)) }
         loadStreamAutoPlayFallbackStartupTimeoutSeconds()?.let { put(streamAutoPlayFallbackStartupTimeoutSecondsKey, encodeSyncInt(it)) }
         loadSkipIntroEnabled()?.let { put(skipIntroEnabledKey, encodeSyncBoolean(it)) }
+        loadRecognizeOpenings()?.let { put(recognizeOpeningsKey, encodeSyncBoolean(it)) }
+        loadShareOpenings()?.let { put(shareOpeningsKey, encodeSyncBoolean(it)) }
         loadPreloadNextEpisodeSources()?.let { put(preloadNextEpisodeSourcesKey, encodeSyncBoolean(it)) }
         loadStillWatchingEnabled()?.let { put(stillWatchingEnabledKey, encodeSyncBoolean(it)) }
         loadStillWatchingEpisodeThreshold()?.let { put(stillWatchingEpisodeThresholdKey, encodeSyncInt(it)) }
@@ -659,6 +670,8 @@ internal actual object PlayerSettingsStorage {
         payload.decodeSyncInt(streamAutoPlayFallbackMaxSourcesKey)?.let(::saveStreamAutoPlayFallbackMaxSources)
         payload.decodeSyncInt(streamAutoPlayFallbackStartupTimeoutSecondsKey)?.let(::saveStreamAutoPlayFallbackStartupTimeoutSeconds)
         payload.decodeSyncBoolean(skipIntroEnabledKey)?.let(::saveSkipIntroEnabled)
+        payload.decodeSyncBoolean(recognizeOpeningsKey)?.let(::saveRecognizeOpenings)
+        payload.decodeSyncBoolean(shareOpeningsKey)?.let(::saveShareOpenings)
         payload.decodeSyncBoolean(preloadNextEpisodeSourcesKey)?.let(::savePreloadNextEpisodeSources)
         payload.decodeSyncBoolean(stillWatchingEnabledKey)?.let(::saveStillWatchingEnabled)
         payload.decodeSyncInt(stillWatchingEpisodeThresholdKey)?.let(::saveStillWatchingEpisodeThreshold)

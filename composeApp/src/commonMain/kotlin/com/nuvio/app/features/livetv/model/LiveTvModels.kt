@@ -113,8 +113,8 @@ data class PlaylistSource(
      * have no guide ids of their own). Switched off when the matches are wrong.
      */
     val guideNameMatch: Boolean = true,
-    /** Ordered alternate addresses for this same Xtream login. */
-    val xtreamBackupHosts: List<String> = emptyList(),
+    /** Ordered alternate addresses for this same Xtream login. Null = never set here (older apps leave it out), empty = cleared. */
+    val xtreamBackupHosts: List<String>? = null,
     /** Sports Hub can tune this source without listing its channels in the guide or Home. */
     val sportsOnly: Boolean = false,
 ) {
@@ -165,7 +165,7 @@ data class PlaylistSource(
 
     /** Anything that changes downloaded channels, catalogs or the provider identity. */
     fun sameConnection(other: PlaylistSource): Boolean =
-        xtreamBackupHosts == other.xtreamBackupHosts &&
+        xtreamBackupHosts.orEmpty() == other.xtreamBackupHosts.orEmpty() &&
         providerKind == other.providerKind && stalker == other.stalker && url == other.url &&
             xtreamServer == other.xtreamServer && xtreamUsername == other.xtreamUsername &&
             xtreamPassword == other.xtreamPassword && userAgent == other.userAgent && streamFormat == other.streamFormat &&
@@ -335,7 +335,11 @@ data class DrmInfo(
     val licenseHeaders: Map<String, String> = emptyMap(),
     /** "mpd", "hls"… when the playlist says what kind of stream it is. */
     val manifestType: String? = null
-)
+) {
+    /** The license comes from a server, so the platform's DRM is needed rather than local keys. */
+    val needsLicenseServer: Boolean
+        get() = license.trim().let { it.startsWith("https://", true) || it.startsWith("http://", true) }
+}
 
 /** One show in the guide (an XMLTV <programme>). */
 data class EpgProgram(
@@ -637,6 +641,14 @@ data class LiveTvSettings(
     val showPlaylistInInfo: Boolean = true,
     /** The vertical line marking the current time in the guide. */
     val showNowLine: Boolean = true,
+    /** A flag in front of channel groups that name a country. */
+    val groupFlags: Boolean = true,
+    /** The favorites star on channels in the guide. */
+    val showGuideFavoriteBadge: Boolean = true,
+    /** A small clock on channels with catch-up in the guide. */
+    val showGuideCatchupBadge: Boolean = true,
+    /** Long show titles go onto a second line in the guide (taller rows). */
+    val twoLineProgramTitles: Boolean = false,
     /** Send Dolby / DTS audio untouched to the TV or speaker (off: the app decodes it). */
     val audioPassthrough: Boolean = true,
     /** Show posters for what's on; off: just the channel logo (no poster lookups at all). */

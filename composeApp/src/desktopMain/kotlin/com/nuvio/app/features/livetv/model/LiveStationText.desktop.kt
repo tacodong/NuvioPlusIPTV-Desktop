@@ -8,3 +8,6 @@ internal actual fun stationCompatibilityText(text: String): String =
 
 internal actual fun stationCountryName(code: String): String =
     Locale.Builder().setRegion(code.uppercase()).build().getDisplayCountry(Locale.getDefault())
+
+internal actual fun stationDecomposedText(text: String): String =
+    Normalizer.normalize(text, Normalizer.Form.NFD)

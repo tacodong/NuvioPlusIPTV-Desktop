@@ -2,6 +2,7 @@ package com.nuvio.app.features.livetv.sync
 
 import com.nuvio.app.isDesktop
 import com.nuvio.app.features.sharing.AccountSwitches
+import com.nuvio.app.features.setup.FirstTimeSetup
 import com.nuvio.app.features.sharing.SharingPolicy
 import com.nuvio.app.features.livetv.ForkService
 import com.nuvio.app.core.auth.AuthRepository
@@ -53,6 +54,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -124,6 +126,15 @@ internal object LiveTvCloudSync {
     private val _state = MutableStateFlow(CloudSyncState())
     val state: StateFlow<CloudSyncState> = _state.asStateFlow()
 
+    /** The account whose saved setup has been looked at since the app opened. */
+    private val checkedUser = MutableStateFlow<String?>(null)
+
+    /** Waits until [uid]'s saved setup has been looked at; callers set their own time limit. */
+    suspend fun awaitChecked(uid: String) {
+        start()
+        if (_state.value.available) checkedUser.first { it == uid }
+    }
+
     private var started = false
     private var userId: String? = null
 
@@ -184,8 +195,8 @@ internal object LiveTvCloudSync {
                     _state.value = _state.value.copy(signedIn = false, email = null, enabled = false, prompt = null, busy = false, message = null)
                     return
                 }
-                // Let the app finish opening before the first round.
-                delay(5_000)
+                // Let the app finish opening before the first round. First-time setup is waiting for this one.
+                if (!FirstTimeSetup.pending) delay(5_000)
                 if (tokenFor(authState.userId) == null) return
                 accounts.signedIn(authState.userId)
                 val switched = userId != authState.userId
@@ -196,6 +207,7 @@ internal object LiveTvCloudSync {
                 mutex.withLock {
                     if (on) reconcileAndReport(authState.userId) else decideFirstTime(authState.userId, explicit = false)
                 }
+                checkedUser.value = authState.userId
             }
             AuthState.Unauthenticated -> {
                 userId = null
@@ -208,10 +220,15 @@ internal object LiveTvCloudSync {
 
     // ------------------------------------------------------------------ what the settings card does
 
+    /** A sync is already waiting for its turn: asking again adds nothing, it takes up whatever changed by then. */
+    private val syncWaiting = MutableStateFlow(false)
+
     fun syncNow() {
         val uid = userId ?: return
+        if (!syncWaiting.compareAndSet(false, true)) return
         scope.launch {
             mutex.withLock {
+                syncWaiting.value = false
                 if (tokenFor(uid) == null) return@withLock
                 if (isEnabled(uid)) reconcileAndReport(uid, doneMessage = drive.text("Up to date.") { getString(Res.string.livetv_status_sync_up_to_date) })
             }
@@ -514,6 +531,9 @@ internal object LiveTvCloudSync {
                                 safetyBackup("the first sync after an update")
                         }
                         if (switches != SharingPolicy.current.switches) return@repeat
+                        // Something was changed here meanwhile (the backup takes a moment): look
+                        // again, or applying this would undo it.
+                        if (prefs.exportForSync().toString() != localFull.toString()) return@repeat
                         applyShared(uid, merged, localFull)
                     }
                     val news = if (changedHere) getString(Res.string.livetv_status_updated_other_device) else null

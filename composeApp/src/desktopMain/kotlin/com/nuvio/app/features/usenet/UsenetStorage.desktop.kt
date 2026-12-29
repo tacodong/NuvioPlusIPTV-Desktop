@@ -5,7 +5,7 @@ import kotlinx.serialization.json.Json
 
 /**
  * Profile-local sources, kept in the app's data directory like the desktop's other credentials.
- * They are never part of profile or cloud sync.
+ * [UsenetSharing] copies them to and from the synced Live TV setup.
  */
 internal class DesktopUsenetSourceStorage {
     private val store = DesktopStorage.store("nuvio_usenet_sources")

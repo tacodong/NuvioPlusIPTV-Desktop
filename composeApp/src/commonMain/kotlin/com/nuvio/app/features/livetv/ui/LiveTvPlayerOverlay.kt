@@ -153,7 +153,8 @@ internal fun LiveTvPlayerOverlay(
     controlsVisible: Boolean,
     enabled: Boolean,
     onPanelOpened: () -> Unit,
-    onSwitch: (LiveChannel, nowTitle: String?) -> Unit,
+    /** False when the channel didn't change (yet): the player is asking first. */
+    onSwitch: (LiveChannel, nowTitle: String?) -> Boolean,
     onOpenMultiview: (() -> Unit)? = null,
     matchCenterEnabled: Boolean = false,
     bufferStarting: Boolean = false,
@@ -327,8 +328,7 @@ internal fun LiveTvPlayerOverlay(
             val target = list[index]
             if (nativeOverlay != null && lockedAway(target, LiveTvPreferences.currentUserState(),
                     LiveTvPreferences.currentSettings(), ParentalControls.unlocked.value)) return@handler
-            swipeSwitch(target, nowTitle(target))
-            banner = target
+            if (swipeSwitch(target, nowTitle(target))) banner = target
         }
         if (enabled && !matchCenterOpen) LiveTvPlayback.stepChannel = handler
         onDispose { if (LiveTvPlayback.stepChannel === handler) LiveTvPlayback.stepChannel = null }

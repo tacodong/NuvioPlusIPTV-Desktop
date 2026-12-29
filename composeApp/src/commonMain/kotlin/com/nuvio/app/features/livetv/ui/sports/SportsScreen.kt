@@ -146,6 +146,7 @@ import nuvio.composeapp.generated.resources.livetv_sports_tomorrow
 import nuvio.composeapp.generated.resources.livetv_sports_upcoming
 import nuvio.composeapp.generated.resources.livetv_sports_yesterday
 import nuvio.composeapp.generated.resources.livetv_sports_your_teams
+import nuvio.composeapp.generated.resources.msp_your_teams_live_today
 import nuvio.composeapp.generated.resources.livetv_ui_all
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -395,7 +396,12 @@ private fun MySportsTab(
         }.collect { prepared = it }
     }
     val ready = prepared?.forQuery(follows)
-    val page = ready ?: emptyMySportsPage
+    // Live and today's games are on the big card; the row under it starts with the next days.
+    val upcomingTitle = stringResource(Res.string.livetv_sports_upcoming)
+    val page = remember(ready, upcomingTitle) {
+        // The desktop page does its own split, in desktopSportsRows.
+        (if (sportsDesktopSkin) ready else ready?.splitToday(upcomingTitle)) ?: emptyMySportsPage
+    }
     val rows = remember(page) { if (sportsDesktopSkin) desktopSportsRows(page) else page.rows }
     if (follows.isEmpty) {
         EmptyNote(stringResource(Res.string.livetv_sports_nothing_followed), stringResource(Res.string.livetv_sports_pick_teams), onPick)
@@ -412,15 +418,22 @@ private fun MySportsTab(
                     DesktopMySportsHero(page.heroes, matches, follows, tables, now, use24h, settings.hideScores,
                         actions, Modifier.padding(horizontal = NuvioTokens.Space.s16))
                 } else {
-                    FeaturedGames(
-                        page.heroes, matches, follows, now, use24h, settings.hideScores,
-                        onOpen = actions.onOpenGame, label = stringResource(Res.string.livetv_sports_your_teams),
-                        modifier = Modifier.padding(horizontal = NuvioTokens.Space.s16),
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s10)) {
+                        Text(
+                            stringResource(Res.string.msp_your_teams_live_today),
+                            style = MaterialTheme.typography.titleSmall, color = tokens.colors.textPrimary, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = NuvioTokens.Space.s16),
+                        )
+                        FeaturedGames(
+                            page.heroes, matches, follows, now, use24h, settings.hideScores,
+                            onOpen = actions.onOpenGame, label = stringResource(Res.string.livetv_sports_your_teams),
+                            modifier = Modifier.padding(horizontal = NuvioTokens.Space.s16),
+                        )
+                    }
                 }
             }
         }
-        if (rows.isEmpty() && (!sportsDesktopSkin || page.heroes.isEmpty())) {
+        if (rows.isEmpty() && page.heroes.isEmpty()) {
             item { Text(if (ready == null) stringResource(Res.string.livetv_sports_getting_today) else stringResource(Res.string.livetv_sports_nothing_today), style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textMuted, modifier = Modifier.padding(NuvioTokens.Space.s16)) }
         }
         items(rows, key = { it.key }) { row ->

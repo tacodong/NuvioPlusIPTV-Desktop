@@ -53,7 +53,9 @@ data class YtVideoInfo(
     /** The video's chapters, as (title, start in ms). */
     val chapters: List<Pair<String, Long>>,
     /** A live broadcast. */
-    val isLive: Boolean = false
+    val isLive: Boolean = false,
+    /** What the channel wrote under the video. */
+    val description: String? = null
 )
 
 data class YtPlaylistRow(val id: String, val title: String, val contains: Boolean)
@@ -65,7 +67,7 @@ data class YtPlaylistRow(val id: String, val title: String, val contains: Boolea
 internal fun List<PlaylistInfo>.withoutDuplicatePlaylists(): List<PlaylistInfo> {
     val byTitle = LinkedHashMap<String, PlaylistInfo>()
     for (item in this) {
-        val key = item.title.orEmpty().trim().lowercase()
+        val key = item.playlistId?.takeIf { it.isNotBlank() } ?: "title:" + item.title.orEmpty().trim().lowercase()
         val existing = byTitle[key]
         if (existing == null || (!existing.isSelected && item.isSelected)) {
             byTitle[key] = item
@@ -152,6 +154,8 @@ class YouTubePlayerViewModel(
     fun load(id: String) {
         if (videoId == id) return
         videoId = id
+        commentsGen++
+        repliesGen++
         nextCommentsKey = null
         nextRepliesKey = null
         clearRelated()
@@ -175,10 +179,10 @@ class YouTubePlayerViewModel(
                 }
             }
             result.fold(
-                onSuccess = { (meta, signed) -> _state.update { it.copy(info = toInfo(id, meta), loading = false, signedIn = signed) } },
+                onSuccess = { (meta, signed) -> if (videoId == id) _state.update { it.copy(info = toInfo(id, meta), loading = false, signedIn = signed) } },
                 onFailure = {
                     Log.e(TAG, "couldn't load details for $id", it)
-                    _state.update { s -> s.copy(loading = false, message = text(R.string.nutube_details_failed)) }
+                    if (videoId == id) _state.update { s -> s.copy(loading = false, message = text(R.string.nutube_details_failed)) }
                 }
             )
         }
@@ -202,7 +206,8 @@ class YouTubePlayerViewModel(
         newestCommentsKey = m.newestCommentsKey,
         liveChatKey = m.liveChatKey?.takeIf { it.isNotBlank() },
         chapters = m.chapters.orEmpty().mapNotNull { c -> c.title?.takeIf { it.isNotBlank() }?.let { it to c.startTimeMs } },
-        isLive = m.isLive
+        isLive = m.isLive,
+        description = m.description?.trim()?.takeIf { it.isNotEmpty() }
     )
 
     private fun item(info: YtVideoInfo) = YouTubeMediaItem.fromIds(info.videoId, info.channelId)
@@ -216,6 +221,7 @@ class YouTubePlayerViewModel(
         }
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { call(info).ignoreElements().blockingAwait() } }
+            if (videoId != info.videoId) return@launch
             result.fold(
                 onSuccess = { _state.update { s -> s.copy(info = s.info?.let(apply), message = okMessage) } },
                 onFailure = {
@@ -269,6 +275,9 @@ class YouTubePlayerViewModel(
             { it.copy(subscribed = !subscribed) })
     }
 
+    /** A one-line answer on the page. */
+    fun say(message: String) = _state.update { it.copy(message = message) }
+
     /** Keeps this video's channel off the YouTube page, until you bring it back in Settings. */
     fun hideChannel() {
         val info = _state.value.info ?: return
@@ -292,6 +301,7 @@ class YouTubePlayerViewModel(
         _state.update { it.copy(playlists = null, loading = true, message = null) }
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { media.getPlaylistsInfoObserve(info.videoId).blockingFirst() } }
+            if (videoId != info.videoId) return@launch
             _state.update { s ->
                 s.copy(
                     loading = false,
@@ -314,6 +324,7 @@ class YouTubePlayerViewModel(
                     call.ignoreElements().blockingAwait()
                 }
             }
+            if (videoId != info.videoId) return@launch
             _state.update { s ->
                 if (result.isSuccess) {
                     s.copy(
@@ -403,12 +414,13 @@ class YouTubePlayerViewModel(
             // An answer for an order you've since left isn't wanted.
             if (gen != commentsGen) return@launch
             val group = result.getOrNull()
-            nextCommentsKey = group?.nextCommentsKey
+            // A page that failed can be asked for again.
+            nextCommentsKey = if (result.isFailure) key else group?.nextCommentsKey
             _state.update { s ->
                 s.copy(
                     commentsLoading = false,
                     comments = s.comments + group?.comments.orEmpty().filter { !it.isEmpty }.map(::toComment),
-                    canLoadMoreComments = group?.nextCommentsKey != null,
+                    canLoadMoreComments = nextCommentsKey != null,
                     message = if (result.isFailure) text(R.string.nutube_comments_failed) else null
                 )
             }
@@ -425,6 +437,7 @@ class YouTubePlayerViewModel(
         if (_state.value.related.isNotEmpty()) return
         val gen = ++relatedGen
         _state.update { it.copy(relatedLoading = true, message = null) }
+        val hidden = YouTubeSettings.hiddenVideos(context).toSet()
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -432,6 +445,7 @@ class YouTubePlayerViewModel(
                         .flatMap { it.mediaItems.orEmpty() }
                         .mapNotNull { it.toRelated() }
                         .filter { it.videoId != id }
+                        .filter { it.kind != YtKind.VIDEO || it.videoId !in hidden }
                 }
             }
             if (gen != relatedGen) return@launch
@@ -480,6 +494,8 @@ class YouTubePlayerViewModel(
             videoId = id,
             title = title.orEmpty(),
             author = author,
+            meta = secondTitle?.toString()?.takeIf { it.isNotBlank() && it != author },
+            postTime = productionDate?.takeIf { it.isNotBlank() && it != title },
             thumbnail = cardImageUrl,
             badge = badgeText,
             isLive = isLive,
@@ -517,12 +533,13 @@ class YouTubePlayerViewModel(
             val result = withContext(Dispatchers.IO) { runCatching { service.commentsService.getCommentsObserve(key).blockingFirst() } }
             if (gen != repliesGen) return@launch
             val group = result.getOrNull()
-            nextRepliesKey = group?.nextCommentsKey
+            // A page that failed can be asked for again.
+            nextRepliesKey = if (result.isFailure) key else group?.nextCommentsKey
             _state.update { s ->
                 s.copy(
                     repliesLoading = false,
                     replies = s.replies + group?.comments.orEmpty().filter { !it.isEmpty }.map(::toComment),
-                    canLoadMoreReplies = group?.nextCommentsKey != null,
+                    canLoadMoreReplies = nextRepliesKey != null,
                     message = if (result.isFailure) text(R.string.nutube_replies_failed) else null
                 )
             }

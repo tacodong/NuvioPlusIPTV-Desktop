@@ -1916,6 +1916,7 @@ private data class PlayerControlSubtitleSelection(
 
 private fun autoSyncStatusLabel(state: AutoSyncState): StringResource = when (state) {
     AutoSyncState.SYNCED -> Res.string.autosync_status_synced
+    AutoSyncState.PARTIAL -> Res.string.autosync_status_partial
     AutoSyncState.NOT_NEEDED -> Res.string.autosync_status_not_needed
     AutoSyncState.IN_PROGRESS -> Res.string.autosync_status_in_progress
     AutoSyncState.NO_FIT -> Res.string.autosync_status_no_fit

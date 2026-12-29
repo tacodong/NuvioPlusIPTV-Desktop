@@ -57,9 +57,9 @@ internal fun ShortsScreen(
     val info = state.info
     val context = LocalContext.current
     val move by rememberUpdatedState(advance)
-    var panel by remember { mutableStateOf(false) }
-    var comments by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
+    var panel by remember(video.videoId) { mutableStateOf(false) }
+    var comments by remember(video.videoId) { mutableStateOf(false) }
+    var menu by remember(video.videoId) { mutableStateOf(false) }
     var paused by remember { mutableStateOf(!player.playWhenReady) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -78,10 +78,14 @@ internal fun ShortsScreen(
         if (player.playbackState == Player.STATE_IDLE && player.playerError == null) player.prepare()
     }
     fun toggle() { if (player.playWhenReady) player.pause() else player.play() }
+    val screenOn by rememberKeepScreenOn(player)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             factory = { PlayerView(it).apply { useController = false } },
-            update = { it.player = player },
+            update = {
+                it.player = player
+                it.keepScreenOn = screenOn
+            },
             modifier = Modifier.fillMaxSize(),
             onRelease = { it.player = null }
         )

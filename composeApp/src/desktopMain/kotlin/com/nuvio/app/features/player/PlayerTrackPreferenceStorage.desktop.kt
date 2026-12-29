@@ -95,6 +95,30 @@ internal actual object PlayerTrackPreferenceStorage {
         )
     }
 
+    actual fun moveIds(newId: (String) -> String?) {
+        val fields = setOf(
+            subtitleTypeKey, subtitleLanguageKey, subtitleNameKey, subtitleTrackIdKey, subtitleIsForcedKey, addonSubtitleIdKey,
+            addonSubtitleUrlKey, addonSubtitleItemIdKey, addonSubtitleAddonNameKey, audioLanguageKey, audioNameKey, audioTrackIdKey,
+            subtitleDelayMsKey,
+        )
+        val moves = store.keys().mapNotNull { key ->
+            // "field|id_profile"
+            val field = key.substringBefore('|', "")
+            val id = key.substringAfter('|').substringBeforeLast('_', "")
+            if (field !in fields || id.isEmpty()) return@mapNotNull null
+            newId(id)?.takeIf { it != id }?.let { key to "$field|${it}_${key.substringAfterLast('_')}" }
+        }
+        if (moves.isEmpty()) return
+        store.updateRaw { read ->
+            buildMap {
+                moves.forEach { (from, to) ->
+                    if (read(to) == null && to !in this) put(to, read(from))
+                    put(from, null)
+                }
+            }
+        }
+    }
+
     private fun loadString(field: String, contentId: String): String? =
         store.getString(scopedKey(field, contentId))?.takeIf { it.isNotBlank() }
 

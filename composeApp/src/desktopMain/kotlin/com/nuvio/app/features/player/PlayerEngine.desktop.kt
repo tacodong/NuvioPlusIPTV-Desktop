@@ -280,6 +280,8 @@ private fun NativePlayerSurface(
             getSubtitleHeaders = subtitleHeaders,
             getPreferredLanguage = { PlayerSettingsRepository.uiState.value.preferredSubtitleLanguage },
             platform = DesktopAutoSyncMpvPlatform,
+            getPlaybackPositionMs = { controller.snapshot().positionMs.coerceAtLeast(0L) },
+            isPlaybackPaused = controller::isPausedForMediaControls,
             audioFallbackFactory = {
                 createDesktopAudioSyncFallback(
                     scope = autoSyncScope,
