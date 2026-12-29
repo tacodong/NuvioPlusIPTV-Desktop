@@ -1,16 +1,25 @@
 package com.nuvio.app.features.livetv
 
+import com.nuvio.app.features.livetv.data.LiveTvBackup
 import com.nuvio.app.features.livetv.data.LiveTvKeys
 import com.nuvio.app.features.livetv.data.LiveTvPreferencesStore
 import com.nuvio.app.features.livetv.data.PrefValue
 import com.nuvio.app.features.livetv.data.exportForBackup
 import com.nuvio.app.features.livetv.data.exportForSync
+import com.nuvio.app.features.livetv.data.importFromSync
 import com.nuvio.app.features.livetv.model.LiveTvSettings
+import com.nuvio.app.features.livetv.sports.SportsSettings
+import com.nuvio.app.features.livetv.sports.editSportsSettingsJson
 import com.nuvio.app.features.sharing.SharingCatalog
 import com.nuvio.app.features.sharing.SharingField
 import com.nuvio.app.features.sharing.SharingPolicy
 import com.nuvio.app.features.sharing.SharingScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonPrimitive
@@ -118,6 +127,121 @@ class LiveTvSharingSettingsTest {
         assertTrue(store.sportsShowInSidebarNow())
         store.onProfileChanged(1)
         assertTrue(store.sportsShowInSidebarNow())
+    }
+
+    private fun sportsField(leaf: String): SharingField = SharingCatalog.byId.getValue("live/${LiveTvKeys.sports}#$leaf")
+
+    private fun editSports(change: (SportsSettings) -> SportsSettings) = store.editSportsSettings { editSportsSettingsJson(it, change) }
+
+    /** Waits until [flow] gives [value]: a missed update would time out here. */
+    private fun <T> assertFlow(value: T, flow: Flow<T>) = runBlocking { withTimeout(5_000) { flow.first { it == value } } }
+
+    /** Both ways of reading the Sports settings must agree on [value] for [profile]. */
+    private fun <T> assertSports(profile: Int, value: T, read: (SportsSettings) -> T) {
+        store.onProfileChanged(profile)
+        assertEquals(value, read(SportsSettings.fromJson(store.sportsSettingsNow())), "sportsSettingsNow() on profile $profile")
+        assertEquals(value, read(SportsSettings.fromJson(runBlocking { store.sportsSettingsJson.first() })), "sportsSettingsJson on profile $profile")
+    }
+
+    @Test fun aSeparateProfileUsesItsOwnSportsOptions() {
+        editSports { it.copy(cornerCard = true, region = "GB") }
+        choose(sportsField("cornerCard"), 2, SharingScope.THIS_PROFILE)
+        store.onProfileChanged(2)
+        editSports { it.copy(cornerCard = false) }
+
+        assertSports(2, false) { it.cornerCard }
+        assertSports(1, true) { it.cornerCard }
+        assertSports(3, true) { it.cornerCard }
+
+        // An option profile 2 still shares changes for everyone, and leaves its own option alone.
+        store.onProfileChanged(2)
+        editSports { it.copy(region = "CA") }
+        for (profile in 1..3) assertSports(profile, "CA") { it.region }
+        assertSports(1, true) { it.cornerCard }
+        assertSports(2, false) { it.cornerCard }
+
+        // And a change on profile 1 never reaches the separate option.
+        store.onProfileChanged(1)
+        editSports { it.copy(cornerCard = false) }
+        editSports { it.copy(cornerCard = true) }
+        assertSports(2, false) { it.cornerCard }
+    }
+
+    @Test fun sportsOptionsSetForAllProfilesReachEveryProfile() {
+        choose(sportsField("cornerCard"), 1, SharingScope.ALL_PROFILES)
+        store.onProfileChanged(2)
+        editSports { it.copy(cornerCard = false) }
+        assertSports(1, false) { it.cornerCard }
+        assertSports(2, false) { it.cornerCard }
+    }
+
+    @Test fun aProfilesOwnSportsOptionNeverReplacesTheSharedOneInSyncOrBackups() {
+        editSports { it.copy(cornerCard = true) }
+        choose(sportsField("cornerCard"), 2, SharingScope.THIS_PROFILE)
+        store.onProfileChanged(2)
+        editSports { it.copy(cornerCard = false) }
+
+        val sync = store.exportForSync()
+        val backup = store.exportForBackup()
+        for (data in listOf(sync, backup)) {
+            assertEquals(true, SportsSettings.fromJson(LiveTvBackup.valueOf(data, LiveTvKeys.sports)).cornerCard)
+            assertEquals(false, SportsSettings.fromJson(LiveTvBackup.valueOf(data, LiveTvKeys.sports + "_p2")).cornerCard)
+        }
+        // Restoring while the separate profile is open keeps both values where they were.
+        store.importFromSync(sync)
+        assertSports(2, false) { it.cornerCard }
+        assertSports(1, true) { it.cornerCard }
+        assertEquals(sync, store.exportForSync())
+        assertEquals(backup, store.exportForBackup())
+    }
+
+    @Test fun readersFollowASharingChoiceWithoutAnotherEdit() {
+        // Slots already saved, so only the sharing choice changes below.
+        store.edit {
+            it[LiveTvKeys.sports + "_p1"] = PrefValue.Str("""{"cornerCard":false}""")
+            it[LiveTvKeys.sportsInSidebar + "_all"] = PrefValue.Bool(false)
+            it[LiveTvKeys.favorites + "_all"] = PrefValue.Str("""["shared"]""")
+        }
+        val before = store.rawData.value
+        runBlocking {
+            suspend fun <T> follows(flow: Flow<T>, field: SharingField, scope: SharingScope, wanted: (T) -> Boolean) = withTimeout(5_000) {
+                val seen = Channel<T>(Channel.UNLIMITED)
+                val job = launch(Dispatchers.Default) { flow.collect { seen.send(it) } }
+                assertFalse(wanted(seen.receive()))
+                SharingPolicy.saveNow(SharingPolicy.current.withScope(field, 1, scope))
+                while (!wanted(seen.receive())) Unit
+                job.cancelAndJoin()
+            }
+            follows(store.sportsSettingsJson, sportsField("cornerCard"), SharingScope.THIS_PROFILE) { SportsSettings.fromJson(it).cornerCard == false }
+            follows(store.sportsShowInSidebar, field(LiveTvKeys.sportsInSidebar), SharingScope.ALL_PROFILES) { it == false }
+            follows(store.userState, field(LiveTvKeys.favorites), SharingScope.ALL_PROFILES) { it.favorites == listOf("shared") }
+        }
+        assertEquals(before, store.rawData.value)
+    }
+
+    @Test fun otherSettingsReadByThemselvesAreSeparateToo() {
+        store.setReminderLeadMinutes(5)
+        store.setPictureShape("channel", "FILL")
+        store.editCalendarChannelPicks { "shared picks" }
+        store.editTitleMatchFixes { "shared fixes" }
+        listOf(LiveTvKeys.reminderLead, LiveTvKeys.pictureShapes, LiveTvKeys.calendarChannelPicks, LiveTvKeys.titleMatchFixes)
+            .forEach { choose(field(it), 2, SharingScope.THIS_PROFILE) }
+        store.onProfileChanged(2)
+        store.setReminderLeadMinutes(30)
+        store.setPictureShape("channel", "ZOOM")
+        store.editCalendarChannelPicks { "own picks" }
+        store.editTitleMatchFixes { "own fixes" }
+
+        fun assertReads(lead: Int, shape: String, picks: String, fixes: String) {
+            assertFlow(lead, store.reminderLeadMinutes)
+            assertEquals(mapOf("channel" to shape), runBlocking { store.pictureShapes.first() })
+            assertEquals(picks, runBlocking { store.calendarChannelPicks.first() })
+            assertEquals(fixes, runBlocking { store.titleMatchFixes.first() })
+            assertEquals(fixes, store.titleMatchFixesNow())
+        }
+        assertReads(30, "ZOOM", "own picks", "own fixes")
+        store.onProfileChanged(1)
+        assertReads(5, "FILL", "shared picks", "shared fixes")
     }
 
     @Test fun nothingIsRewrittenWhenNoChoiceIsMade() {

@@ -1152,6 +1152,19 @@ internal open class LiveTvPreferencesStore {
         for(key in encoded.keys + projected.keys) { val v=projected[key]?.let(::sharingDecoded); if(v==null) out.remove(key) else out[key]=v }
         return out
     }
+    /** The stored data as the profile in use sees it, right now. Only for reading: never save, sync or back up from it. */
+    private fun visibleNow(): Map<String, PrefValue> = sharingProject(_data.value, currentProfile)
+
+    /**
+     * [read] from the raw stored data for the profile in use, again whenever the data, the profile
+     * or a sharing choice changes. [read] looks its keys up with [my] or [profileView].
+     */
+    private fun <T> profileFlow(read: (Map<String, PrefValue>, Int) -> T): Flow<T> =
+        combine(_data, _profile, SharingPolicy.state) { p, id, _ -> read(p, id) }.distinctUntilChanged()
+
+    /** The same for a setting read by its plain key: [read] gets what the profile in use sees. */
+    private fun <T> visibleFlow(read: (Map<String, PrefValue>) -> T): Flow<T> = profileFlow { p, id -> read(sharingProject(p, id)) }
+
     internal fun sharingRead(profile: Int,fields: List<SharingField>): Map<String,kotlinx.serialization.json.JsonElement> {
         if(fields.isEmpty()) return emptyMap()
         val visible=sharingEncoded(withMyMenu(profileView(_data.value,profile),profile),fields.mapTo(HashSet()) {it.key})
@@ -1551,7 +1564,7 @@ internal open class LiveTvPreferencesStore {
      * Channels and groups hidden in every profile that uses Live TV. No one sees them, so the
      * guide doesn't need their listings.
      */
-    val hiddenEverywhere: StateFlow<HiddenEverywhere> = _data.map { p ->
+    val hiddenEverywhere: StateFlow<HiddenEverywhere> = combine(_data, SharingPolicy.state) { p, _ ->
         val ids = listOf(1) + p.keys.mapNotNull { k ->
             LiveTvKeys.SEEDED.find(k)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { p.bool(k) == true }
         }
@@ -1589,7 +1602,7 @@ internal open class LiveTvPreferencesStore {
         return copy(epgOverrides = epgOverrides.mapValues { (_, a) -> aliases[a.sourceId]?.let { a.copy(sourceId = it) } ?: a })
     }
 
-    val userState: StateFlow<LiveUserState> = combine(_data, _device, _profile, guideIdAliases) { p0, d, id, aliases ->
+    val userState: StateFlow<LiveUserState> = combine(_data, _device, _profile, guideIdAliases, SharingPolicy.state) { p0, d, id, aliases, _ ->
         readUserState(p0, d, id).withGuideAliases(aliases)
     }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, LiveUserState())
 
@@ -1691,23 +1704,23 @@ internal open class LiveTvPreferencesStore {
     private fun mineOrShared(p: Map<String, PrefValue>, key: String, id: Int): String =
         p.str(my(key, id, groupsOf(p))) ?: ""
 
-    val calendarFollows: Flow<String> = combine(_data, _profile) { p, id -> mineOrShared(p, LiveTvKeys.calendarFollows, id) }.distinctUntilChanged()
+    val calendarFollows: Flow<String> = profileFlow { p, id -> mineOrShared(p, LiveTvKeys.calendarFollows, id) }
     fun calendarFollowsNow(): String = mineOrShared(_data.value, LiveTvKeys.calendarFollows, currentProfile)
     fun editCalendarFollows(transform: (String) -> String) = edit {
         it[my(LiveTvKeys.calendarFollows)] = transform(mineOrShared(it, LiveTvKeys.calendarFollows, currentProfile))
     }
 
-    val calendarHiddenShows: Flow<String> = combine(_data, _profile) { p, id -> mineOrShared(p, LiveTvKeys.calendarHiddenShows, id) }.distinctUntilChanged()
+    val calendarHiddenShows: Flow<String> = profileFlow { p, id -> mineOrShared(p, LiveTvKeys.calendarHiddenShows, id) }
     fun calendarHiddenShowsNow(): String = mineOrShared(_data.value, LiveTvKeys.calendarHiddenShows, currentProfile)
     fun editCalendarHiddenShows(transform: (String) -> String) = edit {
         it[my(LiveTvKeys.calendarHiddenShows)] = transform(mineOrShared(it, LiveTvKeys.calendarHiddenShows, currentProfile))
     }
 
-    val calendarChannelPicks: Flow<String> = _data.map { it.str(LiveTvKeys.calendarChannelPicks) ?: "" }.distinctUntilChanged()
+    val calendarChannelPicks: Flow<String> = visibleFlow { it.str(LiveTvKeys.calendarChannelPicks) ?: "" }
     fun editCalendarChannelPicks(transform: (String) -> String) = edit { it[LiveTvKeys.calendarChannelPicks] = transform(it.str(LiveTvKeys.calendarChannelPicks) ?: "") }
 
-    val titleMatchFixes: Flow<String> = _data.map { it.str(LiveTvKeys.titleMatchFixes) ?: "" }.distinctUntilChanged()
-    fun titleMatchFixesNow(): String = _data.value.str(LiveTvKeys.titleMatchFixes) ?: ""
+    val titleMatchFixes: Flow<String> = visibleFlow { it.str(LiveTvKeys.titleMatchFixes) ?: "" }
+    fun titleMatchFixesNow(): String = visibleNow().str(LiveTvKeys.titleMatchFixes) ?: ""
     fun editTitleMatchFixes(transform: (String) -> String) = edit { it[LiveTvKeys.titleMatchFixes] = transform(it.str(LiveTvKeys.titleMatchFixes) ?: "") }
 
     val recordingWatched: Flow<String> = _data.map { it.str(LiveTvKeys.recordingWatched) ?: "" }.distinctUntilChanged()
@@ -2081,7 +2094,7 @@ internal open class LiveTvPreferencesStore {
     fun clearEpgOverrides() = edit { it[LiveTvKeys.epgOverrides] = LiveTvCodec.encodeStringMap(emptyMap()) }
 
     /** Picture shape chosen per channel (channels left on Auto aren't listed). */
-    val pictureShapes: Flow<Map<String, String>> = _data.map { LiveTvCodec.decodeStringMap(it.str(LiveTvKeys.pictureShapes)) }
+    val pictureShapes: Flow<Map<String, String>> = visibleFlow { LiveTvCodec.decodeStringMap(it.str(LiveTvKeys.pictureShapes)) }
 
     /** [shapeName] "AUTO" forgets the channel's pick. */
     fun setPictureShape(key: String, shapeName: String) = editStringMap(LiveTvKeys.pictureShapes) { m ->
@@ -2138,17 +2151,18 @@ internal open class LiveTvPreferencesStore {
 
     // ---------- Sports ----------
 
-    fun sportsSettingsNow(): String? = _data.value.str(LiveTvKeys.sports)
+    /** The Sports settings of the profile in use, right now: the same value as [sportsSettingsJson]. */
+    fun sportsSettingsNow(): String? = visibleNow().str(LiveTvKeys.sports)
 
-    val sportsSettingsJson: Flow<String?> = _data.map { it.str(LiveTvKeys.sports) }.distinctUntilChanged()
+    val sportsSettingsJson: Flow<String?> = visibleFlow { it.str(LiveTvKeys.sports) }
 
     /**
      * Sports on/off for the profile in use (Settings → Menu & Features): its own copy when it has
      * one, null when it hasn't chosen yet (then the shared Sports settings' choice stands).
      */
-    val sportsShowInSidebar: Flow<Boolean?> = combine(_data, _profile) { p, id ->
+    val sportsShowInSidebar: Flow<Boolean?> = profileFlow { p, id ->
         p.bool(my(LiveTvKeys.sportsInSidebar, id, groupsOf(p)))
-    }.distinctUntilChanged()
+    }
 
     /** Sports on/off for the profile in use, right now (its own copy, else the shared choice). */
     fun sportsShowInSidebarNow(): Boolean = sportsFlagFor(_data.value, currentProfile)
@@ -2163,8 +2177,7 @@ internal open class LiveTvPreferencesStore {
         if (owner <= 1) p[LiveTvKeys.sports] = withSportsFlag(p.str(LiveTvKeys.sports), on)
     }
 
-    val sportsMineJson: Flow<String?> = combine(_data, _profile) { p, id -> profileView(p, id).str(LiveTvKeys.sportsMine) }
-        .distinctUntilChanged()
+    val sportsMineJson: Flow<String?> = profileFlow { p, id -> profileView(p, id).str(LiveTvKeys.sportsMine) }
 
     fun editSportsSettings(transform: (String?) -> String) = edit { p ->
         val before = p.str(LiveTvKeys.sports)
@@ -2195,8 +2208,7 @@ internal open class LiveTvPreferencesStore {
     // ---------- Home rows ----------
 
     /** This profile's Live TV, Sports and On Demand rows on Home, as JSON (the TV app's format). */
-    val homeRowsJson: Flow<String?> = combine(_data, _profile) { p, id -> profileView(p, id).str(LiveTvKeys.homeRows) }
-        .distinctUntilChanged()
+    val homeRowsJson: Flow<String?> = profileFlow { p, id -> profileView(p, id).str(LiveTvKeys.homeRows) }
 
     fun editHomeRows(transform: (String?) -> String) = edit { p ->
         val id = currentProfile
@@ -2289,8 +2301,8 @@ internal open class LiveTvPreferencesStore {
     }
 
     /** Minutes before a show its reminder rings (0 = at the start). */
-    val reminderLeadMinutes: StateFlow<Int> = _data.map { it.int(LiveTvKeys.reminderLead) ?: DEFAULT_REMINDER_LEAD }
-        .distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, DEFAULT_REMINDER_LEAD)
+    val reminderLeadMinutes: StateFlow<Int> = visibleFlow { it.int(LiveTvKeys.reminderLead) ?: DEFAULT_REMINDER_LEAD }
+        .stateIn(scope, SharingStarted.Eagerly, DEFAULT_REMINDER_LEAD)
 
     fun setReminderLeadMinutes(minutes: Int) = edit { it[LiveTvKeys.reminderLead] = minutes.coerceIn(0, 120) }
 
@@ -2319,7 +2331,7 @@ internal open class LiveTvPreferencesStore {
 
     /** [allReminders] as it changes. */
     val everyReminder: Flow<List<Reminder>> =
-        combine(_data, _profile) { p, id -> remindersOfEveryProfile(p, id) }.distinctUntilChanged()
+        profileFlow { p, id -> remindersOfEveryProfile(p, id) }
 
     private fun editRemindersOfEveryProfile(keep: (Reminder) -> Boolean) = edit { p ->
         val groups = groupsOf(p)
