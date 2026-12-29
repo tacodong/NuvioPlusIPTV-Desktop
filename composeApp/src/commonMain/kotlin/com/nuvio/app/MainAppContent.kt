@@ -78,7 +78,6 @@ import com.nuvio.app.core.ui.DisintegrationRequestController
 import com.nuvio.app.core.ui.NativeTabBridge
 import com.nuvio.app.features.livetv.ui.MediaPages
 import com.nuvio.app.features.livetv.ui.LiveTvOpening
-import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.features.livetv.sports.SportsRepository
 import com.nuvio.app.core.ui.NuvioCardDepthSurface
 import com.nuvio.app.core.ui.NuvioContinueWatchingActionSheet

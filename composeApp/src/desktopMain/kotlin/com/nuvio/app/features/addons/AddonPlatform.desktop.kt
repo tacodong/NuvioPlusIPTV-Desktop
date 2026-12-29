@@ -42,6 +42,12 @@ internal actual object AddonStorage {
     actual fun saveAddonEnabledStates(profileId: Int, states: Map<String, Boolean>) {
         store.putString("addon_enabled_states_$profileId", json.encodeToString(states))
     }
+
+    actual fun loadPendingEdits(profileId: Int): String? = store.getString("pending_addon_edits_$profileId")
+
+    actual fun savePendingEdits(profileId: Int, payload: String?) {
+        store.putString("pending_addon_edits_$profileId", payload)
+    }
 }
 
 internal val desktopHttpClient = OkHttpClient.Builder()
