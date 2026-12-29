@@ -136,6 +136,10 @@ internal class WindowsVpnSession private constructor(
 
     fun alive(): Boolean = !closed.get() && process.isAlive
 
+    fun observeExit(onExit: () -> Unit) {
+        process.onExit().thenRun(onExit)
+    }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         pool.evictAll()

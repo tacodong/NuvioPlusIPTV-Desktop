@@ -2,10 +2,8 @@ package com.nuvio.app.features.audiosync
 
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.storage.DesktopStorage
-import com.nuvio.app.features.player.desktop.DesktopHostOs
-import com.nuvio.app.features.player.desktop.NativePlayerBridge
-import com.sun.jna.Library
-import com.sun.jna.Native
+import com.nuvio.app.features.player.desktop.DesktopLibMpv
+import com.nuvio.app.features.player.desktop.LibMpv
 import com.sun.jna.Pointer
 import java.io.File
 import java.io.RandomAccessFile
@@ -15,18 +13,6 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-
-@Suppress("FunctionName")
-private interface LibMpv : Library {
-    fun mpv_create(): Pointer?
-    fun mpv_initialize(ctx: Pointer): Int
-    fun mpv_set_option_string(ctx: Pointer, name: String, data: String): Int
-    fun mpv_command(ctx: Pointer, args: Array<String?>): Int
-    fun mpv_wait_event(ctx: Pointer, timeout: Double): Pointer
-    fun mpv_get_property_string(ctx: Pointer, name: String): Pointer?
-    fun mpv_free(data: Pointer)
-    fun mpv_terminate_destroy(ctx: Pointer)
-}
 
 internal object LibmpvSpotReader : AudioSyncSpotReader {
     private const val SAMPLE_RATE = 16_000
@@ -44,29 +30,10 @@ internal object LibmpvSpotReader : AudioSyncSpotReader {
 
     private val log = Logger.withTag("NuvioAudioSync")
 
-    private val mpv: LibMpv? by lazy {
-        runCatching { candidates() }.getOrDefault(emptyList()).firstNotNullOfOrNull { path ->
-            runCatching {
-                Native.load(path, LibMpv::class.java, mapOf(Library.OPTION_STRING_ENCODING to "UTF-8"))
-            }.getOrNull()
-        }.also { if (it == null) log.w { "libmpv is not available for audio sampling" } }
-    }
-
-    private fun candidates(): List<String> {
-        NativePlayerBridge.ensureLoaded()
-        val directory = NativePlayerBridge.nativeLibraryDirectory
-        return when (DesktopHostOs.current) {
-            DesktopHostOs.WINDOWS -> listOfNotNull(directory?.resolve("libmpv-2.dll")?.absolutePath, "libmpv-2.dll")
-            DesktopHostOs.MACOS -> listOfNotNull(directory?.resolve("libmpv.2.dylib")?.absolutePath, "libmpv.2.dylib")
-            DesktopHostOs.LINUX -> listOf("libmpv.so.2", "libmpv.so")
-            DesktopHostOs.UNKNOWN -> emptyList()
-        }
-    }
-
     override fun isUnmetered(): Boolean = true
 
     override fun read(request: AudioSyncSpotRequest, sink: AudioSyncSpotSink): AudioSyncSpotResult {
-        val library = mpv ?: return AudioSyncSpotResult(0, 0, "audio decoder unavailable")
+        val library = DesktopLibMpv.library ?: return AudioSyncSpotResult(0, 0, "audio decoder unavailable")
         val directory = DesktopStorage.cacheDir.resolve("audiosync").toFile().also { it.mkdirs() }
         val startedAt = System.nanoTime()
         var bytes = 0L

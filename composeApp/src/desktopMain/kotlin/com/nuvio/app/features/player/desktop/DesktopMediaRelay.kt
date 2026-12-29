@@ -6,6 +6,7 @@ import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
+import okhttp3.Response
 import java.io.Closeable
 import java.io.IOException
 import java.net.InetAddress
@@ -28,10 +29,17 @@ internal class DesktopMediaRelay private constructor(
     private val checkRoute: (HttpUrl) -> Unit,
     private val allowHttpsDowngrade: Boolean,
     streamType: String?,
+    private val inspection: Inspection?,
 ) : Closeable {
+    interface Inspection {
+        fun response(reply: Response): Response
+        fun playlist(text: String): String
+        fun unsupported()
+    }
     private enum class Kind(val suffix: String) { PLAYLIST(".m3u8"), MEDIA(".ts"), ENCRYPTED(".ts"), KEY(".key") }
     private class Resource(val url: HttpUrl, val kind: Kind, val secure: Boolean) {
         @Volatile var rangeAllowed = false
+        @Volatile var inspectedPlaylist: ByteArray? = null
     }
 
     // Personal music servers supply one audio file. Never follow nested playlist references
@@ -121,16 +129,25 @@ internal class DesktopMediaRelay private constructor(
 
     private fun relay(exchange: HttpExchange, resource: Resource, range: String?) {
         if (resource.secure && !resource.url.isHttps && !allowHttpsDowngrade) throw IOException("Insecure media resource.")
+        // An initial open-ended zero range is just a sequential probe. Some HLS
+        // providers serve it as 206, although the complete manifest is required.
+        val upstreamRange = range.takeUnless { inspection != null && it == "bytes=0-" }
         val request = Request.Builder().url(resource.url).header("Accept-Encoding", "identity").apply {
             if (exchange.requestMethod == "HEAD") head()
-            if (resource.kind in setOf(Kind.MEDIA, Kind.ENCRYPTED)) range?.let { header("Range", it) }
+            if (resource.kind in setOf(Kind.MEDIA, Kind.ENCRYPTED)) upstreamRange?.let { header("Range", it) }
         }.build()
         checkRoute(resource.url)
+        // mpv may reopen the manifest while switching to libavformat's HLS demuxer.
+        // The probe sees one immutable snapshot without reopening the provider connection.
+        if (exchange.requestMethod == "GET") resource.inspectedPlaylist?.let {
+            return sendBytes(exchange, "application/vnd.apple.mpegurl", it)
+        }
         val call = transport.newCall(request)
         inFlight += call
         try {
             if (!running.get()) return
-            call.execute().use { reply ->
+            call.execute().use { upstream ->
+                val reply = inspection?.response(upstream) ?: upstream
                 if (!reply.isSuccessful) return reject(exchange, reply.code.takeIf { it in listOf(403, 404, 410, 416) } ?: 502)
                 val type = reply.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase().orEmpty()
                 val finalUrl = reply.request.url
@@ -138,6 +155,7 @@ internal class DesktopMediaRelay private constructor(
                 if (type == "application/dash+xml" || finalUrl.encodedPath.endsWith(".mpd", true)) {
                     return reject(exchange, 415)
                 }
+                if (inspection != null && upstreamRange != null && reply.code != 206) return reject(exchange, 416)
                 val body = reply.body ?: return reject(exchange, 502)
                 if (exchange.requestMethod == "HEAD") {
                     val contentType = if (isPlaylist(resource, finalUrl, type)) "application/vnd.apple.mpegurl" else "application/octet-stream"
@@ -162,8 +180,11 @@ internal class DesktopMediaRelay private constructor(
                     if (reply.code != 200) return reject(exchange, 415)
                     val bytes = body.byteStream().readNBytes(MAX_PLAYLIST_BYTES + 1)
                     if (bytes.size > MAX_PLAYLIST_BYTES) return reject(exchange, 415)
-                    val rewritten = rewritePlaylist(bytes.decodeToString(), finalUrl, resource.secure || finalUrl.isHttps)
-                    return sendBytes(exchange, "application/vnd.apple.mpegurl", rewritten.encodeToByteArray())
+                    val text = bytes.decodeToString()
+                    val rewritten = rewritePlaylist(inspection?.playlist(text) ?: text, finalUrl, resource.secure || finalUrl.isHttps)
+                    val snapshot = rewritten.encodeToByteArray()
+                    if (inspection != null) resource.inspectedPlaylist = snapshot
+                    return sendBytes(exchange, "application/vnd.apple.mpegurl", snapshot)
                 }
 
                 // A playlist-driven byte-range may start inside a fragmented MP4/CMAF file.
@@ -171,7 +192,10 @@ internal class DesktopMediaRelay private constructor(
                 val approved = resource.kind == Kind.ENCRYPTED ||
                     (if (singleAudio) looksLikeAudio(prefix) else looksLikeMedia(prefix)) ||
                     (reply.code == 206 && resource.rangeAllowed)
-                if (!approved) return reject(exchange, 415)
+                if (!approved) {
+                    inspection?.unsupported()
+                    return reject(exchange, 415)
+                }
                 resource.rangeAllowed = true
                 exchange.responseHeaders.set("Content-Type", "application/octet-stream")
                 exchange.responseHeaders.set("Cache-Control", "no-store")
@@ -285,6 +309,7 @@ internal class DesktopMediaRelay private constructor(
             checkRoute: (HttpUrl) -> Unit,
             streamType: String? = null,
             allowHttpsDowngrade: Boolean = false,
+            inspection: Inspection? = null,
         ): DesktopMediaRelay {
             val source = origin.toHttpUrlOrNull()?.takeIf { it.username.isEmpty() && it.password.isEmpty() }
                 ?: throw IOException("Invalid media source address.")
@@ -292,7 +317,7 @@ internal class DesktopMediaRelay private constructor(
                 throw IOException("Protected DASH playback is unavailable through the media relay.")
             }
             checkRoute(source)
-            return DesktopMediaRelay(source, transport, checkRoute, allowHttpsDowngrade, streamType)
+            return DesktopMediaRelay(source, transport, checkRoute, allowHttpsDowngrade, streamType, inspection)
         }
 
         private fun kind(url: HttpUrl, type: String?) =
