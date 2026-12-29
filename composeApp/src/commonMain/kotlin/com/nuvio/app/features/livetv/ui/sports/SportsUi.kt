@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -101,6 +102,7 @@ import com.nuvio.app.features.livetv.sports.EventSource
 import com.nuvio.app.features.livetv.sports.GameState
 import com.nuvio.app.features.livetv.sports.League
 import com.nuvio.app.features.livetv.sports.SportsArtwork
+import com.nuvio.app.features.livetv.sports.SportsAddonAhead
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.key
 import com.nuvio.app.features.livetv.sports.LeagueKind
@@ -111,6 +113,7 @@ import com.nuvio.app.features.livetv.sports.SportsDates
 import com.nuvio.app.features.livetv.sports.SportsEvent
 import com.nuvio.app.features.livetv.sports.SportsFeeds
 import com.nuvio.app.features.livetv.sports.SportsFollows
+import com.nuvio.app.features.livetv.sports.SportsRepository
 import com.nuvio.app.features.livetv.sports.SportsRecordings
 import com.nuvio.app.features.livetv.sports.TeamInfo
 import com.nuvio.app.features.livetv.sports.clockText
@@ -118,6 +121,8 @@ import com.nuvio.app.features.livetv.sports.wrestlingHeadline
 import com.nuvio.app.features.livetv.ui.formatClock
 import com.nuvio.app.features.livetv.ui.isHoveredOrFocused
 import com.nuvio.app.features.livetv.ui.isWideLiveTvWindow
+import kotlinx.coroutines.delay
+import com.nuvio.app.isDesktop
 
 // ------------------------------------------------------------------ colours
 
@@ -178,6 +183,17 @@ internal fun progressOf(ev: SportsEvent, now: Long): Float {
     val league = SportsCatalog.league(ev.leagueId)
     val end = ev.endMs ?: (ev.startMs + (league?.minutes ?: 120) * 60_000L)
     return ((now - ev.startMs).toFloat() / (end - ev.startMs).coerceAtLeast(1L)).coerceIn(0.02f, 0.98f)
+}
+
+/** On the desktop: a card you point at (or move to with the keys) has its add-on streams looked for before you open it. */
+@Composable
+internal fun LookAheadWhilePointed(ev: SportsEvent, pointed: Boolean) {
+    if (!isDesktop) return
+    LaunchedEffect(ev.id, ev.state, pointed) {
+        if (!pointed) return@LaunchedEffect
+        delay(SportsAddonAhead.POINTED_MS)
+        SportsRepository.lookAhead(ev)
+    }
 }
 
 /** A followed team plays, a league you follow, a name you follow, or a reminder you set. */
@@ -501,6 +517,7 @@ internal fun GameCard(
     val wide = isWideLiveTvWindow()
     val interaction = if (wide) remember { MutableInteractionSource() } else null
     val highlighted = interaction?.isHoveredOrFocused() == true
+    LookAheadWhilePointed(ev, highlighted)
     StyledGameCard(
         ev, league, sides, hideScores, FaceSize.BIG,
         modifier.fillMaxWidth().clip(tokens.shapes.card)
