@@ -1051,7 +1051,7 @@ private fun LazyListScope.streamSection(
             contentType = STREAM_CONTENT_TYPE_SECTION_HEADER,
         ) {
             StreamSectionHeader(
-                addonName = group.addonName,
+                addonName = group.displayName ?: group.addonName,
                 isLoading = group.isLoading,
                 fetchingText = fetchingText,
             )

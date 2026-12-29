@@ -35,7 +35,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -89,6 +91,8 @@ internal object OnDemandRepository {
     /** Each playlist's last import problem (by id), so one login's success doesn't hide another's failure. */
     private val problemByPlaylist = HashMap<String, String>()
     private val infoCache = HashMap<String, VodInfo>()
+    /** When a series' details were asked for, by uid (see [detailsStale]). */
+    private val infoFetched = HashMap<String, Long>()
     private var started = false
 
     /** Playlists whose movies and series are imported. */
@@ -149,8 +153,14 @@ internal object OnDemandRepository {
         scope.launch { delay(1_500); refresh(force = false) }
     }
 
+    /** A full update is running or waiting its turn: pressing again would only queue another one. */
+    private val updatingAll = MutableStateFlow(false)
+    /** Playlists whose own update is running or waiting its turn. */
+    private val updatingOne = MutableStateFlow<Set<String>>(emptySet())
+
     fun refreshNow() {
-        scope.launch { refresh(force = true) }
+        if (!updatingAll.compareAndSet(false, true)) return
+        scope.launch { try { refresh(force = true) } finally { updatingAll.value = false } }
     }
 
     /** Config changes invalidate metadata and make the next catalog import immediately due. */
@@ -171,7 +181,10 @@ internal object OnDemandRepository {
 
     /** "Update now" on one playlist: re-imports just that provider's movies and series. */
     fun refreshNow(playlistId: String) {
-        scope.launch { delay(500); refresh(force = true, onlyId = playlistId) }
+        if (playlistId in updatingOne.getAndUpdate { it + playlistId }) return
+        scope.launch {
+            try { delay(500); refresh(force = true, onlyId = playlistId) } finally { updatingOne.update { it - playlistId } }
+        }
     }
 
     /**
@@ -862,15 +875,34 @@ internal object OnDemandRepository {
 
     /** Provider details for a movie or series (series include every episode). Cached. */
     suspend fun info(item: VodItem): VodInfo? = withContext(Dispatchers.Default) {
-        infoCache[item.uid]?.let { return@withContext it }
-        val pl = playlist(item.playlistId) ?: return@withContext null
-        if (pl.isStalker) return@withContext stalkerInfo(pl, item).also { infoCache[item.uid] = it }
-        if (item.id.startsWith(M3U_ID)) return@withContext m3uInfo(item, pl).also { infoCache[item.uid] = it }
-        if (item.url != null || !pl.isXtream) return@withContext null
-        val json = runCatching { xtream.vodInfo(pl, item.kind == VodKind.SERIES, item.id) }.getOrNull() ?: return@withContext null
+        val cached = infoCache[item.uid]
+        val now = LiveTvClock.nowMs()
+        if (cached != null && !detailsStale(item.kind, infoFetched[item.uid] ?: 0L, now)) return@withContext cached
+        val fresh = try {
+            fetchInfo(item)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if (cached == null) throw failure
+            null
+        }
+        // A provider that can't answer just now leaves the episodes already listed.
+        if (cached != null && (fresh == null || (fresh.episodes.isEmpty() && cached.episodes.isNotEmpty()))) {
+            infoFetched[item.uid] = now - REFRESH_MS + 60 * 60 * 1000L // ask again in an hour
+            return@withContext cached
+        }
+        fresh?.also { infoCache[item.uid] = it; infoFetched[item.uid] = now }
+    }
+
+    private suspend fun fetchInfo(item: VodItem): VodInfo? {
+        val pl = playlist(item.playlistId) ?: return null
+        if (pl.isStalker) return stalkerInfo(pl, item)
+        if (item.id.startsWith(M3U_ID)) return m3uInfo(item, pl)
+        if (item.url != null || !pl.isXtream) return null
+        val json = runCatching { xtream.vodInfo(pl, item.kind == VodKind.SERIES, item.id) }.getOrNull() ?: return null
         val info = json.optJSONObject("info") ?: JsonObject(emptyMap())
         val episodes = ArrayList<VodEpisode>()
-        json.optJSONObject("episodes")?.let { bySeason ->
+        xtreamSeasons(json)?.let { bySeason ->
             bySeason.keys.forEach { seasonKey ->
                 val arr = bySeason[seasonKey] as? JsonArray ?: return@forEach
                 for ((i, el) in arr.withIndex()) {
@@ -895,7 +927,7 @@ internal object OnDemandRepository {
                 }
             }
         }
-        val result = VodInfo(
+        return VodInfo(
             plot = info.optString("plot").ifBlank { info.optString("description") }.takeIf { it.isNotBlank() },
             cover = (info.optString("movie_image").ifBlank { info.optString("cover") }).takeIf { it.startsWith("http") },
             backdrop = info.optJSONArray("backdrop_path")?.firstOrNull()?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }?.takeIf { it.startsWith("http") },
@@ -906,8 +938,6 @@ internal object OnDemandRepository {
             episodes = episodes.sortedWith(compareBy({ it.season }, { it.episode })),
             estimatedBytes = info.estimatedFileSize(),
         )
-        infoCache[item.uid] = result
-        result
     }
 
     private fun JsonObject.estimatedFileSize(): Long? = com.nuvio.app.features.downloads.estimatePlaylistDownloadBytes(
@@ -1030,6 +1060,17 @@ internal object OnDemandRepository {
     /** Re-import each provider once a day. */
     private const val REFRESH_MS = 24L * 60 * 60 * 1000
 }
+
+/** A movie's file info stays; a series can gain episodes, so its list is asked for again after a day. */
+internal fun detailsStale(kind: VodKind, fetchedAt: Long, now: Long): Boolean =
+    kind == VodKind.SERIES && now - fetchedAt >= 24L * 60 * 60 * 1000
+
+/**
+ * An Xtream series reply's episodes, by season. Panels are PHP, which sends seasons numbered 0, 1, 2… as a list
+ * instead: there the position is the season number.
+ */
+internal fun xtreamSeasons(reply: JsonObject): JsonObject? = reply.optJSONObject("episodes")
+    ?: reply.optJSONArray("episodes")?.let { list -> JsonObject(list.mapIndexed { i, season -> i.toString() to season }.toMap()) }
 
 /** A season that runs past this many episodes is a whole show listed flat, as daily shows are. */
 private const val LONGEST_USUAL_SEASON = 30

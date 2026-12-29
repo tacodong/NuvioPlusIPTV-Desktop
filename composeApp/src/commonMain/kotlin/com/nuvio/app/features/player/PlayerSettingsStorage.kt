@@ -159,6 +159,10 @@ internal expect object PlayerSettingsStorage {
     fun saveSkipIntroEnabled(enabled: Boolean)
     fun loadAutoSkipSegmentTypes(): Set<String>?
     fun saveAutoSkipSegmentTypes(segmentTypes: Set<String>)
+    fun loadRecognizeOpenings(): Boolean?
+    fun saveRecognizeOpenings(enabled: Boolean)
+    fun loadShareOpenings(): Boolean?
+    fun saveShareOpenings(enabled: Boolean)
     fun loadAnimeSkipEnabled(): Boolean?
     fun saveAnimeSkipEnabled(enabled: Boolean)
     fun loadAnimeSkipClientId(): String?

@@ -20,6 +20,9 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+// Made once: making a pattern is slow, and these were made again on every call.
+private val WHITE_SPACE_RUN = Regex("""\s+""")
+
 /** Where a recording is up to. */
 enum class RecordingStatus { RECORDING, DONE, FAILED }
 
@@ -110,6 +113,8 @@ data class LiveTvRecording(
     val group: String? = null,
 ) {
     val isRecording: Boolean get() = status == RecordingStatus.RECORDING
+    /** How long the show is in the guide; 0 when it was recorded with no guide listing. */
+    val showLengthMs: Long get() = (programStopMs - programStartMs).takeIf { programStartMs > 0 && it > 0 } ?: 0L
 
     fun toJson(): JsonObject = buildJsonObject {
         put("id", id); put("channelKey", channelKey); put("channelName", channelName)
@@ -508,7 +513,7 @@ object RecordingRules {
     /** A show's title without its LIVE / NEW marks (so a new airing and a repeat count as one show). */
     fun cleanTitle(title: String): String {
         val t = smallMarks(title, " ").replace(LIVE_MARK, "").replace(NEW_MARK, " ")
-            .replace(Regex("""\s+"""), " ").trim()
+            .replace(WHITE_SPACE_RUN, " ").trim()
         return t.ifBlank { title.trim() }
     }
 
@@ -520,7 +525,7 @@ object RecordingRules {
         // Most titles have no mark at all: no work for those.
         if (!title.contains("new", ignoreCase = true) && title.none { it in SMALL }) return title
         if (!isNewTitle(title)) return title
-        val clean = smallMarks(title, " ", words = NEW_ONLY).replace(NEW_MARK, " ").replace(Regex("""\s+"""), " ").trim()
+        val clean = smallMarks(title, " ", words = NEW_ONLY).replace(NEW_MARK, " ").replace(WHITE_SPACE_RUN, " ").trim()
         return if (clean.isBlank()) title.trim() else "$clean (New)"
     }
 

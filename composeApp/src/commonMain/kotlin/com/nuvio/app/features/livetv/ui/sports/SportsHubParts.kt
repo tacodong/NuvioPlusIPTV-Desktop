@@ -152,6 +152,9 @@ internal fun featuredBrush(sides: List<Side>, league: League?): Brush {
     return cardTones(c, c).let { Brush.linearGradient(listOf(it.a0, it.a1)) }
 }
 
+/** With more games than this the big card shows "3 / 12" in place of dots. */
+private const val MAX_DOTS = 8
+
 /**
  * The big swipe card: a game at a time (live first), in the teams' colours, with the score or the
  * start time and the channel it's on. Tap opens the game. [label]: a small heading on the card
@@ -188,7 +191,14 @@ internal fun FeaturedGames(
             val ev = games.getOrNull(page) ?: return@HorizontalPager
             FeaturedCard(ev, matches[ev.id], follows, now, use24h, hideScores, label, onClick = { onOpen(ev) })
         }
-        if (games.size > 1) {
+        if (games.size > MAX_DOTS) {
+            // A busy day: the dots wouldn't fit.
+            Text(
+                "${pager.currentPage + 1} / ${games.size}",
+                style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.9f), fontWeight = FontWeight.SemiBold, maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = NuvioTokens.Space.s16, bottom = NuvioTokens.Space.s14),
+            )
+        } else if (games.size > 1) {
             Row(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = NuvioTokens.Space.s16, bottom = NuvioTokens.Space.s16),
                 horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s4),
@@ -215,6 +225,7 @@ private fun FeaturedCard(
     val league = SportsCatalog.league(ev.leagueId)
     val sides = ev.ordered(league?.sport ?: Sport.OTHER)
     val showScore = ev.hasScore && !hideScores
+    val spread = rememberSpread(ev, hideScores)
     val channelLine = when {
         ev.state == GameState.POST -> null
         !found.isNullOrEmpty() -> {
@@ -247,6 +258,7 @@ private fun FeaturedCard(
         footer = {
             // The dots for the other games are at the right.
             Row(Modifier.weight(1f).heightIn(min = 22.dp).padding(end = 60.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6)) {
+                spread?.let { SpreadLabel(it, style = MaterialTheme.typography.labelMedium) }
                 if (channelLine != null) {
                     Icon(Icons.Filled.LiveTv, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
                     Text(channelLine, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -349,6 +361,7 @@ private fun LiveChannelCard(item: LiveOnChannel, now: Long, use24h: Boolean, hid
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s4)) {
             Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = tokens.colors.accent, modifier = Modifier.size(14.dp))
             Text(stringResource(Res.string.iptv_rec_watch), style = MaterialTheme.typography.labelMedium, color = tokens.colors.accent, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            rememberSpread(ev, hideScores)?.let { SpreadLabel(it) }
             Text(if (showScore) cornerStatus(ev, use24h, hideScores) else stringResource(Res.string.livetv_sports_on_now), style = MaterialTheme.typography.labelSmall, color = tokens.colors.textMuted, maxLines = 1)
         }
     }

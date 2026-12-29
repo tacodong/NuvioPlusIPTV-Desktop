@@ -571,6 +571,16 @@ private fun AiringTab(
     }
 }
 
+/** A title's poster by the rest of the app's rule (see AddonPosters), looked up while it's on screen; its own until then. */
+@Composable
+private fun calendarPoster(own: String?, id: String?, type: String): String? {
+    if (own == null || id == null || !(id.startsWith("tt") || id.startsWith("tmdb:"))) return own
+    val found by androidx.compose.runtime.produceState<Pair<String, String?>?>(null, own, id, type) {
+        value = own to com.nuvio.app.features.livetv.data.AddonPosters.inOrder(own, id, type)
+    }
+    return found?.takeIf { it.first == own }?.second ?: own
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PosterTile(e: CalendarEntry, modifier: Modifier, open: (CalendarEntry) -> Unit, hold: (CalendarEntry) -> Unit) {
@@ -579,7 +589,7 @@ private fun PosterTile(e: CalendarEntry, modifier: Modifier, open: (CalendarEntr
     val streaming = stringResource(Res.string.livetv_calendar_streaming)
     Column(modifier = modifier.onDesktopSecondaryClick { hold(e) }.combinedClickable(onClick = { open(e) }, onLongClick = { hold(e) })) {
         Box(modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(NuvioTokens.Radius.md)).background(tokens.colors.surfaceCard)) {
-            (e.poster ?: e.background)?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            (calendarPoster(e.poster, e.contentId.takeIf { e.kind != CalendarKind.GAME }, e.type) ?: e.background)?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
         Text(e.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = tokens.colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = NuvioTokens.Space.s4))
         Text(timeText ?: streaming, style = MaterialTheme.typography.labelSmall, color = tokens.colors.textMuted, maxLines = 1)
@@ -643,7 +653,7 @@ private fun FollowingTab(
                                     .onDesktopSecondaryClick { onHold(f) }
                                     .combinedClickable(onClick = { selectedId = f.id }, onLongClick = { onHold(f) }),
                             ) {
-                                (f.poster ?: f.background)?.let { AsyncImage(model = it, contentDescription = f.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                                (calendarPoster(f.poster, f.imdbId ?: f.id, if (f.type == "series") "series" else "movie") ?: f.background)?.let { AsyncImage(model = it, contentDescription = f.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                                 // Followed for you: why ("Watching", "Library", "Your lists"); a bell otherwise.
                                 Text(
                                     whyOf[f.id]?.let { stringResource(it) } ?: "🔔",
@@ -857,7 +867,7 @@ private fun EntrySheet(e: CalendarEntry, ownerProfile: Int, followed: Boolean, h
                 NuvioBottomSheetActionRow(
                     title = stringResource(if (recording) Res.string.livetv_calendar_cancel_recording else Res.string.livetv_calendar_record) + " · " + upcoming.channelName,
                     icon = Icons.Filled.FiberManualRecord,
-                    onClick = { notice = CalendarGuide.record(e, upcoming, channelGoneText = recordChannelGoneText, recordingCancelledText = recordingCancelledText) },
+                    onClick = { CalendarGuide.record(e, upcoming, channelGoneText = recordChannelGoneText, recordingCancelledText = recordingCancelledText) { notice = it } },
                 )
                 if (upcoming.startMs > now) {
                     val reminded = remember(tick, upcoming) { CalendarGuide.isReminder(upcoming) }
@@ -886,7 +896,7 @@ private fun EntrySheet(e: CalendarEntry, ownerProfile: Int, followed: Boolean, h
                             selected = CalendarGuide.isRecording(h),
                             onClick = {
                                 if (live) close { LiveTvDeepLinks.handle(LiveTvDeepLinks.channelUrl(h.channelKey)) }
-                                else notice = CalendarGuide.record(e, h, channelGoneText = recordChannelGoneText, recordingCancelledText = recordingCancelledText)
+                                else CalendarGuide.record(e, h, channelGoneText = recordChannelGoneText, recordingCancelledText = recordingCancelledText) { notice = it }
                             },
                         )
                     }

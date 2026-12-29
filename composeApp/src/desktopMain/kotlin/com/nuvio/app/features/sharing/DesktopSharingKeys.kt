@@ -27,6 +27,8 @@ internal object DesktopSharingKeys {
 
     fun supports(field: SharingField): Boolean = when (field.owner) {
         "seek_thumbnails", "native:seek_thumbnails" -> false
+        // Desktop keeps its own NuTube and Music settings; it does not read the phone and TV ones yet.
+        "media:nutube", "media:music" -> false
         "native:nuvio_player_settings" -> !field.key.startsWith("android_") && field.key !in androidPlayerKeys
         else -> true
     }
