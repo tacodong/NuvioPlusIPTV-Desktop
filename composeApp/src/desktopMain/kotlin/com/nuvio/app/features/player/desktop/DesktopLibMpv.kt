@@ -17,11 +17,23 @@ internal interface LibMpv : Library {
     fun mpv_terminate_destroy(ctx: Pointer)
 }
 
+/**
+ * Linux libmpv brings in MuJS, whose js_malloc has the same name as the one in the plugin engine
+ * (QuickJS). JNA shares a library's names with the whole app by default, so plugins would call the
+ * wrong one and crash. Loading libmpv privately keeps them apart.
+ */
+internal val libMpvLoadOptions: Map<String, Any> = buildMap {
+    put(Library.OPTION_STRING_ENCODING, "UTF-8")
+    if (DesktopHostOs.current == DesktopHostOs.LINUX) put(Library.OPTION_OPEN_FLAGS, LINUX_RTLD_LAZY)
+}
+
+private const val LINUX_RTLD_LAZY = 1
+
 internal object DesktopLibMpv {
     val library: LibMpv? by lazy {
         candidates().firstNotNullOfOrNull { path ->
             runCatching {
-                Native.load(path, LibMpv::class.java, mapOf(Library.OPTION_STRING_ENCODING to "UTF-8"))
+                Native.load(path, LibMpv::class.java, libMpvLoadOptions)
             }.getOrNull()
         }
     }
