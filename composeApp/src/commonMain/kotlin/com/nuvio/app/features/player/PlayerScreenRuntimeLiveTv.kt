@@ -339,7 +339,8 @@ internal fun PlayerScreenRuntime.RenderLiveTvChannels() {
         isContinuousLivePlayback || LiveTvPlayback.isCatchup(activeSourceUrl)
     }
     // Paused, or more than 20 seconds behind live on the pause buffer: another channel loses that place.
-    val losesPausedSpot = localBuffer != null && isContinuousLivePlayback && errorMessage == null &&
+    // Not asked on desktop: the native video view covers this dialog, so changing channels would seem to do nothing.
+    val losesPausedSpot = !com.nuvio.app.isDesktop && localBuffer != null && isContinuousLivePlayback && errorMessage == null &&
         (!shouldPlay || (localBuffer.canGoLive && playbackSnapshot.durationMs - playbackSnapshot.positionMs > 20_000L))
     var leavingFor by androidx.compose.runtime.remember(activeVideoId) {
         androidx.compose.runtime.mutableStateOf<Pair<LiveChannel, String?>?>(null)

@@ -438,8 +438,8 @@ private fun GuideNameCell(channel: LiveChannel, settings: LiveTvSettings, favori
                 if (settings.showChannelNumbers && !numberAside) MuiText(channel.number.toString(), size = 15, color = Mui.Dim)
             }
         } else Spacer(Modifier.weight(1f))
-        Box(Modifier.padding(start = 6.dp).size(16.dp)) { if (favorite) Icon(Icons.Filled.Star, null, Modifier.fillMaxSize(), tint = Mui.Star) }
-        Box(Modifier.padding(start = 6.dp).size(16.dp)) { if (channel.catchup != null) Icon(Icons.Filled.History, null, Modifier.fillMaxSize(), tint = if (picked) Mui.Text else Mui.Dim) }
+        Box(Modifier.padding(start = 6.dp).size(16.dp)) { if (favorite && settings.showGuideFavoriteBadge) Icon(Icons.Filled.Star, null, Modifier.fillMaxSize(), tint = Mui.Star) }
+        Box(Modifier.padding(start = 6.dp).size(16.dp)) { if (channel.catchup != null && settings.showGuideCatchupBadge) Icon(Icons.Filled.History, null, Modifier.fillMaxSize(), tint = if (picked) Mui.Text else Mui.Dim) }
         if (settings.showQualityBadges) Box(Modifier.padding(start = 6.dp).width(46.dp)) { quality?.let { MuiQualityBadge(it, picked) } }
     }
 }

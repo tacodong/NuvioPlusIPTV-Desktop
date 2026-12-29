@@ -105,7 +105,7 @@ internal fun liveTvSettingsSearchEntries(): List<SettingsSearchEntry> {
     row(Res.string.mobile_compact_rows, Res.string.mobile_compact_rows_desc)
     row(Res.string.mobile_detailed_guide_rows, Res.string.mobile_detailed_guide_rows_desc)
     row(Res.string.mobile_two_line_channel_names, Res.string.mobile_two_line_channel_names_desc)
-    row(Res.string.live_two_line_titles)
+    if (!isDesktop) row(Res.string.live_two_line_titles)
     row(Res.string.live_guide_star)
     row(Res.string.live_guide_catchup_icon)
     row(Res.string.mobile_show_episode_numbers, Res.string.mobile_show_episode_numbers_desc)

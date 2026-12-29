@@ -1247,7 +1247,8 @@ internal fun LiveTvSettingsBody(
                             onCheckedChange = { on -> update { it.copy(twoLineChannelNames = on) } },
                         )
                     }
-                    row(Res.string.live_two_line_titles, "live/two_line_program_titles") {
+                    // The desktop guide has one row height.
+                    if (!isDesktop) row(Res.string.live_two_line_titles, "live/two_line_program_titles") {
                         SettingsSwitchRow(
                             title = stringResource(Res.string.live_two_line_titles),
                             checked = settings.twoLineProgramTitles,
