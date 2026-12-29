@@ -1,6 +1,7 @@
 package com.nuvio.app.features.livetv.sports
 
 import com.nuvio.app.features.livetv.ui.filterOrSame
+import com.nuvio.app.isDesktop
 import com.nuvio.app.features.livetv.model.BackupOrder
 import com.nuvio.app.features.livetv.data.LiveTvDirs
 import com.nuvio.app.features.livetv.data.LiveTvFiles
@@ -449,15 +450,59 @@ internal object SportsRepository {
         ) return
         addonJobs[ev.id] = scope.launch {
             var rounds = 0
-            var found = false
+            // Looked for a moment ago, before it was opened: what that gave is already on the page.
+            var found = lookedAhead(ev)
+            var skip = found
             while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-                if (sharedLook(ev)) found = true
+                if (!skip && sharedLook(ev)) found = true
+                skip = false
                 delay(SportsAddonRetry.nextDelayMs(ev, ++rounds, found, LiveTvClock.nowMs()) ?: break)
             }
         }
     }
 
     private val vodAt = MutableStateFlow<Map<String, Long>>(emptyMap())
+
+    // ---- likely games looked for before they're opened (see SportsAddonAhead)
+
+    /** When each game was last looked for in your add-ons, by its [lookKey]. */
+    private val lookedAt = SyncMap<String, Long>()
+    private val aheadJobs = SyncMap<String, Job>()
+    private val aheadSlots = Semaphore(SportsAddonAhead.AT_ONCE)
+
+    private fun lookKey(ev: SportsEvent) = "${prefs.activeProfile.value}|${ev.id}|${ev.state == GameState.POST}"
+
+    /** [ev]'s streams were found within the last minute. */
+    private fun lookedAhead(ev: SportsEvent): Boolean =
+        ev.state != GameState.POST &&
+            !SportsAddonAhead.due(lookedAt[lookKey(ev)], LiveTvClock.nowMs(), SportsAddonAhead.FRESH_MS) &&
+            !_addonLive.value[ev.id].isNullOrEmpty()
+
+    /** Looks for [ev]'s add-on streams now, before it's opened (you're pointing at it, or it's your team's). */
+    fun lookAhead(ev: SportsEvent) {
+        if (!SportsAddonAhead.worthIt(ev, LiveTvClock.nowMs())) return
+        if (addonJobs[ev.id]?.isActive == true || SportsAddonSource.liveStreamAddonNames().isEmpty()) return
+        val key = lookKey(ev)
+        if (aheadJobs[key]?.isActive == true || !lookDue(key)) return
+        aheadJobs[key] = scope.launch {
+            // Opened, or looked for by the player, while it waited its turn: nothing left to do.
+            aheadSlots.withPermit { if (lookKey(ev) == key && lookDue(key)) sharedLook(ev) }
+        }
+    }
+
+    private fun lookDue(key: String) = SportsAddonAhead.due(lookedAt[key], LiveTvClock.nowMs(), SportsAddonAhead.FRESH_MS)
+
+    /** Sports is open on the desktop: your teams' games that are on, a few at a time. */
+    private fun lookAheadAtMine() {
+        if (!isDesktop || viewers.value <= 0 || !foreground.value || VideoPlaying.open.value > 0) return
+        val f = follows.value
+        val picked = f.alertGames.mapTo(HashSet()) { it.eventId }.apply { f.reminders.mapTo(this) { it.eventId } }
+        SportsAddonAhead.pick(
+            events.value, LiveTvClock.nowMs(),
+            mine = { it.id in picked || SportsLiveWatch.isMine(it, f) },
+            lookedAt = { lookedAt[lookKey(it)] },
+        ).forEach(::lookAhead)
+    }
 
     // ---- official videos (see SportsVideos)
 
@@ -500,8 +545,15 @@ internal object SportsRepository {
     private const val VIDEO_EMPTY_FRESH_MS = 5 * 60_000L
 
     /** [lookInAddons], sharing one that's already running for this game (see [SportsAddonLooks]). */
-    private suspend fun sharedLook(ev: SportsEvent): Boolean =
-        addonLooks.look("${prefs.activeProfile.value}|${ev.id}|${ev.state == GameState.POST}") { lookInAddons(ev) }
+    private suspend fun sharedLook(ev: SportsEvent): Boolean {
+        val key = lookKey(ev)
+        return addonLooks.look(key) {
+            lookInAddons(ev).also {
+                if (lookedAt.size > 300) lookedAt.clear()
+                lookedAt[key] = LiveTvClock.nowMs()
+            }
+        }
+    }
 
     /**
      * [channel] (a game's stream from a sports add-on) stopped working: its add-on is asked for a
@@ -891,6 +943,7 @@ internal object SportsRepository {
                 updateOnce(LiveTvClock.nowMs(), requested, onlyRequested = !active)
             }
             if (active) runCatching { updateRugbyLive(LiveTvClock.nowMs()) }
+            runCatching { lookAheadAtMine() }
             // Week, past and non-league requests can take minutes: the live-score round keeps its
             // own clock while they're still going.
             if (full && extrasJob?.isActive != true) extrasJob = scope.launch {

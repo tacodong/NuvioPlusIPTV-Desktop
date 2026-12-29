@@ -153,6 +153,7 @@ internal fun DesktopSportsGameCard(
     val interaction = remember { MutableInteractionSource() }
     val detailsInteraction = if (onOpenGame != null) remember { MutableInteractionSource() } else null
     val cardActive = interaction.isHoveredOrFocused()
+    LookAheadWhilePointed(ev, cardActive)
     val detailsActive = detailsInteraction?.isHoveredOrFocused() == true
     val scoreVisible = ev.hasScore && !hideScores
     val isLive = ev.state == GameState.LIVE

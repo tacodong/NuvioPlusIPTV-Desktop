@@ -718,6 +718,7 @@ internal fun MuiMatchCard(
         // Measure the caption and badges first. Only the artwork gives up space.
         val artwork = if (fitPair) Modifier.weight(1f, fill = false) else Modifier
         MuiFocusBox(artwork.fillMaxWidth().height(CARD_H), shape = gameCardShape, scale = 1f, glow = true, requester = requester, onFocusChange = { if (it) onHighlight() }, onLong = onLong, onClick = onClick) { focused ->
+            LookAheadWhilePointed(ev, focused)
             BoxWithConstraints(Modifier.fillMaxSize().clip(gameCardShape).background(Mui.Raised)
                 .let { if (!crests) it.matchGradient(c1, c2) else it }) {
                 if (crests) MatchCardArt(style, c1, c2, sides[0].team.takeIf { LocalSportsArtwork.current }, sides[1].team.takeIf { LocalSportsArtwork.current }, Modifier.fillMaxSize())

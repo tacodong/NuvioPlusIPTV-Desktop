@@ -6,6 +6,7 @@ import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.addons.addonTransportBaseUrl
 import com.nuvio.app.features.addons.encodeAddonPathSegment
 import com.nuvio.app.features.addons.httpGetText
+import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.livetv.data.CivilTime
 import com.nuvio.app.features.livetv.data.LiveTvTimeZones
 import com.nuvio.app.features.livetv.model.LiveChannel
@@ -184,7 +185,7 @@ internal object SportsAddonSource {
         val index = channel.key.substringAfterLast(':').toIntOrNull() ?: return null
         val installed = AddonRepository.uiState.value.addons.any { it.isActive && it.manifestUrl == game.addon.manifestUrl }
         if (!installed) return null
-        val streams = streamsOf(game)
+        val streams = streamsOf(game, renewed = true)
         val at = SportsAddonRetry.sameStream(streams.map { it.label }, channel.name, index) ?: return null
         val fresh = streams[at]
         return if (fresh.url == channel.url) null else channel.copy(url = fresh.url, headers = fresh.headers)
@@ -443,8 +444,14 @@ internal object SportsAddonSource {
 
     private suspend fun gamesOf(a: ManagedAddon, c: AddonCatalog, extra: Map<String, String>, ttl: Long): List<AddonGame> {
         val key = a.manifestUrl + "|" + c.type + "|" + c.id + "|" + extra.entries.joinToString("&") { it.key + "=" + it.value }
-        val now = LiveTvClock.nowMs()
-        cacheLock.withLock { cache[key] }?.let { hit -> if (now - hit.at < ttl) return hit.list }
+        suspend fun saved() = cacheLock.withLock { cache[key] }?.takeIf { LiveTvClock.nowMs() - it.at < ttl }?.list
+        return asking.ask(key, ::saved) { askGames(a, c, extra, key, LiveTvClock.nowMs()) }
+    }
+
+    /** Several games are looked for at once: a list they share is asked for once. */
+    private val asking = SharedAsk<String, List<AddonGame>>()
+
+    private suspend fun askGames(a: ManagedAddon, c: AddonCatalog, extra: Map<String, String>, key: String, now: Long): List<AddonGame> {
         val (path, query) = base(a)
         val args = if (extra.isEmpty()) "" else "/" + extra.entries.joinToString("&") { enc(it.key) + "=" + enc(it.value) }
         val url = "$path/catalog/${enc(c.type)}/${enc(c.id)}$args.json$query"
@@ -483,11 +490,13 @@ internal object SportsAddonSource {
     /** [info]: everything the addon wrote about the stream (quality and "Full Game" are often on a later line). */
     private data class AddonStream(val url: String, val label: String, val headers: Map<String, String>, val info: String = label)
 
-    private suspend fun streamsOf(g: AddonGame): List<AddonStream> {
+    /** [renewed]: a link stopped working, so the add-on is asked not to answer with a saved copy. */
+    private suspend fun streamsOf(g: AddonGame, renewed: Boolean = false): List<AddonStream> {
         val (path, query) = base(g.addon)
         val url = "$path/stream/${enc(g.type)}/${enc(g.id)}.json$query"
         return try {
-            val arr = json.parseToJsonElement(httpGetText(url)).jsonObject["streams"] as? JsonArray ?: return emptyList()
+            val body = if (renewed) httpGetTextWithHeaders(url, mapOf("Cache-Control" to "no-cache")) else httpGetText(url)
+            val arr = json.parseToJsonElement(body).jsonObject["streams"] as? JsonArray ?: return emptyList()
             arr.mapNotNull { el ->
                 val s = el as? JsonObject ?: return@mapNotNull null
                 val link = s.str("url")?.trim()?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return@mapNotNull null
