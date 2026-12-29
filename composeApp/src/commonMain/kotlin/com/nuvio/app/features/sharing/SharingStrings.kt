@@ -269,6 +269,7 @@ internal object SharingStrings {
         "native:nuvio_trakt_settings/trakt_settings_payload#ratingSource" to Res.string.sharing_f_native_nuvio_trakt_settings_trakt_settings_payload_ratingsource,
         "native:nuvio_continue_watching_preferences/continue_watching_preferences_payload#isVisible" to Res.string.settings_continue_watching_show_title,
         "native:nuvio_home_catalog_settings/catalog_settings_payload#showCatalogType" to Res.string.sharing_f_native_nuvio_home_catalog_settings_catalog_settings_payload_showcatalogtype,
+        "native:nuvio_home_catalog_settings/catalog_settings_payload#showAddonName" to Res.string.layout_addon_name,
         "native:nuvio_continue_watching_preferences/continue_watching_preferences_payload#showResumePromptOnLaunch" to Res.string.sharing_f_native_nuvio_continue_watching_preferences_continue_watching_preferences_payload_showresumepromptonlaunch,
         "native:nuvio_continue_watching_preferences/continue_watching_preferences_payload#show_unaired_next_up" to Res.string.sharing_f_native_nuvio_continue_watching_preferences_continue_watching_preferences_payload_show_unaired_next_up,
         "native:nuvio_trakt_settings/trakt_settings_payload#simklAnimeIdPreference" to Res.string.sharing_f_native_nuvio_trakt_settings_trakt_settings_payload_simklanimeidpreference,

@@ -2694,4 +2694,7 @@
     <string name="livetv_rec_watched">Pogledano</string>
     <string name="livetv_rec_mark_watched">Označi kao pogledano</string>
     <string name="livetv_rec_mark_unwatched">Označi kao nepogledano</string>
+    <string name="layout_addon_name">Prikaži naziv dodatka</string>
+    <string name="layout_addon_name_sub">Prikaži naziv izvora ispod naslova kataloga.</string>
+    <string name="catalog_from_addon">iz %1$s</string>
 </resources>

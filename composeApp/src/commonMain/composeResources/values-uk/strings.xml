@@ -2794,4 +2794,7 @@
     <string name="livetv_rec_watched">Переглянуто</string>
     <string name="livetv_rec_mark_watched">Позначити як переглянуте</string>
     <string name="livetv_rec_mark_unwatched">Позначити як непереглянуте</string>
+    <string name="layout_addon_name">Показувати назву адона</string>
+    <string name="layout_addon_name_sub">Показувати назву джерела під заголовками каталогів.</string>
+    <string name="catalog_from_addon">від %1$s</string>
 </resources>

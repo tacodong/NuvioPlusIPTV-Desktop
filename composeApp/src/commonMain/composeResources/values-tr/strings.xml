@@ -2990,4 +2990,7 @@ Bu özelliği tamamen kendi sorumluluğunuzda kullanırsınız. P2P istediğiniz
     <string name="livetv_rec_watched">İzlendi</string>
     <string name="livetv_rec_mark_watched">İzlendi olarak işaretle</string>
     <string name="livetv_rec_mark_unwatched">İzlenmedi olarak işaretle</string>
+    <string name="layout_addon_name">Eklenti Adını Göster</string>
+    <string name="layout_addon_name_sub">Katalog başlıklarının altında kaynağın (eklenti) adını göster.</string>
+    <string name="catalog_from_addon">Kaynak: %1$s</string>
 </resources>

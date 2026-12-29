@@ -210,4 +210,7 @@
     <string name="livetv_rec_watched">பார்த்தது</string>
     <string name="livetv_rec_mark_watched">பார்த்ததாக குறி</string>
     <string name="livetv_rec_mark_unwatched">பார்க்காததாக குறி</string>
+    <string name="layout_addon_name">ஆட்ஒன் பெயரைக் காட்டு</string>
+    <string name="layout_addon_name_sub">பட்டியல் தலைப்புகளின் கீழ் மூலப் பெயரைக் காட்டு.</string>
+    <string name="catalog_from_addon">%1$s இலிருந்து</string>
 </resources>

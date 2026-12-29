@@ -2689,4 +2689,7 @@
     <string name="livetv_rec_watched">Гледано</string>
     <string name="livetv_rec_mark_watched">Маркирай като гледано</string>
     <string name="livetv_rec_mark_unwatched">Маркирай като негледано</string>
+    <string name="layout_addon_name">Показване на името на добавката</string>
+    <string name="layout_addon_name_sub">Показване на името на източника под заглавията на каталога.</string>
+    <string name="catalog_from_addon">от %1$s</string>
 </resources>

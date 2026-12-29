@@ -2747,4 +2747,7 @@
     <string name="livetv_rec_watched">已观看</string>
     <string name="livetv_rec_mark_watched">标记为已观看</string>
     <string name="livetv_rec_mark_unwatched">标记为未观看</string>
+    <string name="layout_addon_name">显示扩展名称</string>
+    <string name="layout_addon_name_sub">在目录标题下方显示来源名称。</string>
+    <string name="catalog_from_addon">来自 %1$s</string>
 </resources>

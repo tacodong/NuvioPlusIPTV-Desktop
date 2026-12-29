@@ -2893,4 +2893,7 @@
     <string name="livetv_rec_watched">Videné</string>
     <string name="livetv_rec_mark_watched">Označiť ako videné</string>
     <string name="livetv_rec_mark_unwatched">Označiť ako nevidené</string>
+    <string name="layout_addon_name">Zobraziť názov doplnku</string>
+    <string name="layout_addon_name_sub">Zobraziť názov zdroja pod katalógovými titulmi.</string>
+    <string name="catalog_from_addon">z %1$s</string>
 </resources>

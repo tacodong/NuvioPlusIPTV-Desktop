@@ -2715,4 +2715,7 @@
     </plurals>
     <string name="player_android_libmpv_output_gpu_next_desc">Sodoben izrisovalnik libmpv s kakovostnejšo obdelavo.</string>
     <string name="player_android_libmpv_output_gpu_desc">Združljivostni izrisovalnik za naprave s težavami pri GPU next.</string>
+    <string name="layout_addon_name">Prikaži ime dodatka</string>
+    <string name="layout_addon_name_sub">Prikaži ime vira pod naslovi kataloga.</string>
+    <string name="catalog_from_addon">od %1$s</string>
 </resources>

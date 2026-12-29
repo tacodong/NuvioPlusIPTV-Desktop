@@ -2923,4 +2923,7 @@
     <string name="livetv_rec_watched">Đã xem</string>
     <string name="livetv_rec_mark_watched">Đánh dấu đã xem</string>
     <string name="livetv_rec_mark_unwatched">Đánh dấu chưa xem</string>
+    <string name="layout_addon_name">Hiển thị tên tiện ích</string>
+    <string name="layout_addon_name_sub">Hiển thị tên nguồn bên dưới tiêu đề danh mục.</string>
+    <string name="catalog_from_addon">từ %1$s</string>
 </resources>

@@ -47,6 +47,7 @@ data class HomeCatalogSettingsItem(
 data class HomeCatalogSettingsUiState(
     val heroEnabled: Boolean = true,
     val showCatalogType: Boolean = true,
+    val showAddonName: Boolean = false,
     val hideUnreleasedContent: Boolean = false,
     val followAddonsOrder: Boolean = false,
     val items: List<HomeCatalogSettingsItem> = emptyList(),
@@ -56,6 +57,8 @@ data class HomeCatalogSettingsUiState(
             append(heroEnabled)
             append('|')
             append(showCatalogType)
+            append('|')
+            append(showAddonName)
             append('|')
             append(hideUnreleasedContent)
             append('|')
@@ -96,6 +99,7 @@ private data class StoredHomeCatalogPreference(
 private data class StoredHomeCatalogSettingsPayload(
     val heroEnabled: Boolean = true,
     val showCatalogType: Boolean = true,
+    val showAddonName: Boolean = false,
     val hideUnreleasedContent: Boolean = false,
     val followAddonsOrder: Boolean = false,
     val items: List<StoredHomeCatalogPreference> = emptyList(),
@@ -138,6 +142,7 @@ object HomeCatalogSettingsRepository {
         }
     private var heroEnabled = true
     private var showCatalogType = true
+    private var showAddonName = false
     private var hideUnreleasedContent = false
     private var followAddonsOrder = false
 
@@ -146,6 +151,7 @@ object HomeCatalogSettingsRepository {
         preferences = emptyMap()
         heroEnabled = true
         showCatalogType = true
+        showAddonName = false
         hideUnreleasedContent = false
         followAddonsOrder = false
         definitions = emptyList()
@@ -167,6 +173,7 @@ object HomeCatalogSettingsRepository {
         preferences = emptyMap()
         heroEnabled = true
         showCatalogType = true
+        showAddonName = false
         hideUnreleasedContent = false
         followAddonsOrder = false
         ensureLoaded()
@@ -187,6 +194,7 @@ object HomeCatalogSettingsRepository {
         preferences = emptyMap()
         heroEnabled = true
         showCatalogType = true
+        showAddonName = false
         hideUnreleasedContent = false
         followAddonsOrder = false
         snapshotRef.value = emptySnapshot
@@ -316,6 +324,16 @@ object HomeCatalogSettingsRepository {
         HomeCatalogSettingsSyncService.triggerPush()
     }
 
+    /** Shows which addon a Home row comes from under its title, like the TV app. */
+    fun setShowAddonName(enabled: Boolean) {
+        ensureLoaded()
+        if (showAddonName == enabled) return
+        showAddonName = enabled
+        publish()
+        persist()
+        HomeCatalogSettingsSyncService.triggerPush()
+    }
+
     fun setHideUnreleasedContent(enabled: Boolean) {
         ensureLoaded()
         if (hideUnreleasedContent == enabled) return
@@ -363,6 +381,7 @@ object HomeCatalogSettingsRepository {
         ensureLoaded()
         heroEnabled = true
         showCatalogType = true
+        showAddonName = false
         hideUnreleasedContent = false
         followAddonsOrder = false
         preferences = emptyMap()
@@ -438,6 +457,7 @@ object HomeCatalogSettingsRepository {
             lastPersistedPayload = payload
             heroEnabled = parsedPayload.heroEnabled
             showCatalogType = parsedPayload.showCatalogType
+            showAddonName = parsedPayload.showAddonName
             hideUnreleasedContent = parsedPayload.hideUnreleasedContent
             followAddonsOrder = parsedPayload.followAddonsOrder
             preferences = parsedPayload.items.associateBy { it.key }
@@ -569,6 +589,7 @@ object HomeCatalogSettingsRepository {
         val nextState = HomeCatalogSettingsUiState(
             heroEnabled = heroEnabled,
             showCatalogType = showCatalogType,
+            showAddonName = showAddonName,
             hideUnreleasedContent = hideUnreleasedContent,
             followAddonsOrder = followAddonsOrder,
             items = items,
@@ -581,6 +602,7 @@ object HomeCatalogSettingsRepository {
             StoredHomeCatalogSettingsPayload(
                 heroEnabled = heroEnabled,
                 showCatalogType = showCatalogType,
+                showAddonName = showAddonName,
                 hideUnreleasedContent = hideUnreleasedContent,
                 followAddonsOrder = followAddonsOrder,
                 items = preferences.values.sortedBy { it.order },
@@ -685,6 +707,7 @@ object HomeCatalogSettingsRepository {
         }
         return SyncHomeCatalogPayload(
             showCatalogType = showCatalogType,
+            showAddonName = showAddonName,
             hideUnreleasedContent = hideUnreleasedContent,
             items = items,
         )
@@ -693,6 +716,7 @@ object HomeCatalogSettingsRepository {
     fun applyFromRemote(payload: SyncHomeCatalogPayload) {
         ensureLoaded()
         showCatalogType = payload.showCatalogType
+        showAddonName = payload.showAddonName
         hideUnreleasedContent = payload.hideUnreleasedContent
         if (payload.items.isNotEmpty()) {
             val existingHeroState = preferences.mapValues { it.value.heroSourceEnabled }

@@ -2541,4 +2541,7 @@ Du bruker denne funksjonen helt på eget ansvar. P2P kan deaktiveres når som he
     <string name="livetv_rec_watched">Sett</string>
     <string name="livetv_rec_mark_watched">Merk som sett</string>
     <string name="livetv_rec_mark_unwatched">Merk som usett</string>
+    <string name="layout_addon_name">Vis tilleggsavn</string>
+    <string name="layout_addon_name_sub">Vis kildenavn under katalogtitler.</string>
+    <string name="catalog_from_addon">fra %1$s</string>
 </resources>

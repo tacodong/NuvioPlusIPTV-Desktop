@@ -2919,4 +2919,7 @@
     <string name="livetv_rec_watched">Visto</string>
     <string name="livetv_rec_mark_watched">Segna come visto</string>
     <string name="livetv_rec_mark_unwatched">Segna come non visto</string>
+    <string name="layout_addon_name">Mostra nome addon</string>
+    <string name="layout_addon_name_sub">Mostra il nome della sorgente sotto i titoli dei cataloghi.</string>
+    <string name="catalog_from_addon">da %1$s</string>
 </resources>

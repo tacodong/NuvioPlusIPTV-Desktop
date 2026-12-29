@@ -2769,4 +2769,7 @@
     <string name="livetv_rec_watched">Visto</string>
     <string name="livetv_rec_mark_watched">Marcar como visto</string>
     <string name="livetv_rec_mark_unwatched">Marcar como no visto</string>
+    <string name="layout_addon_name">Mostrar nombre del complemento</string>
+    <string name="layout_addon_name_sub">Muestra nombre de fuente bajo títulos de catálogo.</string>
+    <string name="catalog_from_addon">de %1$s</string>
 </resources>

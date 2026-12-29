@@ -1498,6 +1498,9 @@ fun HomeScreen(
                                         fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                                         onPosterClick = onPosterClick,
                                         onPosterLongClick = onPosterLongClick,
+                                        subtitle = section.addonName
+                                            .takeIf { homeSettingsUiState.showAddonName && it.isNotBlank() }
+                                            ?.let { stringResource(Res.string.catalog_from_addon, it) },
                                     )
                                 }
                             }

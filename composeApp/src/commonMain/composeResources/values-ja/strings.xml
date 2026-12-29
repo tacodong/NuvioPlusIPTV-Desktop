@@ -2769,4 +2769,7 @@
     <string name="livetv_rec_watched">視聴済み</string>
     <string name="livetv_rec_mark_watched">視聴済みにする</string>
     <string name="livetv_rec_mark_unwatched">未視聴にする</string>
+    <string name="layout_addon_name">アドオン名を表示</string>
+    <string name="layout_addon_name_sub">カタログタイトルの下にソース名を表示</string>
+    <string name="catalog_from_addon">%1$s から</string>
 </resources>
