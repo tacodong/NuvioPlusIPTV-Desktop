@@ -41,6 +41,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.IntState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +94,7 @@ import com.nuvio.app.features.trailer.TrailerPlaybackSource
 import com.nuvio.app.features.tracking.TrackingMembershipApplyResult
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.watching.application.WatchingActions
+import com.nuvio.app.core.ui.LocalScreenActive
 import com.nuvio.app.isDesktop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -110,6 +113,8 @@ private const val HoverPreviewEnterDurationMillis = 260
 private const val HoverPreviewExitDurationMillis = 170
 private const val HoverTrailerExtractionDebounceMillis = 1_000L
 private val HoverPreviewWidth = 420.dp
+
+internal val LocalHomePosterScrollEpoch = compositionLocalOf<IntState?> { null }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -138,18 +143,22 @@ internal fun HomePosterHoverPreview(
     val resolvedAnchor = anchorInteractionSource ?: remember { MutableInteractionSource() }
     val anchorHovered by resolvedAnchor.collectIsHoveredAsState()
     val navigating = rememberIsControllerNavigationActive()
-    var popupMounted by remember(item.type, item.id, navigating) { mutableStateOf(false) }
-    var previewDismissedByScroll by remember(item.type, item.id) { mutableStateOf(false) }
+    val screenActive = LocalScreenActive.current
+    val canShowPreview = screenActive && !navigating && !PosterZoomOverlayCoordinator.isVisible
+    var popupMounted by remember(item.type, item.id, canShowPreview) { mutableStateOf(false) }
+    var previewSuppressedUntilExit by remember(item.type, item.id) { mutableStateOf(false) }
     var pendingTrackingRemoval by remember(item.type, item.id) {
         mutableStateOf<PendingTrackingMembershipRemoval?>(null)
     }
 
-    if (previewDismissedByScroll && !anchorHovered && !popupMounted) {
-        previewDismissedByScroll = false
+    if (previewSuppressedUntilExit && !anchorHovered && !popupMounted) {
+        previewSuppressedUntilExit = false
     }
 
-    val needsHoverHost = !navigating && !PosterZoomOverlayCoordinator.isVisible &&
-        ((anchorHovered && !previewDismissedByScroll) || popupMounted)
+    LaunchedEffect(canShowPreview, anchorHovered) {
+        if (!canShowPreview && anchorHovered) previewSuppressedUntilExit = true
+    }
+    val needsHoverHost = canShowPreview && !previewSuppressedUntilExit && (anchorHovered || popupMounted)
 
     Box(modifier = modifier) {
         content(Modifier.hoverable(resolvedAnchor))
@@ -161,8 +170,10 @@ internal fun HomePosterHoverPreview(
                 anchorHovered = anchorHovered,
                 popupMounted = popupMounted,
                 onPopupMountedChange = { popupMounted = it },
-                previewDismissedByScroll = previewDismissedByScroll,
-                onPreviewDismissedByScrollChange = { previewDismissedByScroll = it },
+                onDismissForScroll = {
+                    previewSuppressedUntilExit = true
+                    popupMounted = false
+                },
                 onPendingTrackingRemovalChange = { pendingTrackingRemoval = it },
                 openDelayMillis = posterCardStyle.hoverPreviewOpenDelayMillis,
                 trailerPlaybackEnabled = trailerPlaybackEnabled,
@@ -190,8 +201,7 @@ private fun HomePosterHoverPreviewActiveHost(
     anchorHovered: Boolean,
     popupMounted: Boolean,
     onPopupMountedChange: (Boolean) -> Unit,
-    previewDismissedByScroll: Boolean,
-    onPreviewDismissedByScrollChange: (Boolean) -> Unit,
+    onDismissForScroll: () -> Unit,
     onPendingTrackingRemovalChange: (PendingTrackingMembershipRemoval?) -> Unit,
     openDelayMillis: Int,
     trailerPlaybackEnabled: Boolean,
@@ -220,18 +230,13 @@ private fun HomePosterHoverPreviewActiveHost(
         )
     }
 
-    LaunchedEffect(
-        anchorHovered,
-        previewHovered,
-        openDelayMillis,
-        previewDismissedByScroll,
-    ) {
-        if (previewDismissedByScroll) {
-            if (!anchorHovered && !previewHovered) {
-                onPreviewDismissedByScrollChange(false)
-            }
-            return@LaunchedEffect
-        }
+    val scrollEpoch = LocalHomePosterScrollEpoch.current?.intValue
+    val initialScrollEpoch = remember { scrollEpoch }
+    LaunchedEffect(scrollEpoch) {
+        if (scrollEpoch != initialScrollEpoch) onDismissForScroll()
+    }
+
+    LaunchedEffect(anchorHovered, previewHovered, openDelayMillis) {
         if (anchorHovered || previewHovered) {
             if (!popupMounted) {
                 delay(openDelayMillis.toLong())
@@ -382,11 +387,7 @@ private fun HomePosterHoverPreviewActiveHost(
                     modifier = Modifier
                         .platformTouchScroll()
                         .hoverable(previewInteractionSource)
-                        .onDesktopScroll {
-                            onPreviewDismissedByScrollChange(true)
-                            previewVisible = false
-                            onPopupMountedChange(false)
-                        },
+                        .onDesktopScroll(onDismissForScroll),
                     onClick = onClick,
                     onLongClick = onLongClick,
                     onWatchedClick = onWatchedClick,

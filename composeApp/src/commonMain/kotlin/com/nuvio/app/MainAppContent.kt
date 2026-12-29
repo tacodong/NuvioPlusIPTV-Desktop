@@ -76,6 +76,7 @@ import com.nuvio.app.core.sync.AppVisibility
 import com.nuvio.app.core.sync.SyncManager
 import com.nuvio.app.core.ui.DisintegrationRequestController
 import com.nuvio.app.core.ui.NativeTabBridge
+import com.nuvio.app.features.livetv.ui.MediaPages
 import com.nuvio.app.features.livetv.ui.LiveTvOpening
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.features.livetv.sports.SportsRepository
@@ -1875,6 +1876,31 @@ internal fun MainAppContent(
                 }
 
                 PlatformEscapeShortcut(navigateBack)
+
+                val desktopShortcuts = LocalDesktopAppShortcuts.current
+                if (desktopShortcuts != null && ownsAppRuntime) {
+                    val canOpen by rememberUpdatedState<() -> Boolean> {
+                        rootContentReady && visiblePlayerEntries == 0 && !streamLandscapeLoadingVisible &&
+                            navController.routes.none { it is PlayerRoute || it is LiveTvMultiviewRoute } &&
+                            TabsRoute in navController.routes
+                    }
+                    val openTab by rememberUpdatedState<(AppScreenTab) -> Unit> { tab ->
+                        MediaPages.close()
+                        while (navController.currentRoute != TabsRoute) {
+                            if (!navController.popBackStack()) break
+                        }
+                        activateTab(tab)
+                        if (tab == AppScreenTab.Search) searchFocusRequestCount++
+                    }
+                    DisposableEffect(desktopShortcuts) {
+                        desktopShortcuts.canOpen = { canOpen() }
+                        desktopShortcuts.open = { openTab(it) }
+                        onDispose {
+                            desktopShortcuts.canOpen = { false }
+                            desktopShortcuts.open = {}
+                        }
+                    }
+                }
 
                 ControllerNavigationHost(
                     currentRoute = currentRoute,

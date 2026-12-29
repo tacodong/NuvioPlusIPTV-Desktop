@@ -74,6 +74,7 @@ import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -101,6 +102,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.nuvio.app.MenuPage
+import com.nuvio.app.isDesktop
+import com.nuvio.app.vector
 import com.nuvio.app.core.ui.NuvioInputField
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioPrimaryButton
@@ -208,6 +212,22 @@ internal fun interface LiveTvModernChannels {
 }
 
 internal expect val platformLiveTvModernChannels: LiveTvModernChannels?
+
+@Composable
+private fun LiveTvMediaMenuItem(page: MenuPage, label: String, onClick: () -> Unit) {
+    if (isDesktop) {
+        val tokens = MaterialTheme.nuvio
+        DropdownMenuItem(
+            text = { Text(label, color = tokens.colors.textPrimary) },
+            leadingIcon = {
+                Icon(page.vector, contentDescription = null, modifier = Modifier.size(tokens.icons.md), tint = tokens.colors.textPrimary)
+            },
+            onClick = onClick,
+        )
+    } else {
+        MenuItem(text = label, onClick = onClick)
+    }
+}
 
 /**
  * The Live TV tab: channels grouped (favorites first), each with what's on now and how far
@@ -379,8 +399,8 @@ fun LiveTvScreen(
                             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(Res.string.livetv_manage_menu), tint = tokens.colors.textPrimary)
                         }
                         Menu(expanded = overflow, onDismissRequest = { overflow = false }) {
-                            if (videosInOverflow) MenuItem(text = stringResource(Res.string.mobile_videos_enabled), onClick = { overflow = false; MediaPages.open(MediaPages.VIDEOS) })
-                            if (musicInOverflow) MenuItem(text = stringResource(Res.string.mobile_music_enabled), onClick = { overflow = false; MediaPages.open(MediaPages.MUSIC) })
+                            if (videosInOverflow) LiveTvMediaMenuItem(MenuPage.NuTube, stringResource(Res.string.mobile_videos_enabled)) { overflow = false; MediaPages.open(MediaPages.VIDEOS) }
+                            if (musicInOverflow) LiveTvMediaMenuItem(MenuPage.Music, stringResource(Res.string.mobile_music_enabled)) { overflow = false; MediaPages.open(MediaPages.MUSIC) }
                             if (state.hasSources) {
                                 MenuItem(text = stringResource(Res.string.livetv_manage_menu), onClick = { overflow = false; onOpenManage() })
                                 MenuItem(text = stringResource(Res.string.livetv_update_now), onClick = { overflow = false; LiveTvRepository.refreshAll(force = true) })
@@ -553,9 +573,9 @@ fun LiveTvScreen(
                 }
                 if (!menuInUse) {
                     add(LiveTvModernAction(Icons.Filled.CalendarMonth, stringResource(Res.string.livetv_calendar), action = onOpenCalendar))
-                    if (showOnDemand) add(LiveTvModernAction(Icons.Filled.Movie, stringResource(Res.string.livetv_on_demand), action = onOpenOnDemand))
-                    if (showVideos) add(LiveTvModernAction(Icons.Filled.Movie, stringResource(Res.string.mobile_videos_enabled)) { MediaPages.open(MediaPages.VIDEOS) })
-                    if (showMusic) add(LiveTvModernAction(Icons.Filled.Movie, stringResource(Res.string.mobile_music_enabled)) { MediaPages.open(MediaPages.MUSIC) })
+                    if (showOnDemand) add(LiveTvModernAction(if (isDesktop) MenuPage.OnDemand.vector else Icons.Filled.Movie, stringResource(Res.string.livetv_on_demand), action = onOpenOnDemand))
+                    if (showVideos) add(LiveTvModernAction(if (isDesktop) MenuPage.NuTube.vector else Icons.Filled.Movie, stringResource(Res.string.mobile_videos_enabled)) { MediaPages.open(MediaPages.VIDEOS) })
+                    if (showMusic) add(LiveTvModernAction(if (isDesktop) MenuPage.Music.vector else Icons.Filled.Movie, stringResource(Res.string.mobile_music_enabled)) { MediaPages.open(MediaPages.MUSIC) })
                 }
             }
             modern.Render(modifier.fillMaxSize().liveTvSideInsets().padding(top = statusBarTop + nuvioPlatformExtraTopPadding),
@@ -1142,7 +1162,7 @@ internal fun LiveTvHeaderActions(
         }
         if (!menuInUse) {
             add(HeaderAction(Icons.Filled.CalendarMonth, stringResource(Res.string.livetv_calendar), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_calendar)) { onOpenCalendar() })
-            if (showOnDemand) add(HeaderAction(Icons.Filled.Movie, stringResource(Res.string.livetv_on_demand), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_on_demand)) { onOpenOnDemand() })
+            if (showOnDemand) add(HeaderAction(if (isDesktop) MenuPage.OnDemand.vector else Icons.Filled.Movie, stringResource(Res.string.livetv_on_demand), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_on_demand)) { onOpenOnDemand() })
             if (sportsOn) add(HeaderAction(Icons.Filled.EmojiEvents, stringResource(Res.string.livetv_sports), tokens.colors.textPrimary, short = stringResource(Res.string.livetv_sports)) { onOpenSports() })
             if (showRecordings) add(HeaderAction(Icons.Filled.FiberManualRecord, stringResource(Res.string.livetv_recordings), if (isRecording) tokens.colors.danger else tokens.colors.textPrimary, short = stringResource(Res.string.livetv_recordings)) { onOpenRecordings() })
         }

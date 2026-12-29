@@ -49,6 +49,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -60,6 +62,10 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -88,6 +94,8 @@ import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.cloud.CloudLibraryFile
 import com.nuvio.app.features.cloud.CloudLibraryItem
 import com.nuvio.app.features.home.HomeCatalogSection
+import com.nuvio.app.core.ui.onDesktopScroll
+import com.nuvio.app.features.home.components.LocalHomePosterScrollEpoch
 import com.nuvio.app.features.home.HomeScreen
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.ProvideHomePrefetch
@@ -299,20 +307,22 @@ internal fun AppTabHost(
             AppScreenTab.Home -> {
                 key(state.homeContentGeneration) {
                     ProvideHomePrefetch {
-                        HomeScreen(
-                            modifier = contentModifier,
-                            topChromePadding = state.topChromePadding,
-                            animateCollectionGifs = state.tabsRouteActiveState.value && selectedTab == AppScreenTab.Home,
-                            scrollToTopRequests = requests.homeScrollToTopRequests,
-                            onCatalogClick = actions.onCatalogClick,
-                            onPosterClick = actions.onPosterClick,
-                            onPosterLongClick = actions.onPosterLongClick,
-                            onContinueWatchingClick = actions.onContinueWatchingClick,
-                            onContinueWatchingLongPress = actions.onContinueWatchingLongPress,
-                            continueWatchingDisintegrationRequest = state.continueWatchingDisintegrationRequest,
-                            onFolderClick = actions.onFolderClick,
-                            onInitialContentRendered = actions.onInitialHomeContentRendered,
-                        )
+                        HomePosterScrollScope(contentModifier) { homeModifier ->
+                            HomeScreen(
+                                modifier = homeModifier,
+                                topChromePadding = state.topChromePadding,
+                                animateCollectionGifs = state.tabsRouteActiveState.value && selectedTab == AppScreenTab.Home,
+                                scrollToTopRequests = requests.homeScrollToTopRequests,
+                                onCatalogClick = actions.onCatalogClick,
+                                onPosterClick = actions.onPosterClick,
+                                onPosterLongClick = actions.onPosterLongClick,
+                                onContinueWatchingClick = actions.onContinueWatchingClick,
+                                onContinueWatchingLongPress = actions.onContinueWatchingLongPress,
+                                continueWatchingDisintegrationRequest = state.continueWatchingDisintegrationRequest,
+                                onFolderClick = actions.onFolderClick,
+                                onInitialContentRendered = actions.onInitialHomeContentRendered,
+                            )
+                        }
                     }
                 }
             }
@@ -424,6 +434,26 @@ internal fun AppTabHost(
     }
 }
 
+
+@Composable
+private fun HomePosterScrollScope(modifier: Modifier, content: @Composable (Modifier) -> Unit) {
+    if (!isDesktop) {
+        content(modifier)
+        return
+    }
+    val epoch = remember { mutableIntStateOf(0) }
+    val connection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available != Offset.Zero) epoch.intValue++
+                return Offset.Zero
+            }
+        }
+    }
+    CompositionLocalProvider(LocalHomePosterScrollEpoch provides epoch) {
+        content(modifier.onDesktopScroll { epoch.intValue++ }.nestedScroll(connection))
+    }
+}
 
 @Composable
 internal fun TabletFloatingTopBar(

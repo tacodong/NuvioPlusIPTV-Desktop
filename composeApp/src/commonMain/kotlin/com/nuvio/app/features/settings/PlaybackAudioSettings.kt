@@ -26,6 +26,8 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.features.player.PlayerSettingsUiState
 
+internal val showAndroidAudioSettings: Boolean get() = !isDesktop && !isIos
+
 @Composable
 internal fun PlaybackAudioSettings(
     isTablet: Boolean,
@@ -62,26 +64,24 @@ internal fun PlaybackAudioSettings(
                     isTablet = isTablet,
                     onClick = { showSecondaryAudioDialog = true },
                 )
-                if (!isIos) {
-                    if (!isDesktop) {
-                        SettingsGroupDivider(isTablet = isTablet)
-                        // The night mode processor sits in ExoPlayer's audio sink.
-                        SettingsNavigationRow(
-                            title = stringResource(Res.string.settings_playback_night_mode),
-                            description = stringResource(Res.string.settings_playback_night_mode_description),
-                            enabled = !settings.externalPlayerEnabled &&
-                                settings.androidPlaybackEngine != AndroidPlaybackEngine.Libmpv,
-                            isTablet = isTablet,
-                            trailingContent = {
-                                Text(
-                                    text = nightModeLabel(settings.nightMode),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.nuvio.colors.textSecondary,
-                                )
-                            },
-                            onClick = { showNightModeDialog = true },
-                        )
-                    }
+                if (showAndroidAudioSettings) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    // The night mode processor sits in ExoPlayer's audio sink.
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.settings_playback_night_mode),
+                        description = stringResource(Res.string.settings_playback_night_mode_description),
+                        enabled = !settings.externalPlayerEnabled &&
+                            settings.androidPlaybackEngine != AndroidPlaybackEngine.Libmpv,
+                        isTablet = isTablet,
+                        trailingContent = {
+                            Text(
+                                text = nightModeLabel(settings.nightMode),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.nuvio.colors.textSecondary,
+                            )
+                        },
+                        onClick = { showNightModeDialog = true },
+                    )
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsSwitchRow(
                         title = stringResource(Res.string.settings_playback_remember_audio_delay),
@@ -95,7 +95,7 @@ internal fun PlaybackAudioSettings(
             }
         }
 
-        if (!isIos) {
+        if (showAndroidAudioSettings) {
             // The downmix runs in the app's FFmpeg decoder, which ExoPlayer only prefers with that decoder priority.
             val downmixAvailable = !settings.externalPlayerEnabled &&
                 settings.androidPlaybackEngine != AndroidPlaybackEngine.Libmpv &&

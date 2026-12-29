@@ -30,6 +30,7 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.Properties
 import javax.inject.Inject
 
@@ -73,6 +74,49 @@ abstract class CheckDuplicateStringsTask : DefaultTask() {
                     problems.joinToString("\n")
             )
         }
+    }
+}
+
+/** A class of its own, so the configuration cache can store it. */
+class ApplyDesktopStringOverrides(private val overrides: File) : Action<Task> {
+    override fun execute(task: Task) {
+        val placeholder = Regex("""%[0-9]+\$[a-zA-Z]""")
+        val assembly = task.outputs.files.singleFile
+        val pending = linkedMapOf<String, String>()
+        for (line in overrides.readLines()) {
+            if (line.isBlank() || line.startsWith('#')) continue
+            val (key, text) = line.split('=', limit = 2)
+            check(pending.put(key, text) == null) { "Duplicate desktop string: $key" }
+        }
+        val seen = mutableSetOf<String>()
+        assembly.walkTopDown().filter {
+            it.isFile && it.name.endsWith(".commonMain.cvr") && it.parentFile.name == "values"
+        }.forEach { file ->
+            val lines = file.readText().split('\n')
+            check(lines.first() == "version:0") { "Unsupported Compose string format: ${file.name}" }
+            var changed = false
+            val result = lines.map { line ->
+                val fields = line.split('|', limit = 3)
+                val key = fields.getOrNull(1)
+                if (fields.first() != "string" || key == null) return@map line
+                val text = pending[key] ?: return@map line
+                check(fields.size == 3 && line.all { it.code < 128 }) { "Invalid Compose string record: $key" }
+                check(seen.add(key)) { "Duplicate base string for desktop: $key" }
+                val base = Base64.getDecoder().decode(fields[2]).toString(Charsets.UTF_8)
+                fun placeholders(value: String) = placeholder.findAll(value).map { it.value }.sorted().toList()
+                check(placeholders(base) == placeholders(text)) { "Desktop string placeholders differ: $key" }
+
+                // Accessors share byte offsets/sizes with mobile. CVR v0 reads the type and
+                // final field, so the unused middle field can absorb the payload size change.
+                val payload = Base64.getEncoder().encodeToString(text.toByteArray(Charsets.UTF_8))
+                val middleSize = line.length - "string||".length - payload.length
+                check(middleSize >= 0) { "Desktop string does not fit its Compose record: $key" }
+                changed = true
+                "string|${key.take(middleSize).padEnd(middleSize)}|$payload"
+            }
+            if (changed) file.writeText(result.joinToString("\n"))
+        }
+        check(seen == pending.keys) { "Unknown desktop string keys: ${pending.keys - seen}" }
     }
 }
 
@@ -1708,6 +1752,13 @@ kotlin {
             implementation("io.ktor:ktor-client-mock:${libs.versions.ktor.get()}")
         }
     }
+}
+
+val desktopStringOverrides = layout.projectDirectory.file("src/desktopMain/desktop-string-overrides.txt")
+// Patch the desktop main copy only. Desktop run, tests and packaging consume this output.
+tasks.matching { it.name == "assembleDesktopMainResources" }.configureEach {
+    inputs.file(desktopStringOverrides).withPathSensitivity(PathSensitivity.RELATIVE)
+    doLast(ApplyDesktopStringOverrides(desktopStringOverrides.asFile))
 }
 
 tasks.matching {

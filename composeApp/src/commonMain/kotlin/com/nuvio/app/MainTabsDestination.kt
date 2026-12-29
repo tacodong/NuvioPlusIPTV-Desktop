@@ -3,6 +3,7 @@ package com.nuvio.app
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -45,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.max
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.controller.ControllerFocusEngine
+import com.nuvio.app.controller.rememberIsControllerNavigationActive
 import com.nuvio.app.core.ui.LocalNuvioBottomNavigationOverlayPadding
 import com.nuvio.app.core.ui.LocalNuvioNavBarScrollState
 import com.nuvio.app.core.ui.LocalVerticalBarWidth
@@ -137,7 +141,7 @@ internal fun MainTabsDestination(
         } else {
             null
         }
-        val tabsRouteActiveState = rememberUpdatedState(rootRouteActive)
+        val tabsRouteActiveState = rememberUpdatedState(rootRouteActive && (!isDesktop || mediaShowing == null))
         val navBarScrollState = rememberNuvioNavBarScrollState()
         LaunchedEffect(selectedTab) {
             navBarScrollState.switchToTab(selectedTab)
@@ -454,14 +458,11 @@ internal fun MainTabsDestination(
                         onProfileSelected = onProfileSelected,
                         onAddProfileRequested = onAddProfileRequested,
                         modifier = Modifier.align(Alignment.CenterStart),
-                    ) { sidebarWidth ->
-                        // Keep hover-driven width reads local to the two screens that follow it.
-                        val contentStartPadding = when {
-                            selectedTab == AppScreenTab.LiveTv || selectedTab == AppScreenTab.Sports -> sidebarWidth()
-                            navBarStyleSetting == NavBarStyle.EXPANDED -> DesktopSidebarExpandedWidth
-                            else -> DesktopSidebarCollapsedWidth
-                        }
-                        movableTabContent(contentStartPadding)
+                    ) {
+                        movableTabContent(
+                            if (navBarStyleSetting == NavBarStyle.EXPANDED) DesktopSidebarExpandedWidth
+                            else DesktopSidebarCollapsedWidth,
+                        )
                     }
                 } else {
                     movableTabContent(0.dp)
@@ -555,16 +556,26 @@ private fun DesktopHoverSidebarHost(
     onProfileSelected: (NuvioProfile) -> Unit,
     onAddProfileRequested: () -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable (sidebarWidth: () -> Dp) -> Unit,
+    content: @Composable () -> Unit,
 ) {
     val sidebarHoverSource = remember { MutableInteractionSource() }
     val isSidebarHovered by sidebarHoverSource.collectIsHoveredAsState()
     var isProfileStackVisible by remember { mutableStateOf(false) }
 
+    // A selection disarms the current hover/focus session, not the next one.
+    var hoverSuppressed by remember(isSidebarHovered) { mutableStateOf(false) }
+    var expandedByKeyboard by remember { mutableStateOf(false) }
+    var expandedByController by remember { mutableStateOf(false) }
+    val controllerActive = rememberIsControllerNavigationActive()
+    val controllerFocusId by ControllerFocusEngine.focusedNodeId.collectAsStateWithLifecycle()
+    val controllerInSidebar = controllerActive && controllerFocusId?.startsWith("sidebar_") == true
+    LaunchedEffect(controllerInSidebar) { expandedByController = controllerInSidebar }
+
     val isSidebarExpanded = when (navBarStyleSetting) {
         NavBarStyle.EXPANDED -> true
         NavBarStyle.COMPACT -> isProfileStackVisible
-        else -> isSidebarHovered || isProfileStackVisible
+        else -> (isSidebarHovered && !hoverSuppressed) || expandedByKeyboard ||
+            expandedByController || isProfileStackVisible
     }
 
     val expansion by animateFloatAsState(
@@ -573,11 +584,16 @@ private fun DesktopHoverSidebarHost(
         label = "desktop_sidebar_expansion",
     )
 
-    content { lerp(DesktopSidebarCollapsedWidth, DesktopSidebarExpandedWidth, expansion) }
+    content()
     DesktopHoverSidebar(
         pages = pages,
         isPageSelected = isPageSelected,
-        onPageSelected = onPageSelected,
+        onPageSelected = { page ->
+            hoverSuppressed = true
+            expandedByKeyboard = false
+            expandedByController = false
+            onPageSelected(page)
+        },
         onProfileSelected = onProfileSelected,
         onAddProfileRequested = onAddProfileRequested,
         sidebarExpanded = isSidebarExpanded,
@@ -590,7 +606,9 @@ private fun DesktopHoverSidebarHost(
         hoverSource = sidebarHoverSource,
         profileStackVisible = isProfileStackVisible,
         onProfileStackVisibleChange = { isProfileStackVisible = it },
-        modifier = modifier,
+        modifier = modifier
+            .onFocusChanged { expandedByKeyboard = it.hasFocus && (!isSidebarHovered || hoverSuppressed) }
+            .focusGroup(),
     )
 }
 

@@ -15,6 +15,7 @@ import com.nuvio.app.features.livetv.mui.Mui
 import com.nuvio.app.features.livetv.mui.MuiSyncColors
 import com.nuvio.app.features.livetv.player.LiveTvCatchup
 import com.nuvio.app.features.livetv.player.LiveTvPlayback
+import com.nuvio.app.features.livetv.player.matchLiveChannelNumber
 import com.nuvio.app.features.livetv.record.LiveTvRecorder
 import com.nuvio.app.features.livetv.reminders.LiveTvReminders
 import com.nuvio.app.features.livetv.sports.SportsAddonSource
@@ -92,6 +93,24 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
         user.recent.mapNotNull { byKey[it] }.filter { it.key !in user.hiddenChannels && safeModernLiveTvChannel(it, user, settings, unlocked) != null }
     }
     val selected = sectionById[category] ?: categories.firstOrNull()
+    val keysSession = remember(owner, key, source) { wireToken() }.takeIf { runtime.isContinuousLivePlayback }
+    var numberMatch by remember(keysSession) { mutableStateOf<ModernLiveTvNumberMatch?>(null) }
+    val keysGroupId = category ?: key?.let(ChannelPlacement::groupOf)
+        ?: user.lastGroupId?.takeIf { id -> sectionById[id]?.channels?.any { it.key == key } == true }
+        ?: current?.groupId?.takeIf(sectionById::containsKey)
+        ?: sections.firstOrNull { section -> section.channels.any { it.key == key } }?.group?.id
+    val keysGroup = sectionById[keysGroupId]
+    fun previousChannel(history: LiveUserState, group: LiveGroupSection?, channels: List<LiveChannel>): LiveChannel? {
+        val previous = history.previousChannelKey?.takeUnless { key != null && ChannelPlacement.baseKeyOf(key) == it }
+            ?: return null
+        if (group != null && group.group.id.startsWith(ChannelGroup.CUSTOM_PREFIX)) {
+            val spot = ChannelPlacement.keyFor(previous, group.group.id)
+            group.channels.firstOrNull { it.key == spot || it.key == previous }?.let { return it }
+        }
+        return channels.firstOrNull { it.key == previous && !history.hidesPlaylistOf(it) }
+    }
+    val previous = if (keysSession == null) null else previousChannel(user, keysGroup, all)
+        ?.let { safeModernLiveTvChannel(it, user, settings, unlocked) }
     val activeQuick = quickCategory?.takeIf { it in shortcuts } ?: openingShortcut(settings, sectionById.keys)
     val quickList = sectionById[activeQuick]?.channels.orEmpty().take(12)
     val backupRows = remember(data.backups, user, settings, unlocked) {
@@ -139,6 +158,7 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
     val actions = buildSet {
         if (categories.isNotEmpty()) { add("channels"); add("guide") }
         if (recent.isNotEmpty()) add("recent")
+        if (previous != null) add("previousChannel")
         if (upcoming != null && current != null) add("remind")
         if (current != null) { add("reload"); add("hide"); add("sleep") }
         if (mayShowOptions) add("options")
@@ -162,6 +182,7 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
         "channels" to stringResource(Res.string.livetv_player_channels), "more" to stringResource(Res.string.compose_player_more_actions),
         "close" to stringResource(Res.string.action_close), "nextPage" to stringResource(Res.string.action_next),
         "previousPage" to stringResource(Res.string.action_previous), "next" to stringResource(Res.string.action_next), "live" to stringResource(Res.string.livetv_sports_live), "replay" to stringResource(Res.string.livetv_replay),
+        "previousChannel" to stringResource(Res.string.livetv_player_previous_channel),
         "guide" to stringResource(Res.string.livetv_player_guide), "recent" to stringResource(Res.string.home_rows_recent_title),
         "remind" to stringResource(if (upcoming != null && user.reminders.any { it.channelKey == key && it.startMs == upcoming.startMs }) Res.string.livetv_calendar_reminder_cancelled else Res.string.livetv_remind_me),
         "seekBack" to stringResource(Res.string.livetv_player_web_back30), "seekForward" to stringResource(Res.string.livetv_player_web_forward30),
@@ -205,6 +226,7 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
             key != null && (key in group.channelKeys || ChannelPlacement.keyFor(key, group.id) in group.channelKeys)) },
         optionGroups.size > (optionPage + 1) * LIVE_TV_PAGE_SIZE, optionPage,
         if (caughtUp) runtime.activeStreamTitle else null,
+        keysSession, numberMatch,
     )
     SideEffect {
         controller.updateModernLiveTv(state) onCommand@{ (verb, arg, text) ->
@@ -239,6 +261,33 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
                 }
             }
             when (verb) {
+                ModernLiveTvVerb.PreviousChannel, ModernLiveTvVerb.PreviewChannelNumber, ModernLiveTvVerb.TuneChannelNumber -> {
+                    if (keysSession == null || !runtime.isContinuousLivePlayback || panel.isNotEmpty()) return@onCommand
+                    val currentList = LiveTvViewState.list.value
+                    val freshUser = LiveTvPreferences.currentUserState()
+                    val group = currentList.sections.firstOrNull {
+                        it.group.id == keysGroupId && !it.group.locked && !ParentalControls.isLocked(
+                            it.group.id, it.group.title, LiveTvPreferences.currentSettings(), freshUser.lockedGroups,
+                        )
+                    }
+                    if (verb == ModernLiveTvVerb.PreviousChannel) {
+                        previousChannel(freshUser, group, LiveTvRepository.displayChannels.value)?.let(::tune)
+                    } else {
+                        val target = matchLiveChannelNumber(arg, group?.channels.orEmpty(), currentList.visible, ::admits)
+                        if (verb == ModernLiveTvVerb.PreviewChannelNumber) {
+                            numberMatch = target?.let { ModernLiveTvNumberMatch(arg, it.name) }
+                        } else if (target != null) {
+                            tune(target)
+                        } else {
+                            runtime.scope.launch {
+                                val message = getString(Res.string.livetv_player_no_channel_number, arg)
+                                if (LiveTvPreferences.activeProfileGeneration == owner && runtime.activeSourceUrl == source) {
+                                    runtime.modernLiveTvNotice(message)
+                                }
+                            }
+                        }
+                    }
+                }
                 ModernLiveTvVerb.OpenChannels, ModernLiveTvVerb.Guide -> if ("channels" in actions) {
                     category = openingShortcut(settings, sectionById.keys) ?: selected?.group?.id
                     categoryPage = (categories.indexOfFirst { it.group.id == category }.coerceAtLeast(0)) / LIVE_TV_PAGE_SIZE

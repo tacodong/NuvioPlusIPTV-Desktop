@@ -802,9 +802,22 @@ internal class NativePlayerController(
                     updateControls(controlsState)
                 }
             }
-            "keyboardLiveChannel" -> {
+            "keyboardLiveChannel", "keyboardLiveChannelPrevious", "keyboardLiveChannelNumberPreview", "keyboardLiveChannelNumber" -> {
                 if (!DesktopPlayerPictureInPicture.isEnabled && publishedSource?.continuousLive == true) {
-                    onEvent(type, value)
+                    when (type) {
+                        "keyboardLiveChannel" -> onEvent(type, value)
+                        "keyboardLiveChannelPrevious" -> if (value == 0.0 && modernLiveTv?.enabled == true) {
+                            onModernLiveTv(ModernLiveTvCommand(ModernLiveTvVerb.PreviousChannel, 0))
+                        }
+                        else -> {
+                            val number = value.toInt()
+                            if (number in 0..99_999 && value == number.toDouble() && modernLiveTv?.enabled == true) {
+                                val verb = if (type == "keyboardLiveChannelNumberPreview") ModernLiveTvVerb.PreviewChannelNumber
+                                    else ModernLiveTvVerb.TuneChannelNumber
+                                onModernLiveTv(ModernLiveTvCommand(verb, number))
+                            }
+                        }
+                    }
                 }
             }
             "cursorActivity" -> host.noteCursorActivity()
