@@ -291,6 +291,16 @@ jobs:
       - name: Linux desktop tests
         if: runner.os == 'Linux'
         run: dbus-run-session -- xvfb-run -a ./gradlew :composeApp:desktopTest --no-configuration-cache --no-daemon --continue
+      - name: Keep the Linux test crash report
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-test-crash
+          path: |
+            composeApp/hs_err_pid*.log
+            composeApp/build/test-results/desktopTest/
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Stage the installer
         shell: bash
         run: |
