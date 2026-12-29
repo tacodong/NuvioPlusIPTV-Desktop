@@ -12,6 +12,7 @@
     <string name="search_voice_mic_permission">Allow Nuvio to use the microphone in your system privacy settings.</string>
     <string name="search_voice_speech_permission">Allow Nuvio to use Speech Recognition in System Settings → Privacy &amp; Security.</string>
     <string name="search_voice_online_privacy">Turn on Online speech recognition in Windows Settings → Privacy &amp; security → Speech.</string>
+    <string name="search_voice_open_settings">Open Settings</string>
     <string name="search_voice_no_mic">No microphone was found. Connect or enable a microphone in your system sound settings.</string>
     <string name="search_voice_unavailable">Voice search is currently unavailable.</string>
     <string name="search_voice_failed">Voice search could not recognize speech. Try again.</string>

@@ -1,6 +1,6 @@
 package com.nuvio.app.features.search
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.Icons
@@ -22,12 +22,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.nuvio.app.controller.ControllerFocusZone
 import com.nuvio.app.controller.controllerFocusable
 import com.nuvio.app.core.ui.DialogButton
+import com.nuvio.app.core.ui.DialogButtonStyle
 import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.ui.LocalScreenActive
 import com.nuvio.app.core.ui.NuvioToastController
+import com.nuvio.app.features.player.desktop.DesktopHostOs
 import com.nuvio.app.features.profiles.ProfileRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -145,11 +148,23 @@ private fun ProfileVoiceSearchControls(profileId: Int, onQueryChange: (String) -
         }
         val dismiss = { error = null }
         val close = stringResource(Res.string.action_close)
+        val settingsPage = voicePrivacyPage(DesktopHostOs.current, status)
         DialogSurface(onDismissRequest = dismiss, message = message) {
-            Box {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (settingsPage != null) {
+                    val open = stringResource(Res.string.search_voice_open_settings)
+                    val openSettings = {
+                        openVoicePrivacyPage(settingsPage)
+                        dismiss()
+                    }
+                    DialogButton(open, openSettings, Modifier.controllerFocusable(
+                        id = "search_voice_error_settings", zone = ControllerFocusZone.Overlay,
+                        isDefaultFocus = true, selectLabel = open, onSelect = openSettings,
+                    ), style = DialogButtonStyle.Primary)
+                }
                 DialogButton(close, dismiss, Modifier.controllerFocusable(
                     id = "search_voice_error_close", zone = ControllerFocusZone.Overlay,
-                    isDefaultFocus = true, selectLabel = close, onSelect = dismiss,
+                    isDefaultFocus = settingsPage == null, selectLabel = close, onSelect = dismiss,
                 ))
             }
         }

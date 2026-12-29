@@ -1,22 +1,26 @@
 package com.nuvio.app.features.search
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -97,27 +102,40 @@ internal fun VoiceSearchLanguageChip(
     val label = voiceSearchLanguageLabel(activeTag, chosen)
     val description = stringResource(Res.string.cd_voice_search_language, voiceSearchLanguageName(activeTag))
     val pickerLabel = stringResource(Res.string.voice_search_languages_title)
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    val contentAlpha = if (isVoiceListening) 0.38f else 1f
     var focused by remember { mutableStateOf(false) }
-    OutlinedButton(
-        onClick = onClick,
-        enabled = !isVoiceListening,
-        border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
-        modifier = Modifier.widthIn(max = 180.dp)
-            .controllerFocusable(id = "search_voice_language", groupKey = "search_header", enabled = !isVoiceListening,
-                selectLabel = description, secondaryActionLabel = pickerLabel, onSecondaryAction = onOpenPicker, onSelect = onClick)
-            .onFocusChanged { focused = it.isFocused }
-            .semantics { contentDescription = description },
+    // One pill: the label switches between the picked languages, the arrow opens the list.
+    Row(
+        Modifier.height(40.dp).clip(shape)
+            .border(if (focused) 2.dp else 1.dp, if (focused) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.5f), shape)
+            .onFocusChanged { focused = it.hasFocus },
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Wide enough for "EN-US", so the search box doesn't move when the language changes.
-        Text(label, Modifier.widthIn(min = 56.dp), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    IconButton(
-        onClick = onOpenPicker,
-        enabled = !isVoiceListening,
-        modifier = Modifier.controllerFocusable(id = "search_voice_language_picker", groupKey = "search_header",
-            enabled = !isVoiceListening, selectLabel = pickerLabel, onSelect = onOpenPicker),
-    ) {
-        Icon(Icons.Rounded.ArrowDropDown, contentDescription = pickerLabel)
+        Box(
+            Modifier.fillMaxHeight()
+                .controllerFocusable(id = "search_voice_language", groupKey = "search_header", enabled = !isVoiceListening, shape = shape,
+                    selectLabel = description, secondaryActionLabel = pickerLabel, onSecondaryAction = onOpenPicker, onSelect = onClick)
+                .clickable(enabled = !isVoiceListening, role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = description }
+                .padding(start = 14.dp, end = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Wide enough for "EN-US", so the search box doesn't move when the language changes.
+            Text(label, Modifier.widthIn(min = 48.dp, max = 120.dp), color = colors.primary.copy(alpha = contentAlpha),
+                style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(
+            Modifier.fillMaxHeight()
+                .controllerFocusable(id = "search_voice_language_picker", groupKey = "search_header",
+                    enabled = !isVoiceListening, shape = shape, selectLabel = pickerLabel, onSelect = onOpenPicker)
+                .clickable(enabled = !isVoiceListening, role = Role.Button, onClick = onOpenPicker)
+                .padding(start = 2.dp, end = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.ArrowDropDown, contentDescription = pickerLabel, tint = LocalContentColor.current.copy(alpha = contentAlpha))
+        }
     }
 }
 

@@ -1805,8 +1805,9 @@ compose.desktop {
                         </array>
                     """.trimIndent()
                 }
+                // Ad hoc signed builds need it too: without audio-input, macOS refuses the microphone without asking.
+                entitlementsFile.set(project.file("src/desktopMain/native/macos/entitlements.plist"))
                 if (macosSigningIdentity != null) {
-                    entitlementsFile.set(project.file("src/desktopMain/native/macos/entitlements.plist"))
                     signing {
                         sign.set(true)
                         identity.set(macosSigningIdentity)

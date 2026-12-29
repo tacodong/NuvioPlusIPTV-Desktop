@@ -30,6 +30,9 @@ version="$base.desktop.$build"
 
 app="composeApp/build/compose/binaries/main/app/Nuvio+IPTV.app"
 out="composeApp/build/compose/binaries/main/dmg/Nuvio+IPTV-macOS-arm64-$version.dmg"
+# Without this, macOS refuses the microphone and never asks, so voice search cannot work.
+codesign --display --entitlements - --xml "$app" 2>/dev/null | grep com.apple.security.device.audio-input >/dev/null \
+  || { echo "The app is missing its audio-input entitlement" >&2; exit 1; }
 # The VPN cannot start if packaging dropped these permissions.
 for tool in nuvio-wireguard nuvio-openvpn2; do
   [ -x "$app/Contents/app/resources/vpn-tools/$tool" ] || { echo "$tool is missing or cannot run" >&2; exit 1; }
