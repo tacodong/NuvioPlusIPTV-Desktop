@@ -556,9 +556,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         party = partyControls,
         badges = playerBadges,
         showOpeningOverlay = openingOverlayWanted,
-        openingArtwork = background ?: poster,
-        openingLogo = logo,
-        openingTitle = title,
+        openingArtwork = remember(activeVideoId, background, poster) { liveLogoOr(background ?: poster) },
+        openingLogo = remember(activeVideoId, logo) { liveLogoOr(logo) },
+        openingTitle = liveTitleOr(title),
         openingMessage = if (playerSettingsUiState.showPlayerLoadingStatus) {
             p2pInitialLoadingMessage ?: playerLoadingStatusMessage(
                 showStatus = true,

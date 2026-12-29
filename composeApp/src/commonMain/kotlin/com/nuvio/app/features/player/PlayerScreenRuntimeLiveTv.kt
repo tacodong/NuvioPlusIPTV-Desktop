@@ -122,12 +122,24 @@ internal val PlayerScreenRuntime.trackPreferenceId: String
 internal fun PlayerScreenRuntime.liveTitleOr(fallback: String): String =
     activeStreamTitle.takeIf { isLiveTv && it.isNotBlank() } ?: fallback
 
-/** The logo for the pause screen: the channel now on screen. */
+/** The logo for the loading and pause screens: the channel now on screen. */
 internal fun PlayerScreenRuntime.liveLogoOr(fallback: String?): String? {
     if (!isLiveTv) return fallback
-    val key = activeVideoId ?: return fallback
-    return LiveTvViewState.list.value.visible.firstOrNull { it.key == key }?.logo ?: fallback
+    return liveChannelArtwork(activeVideoId, videoId, fallback) { key ->
+        LiveTvViewState.list.value.visible.firstOrNull { it.key == key }?.logo
+    }
 }
+
+/**
+ * [opened] is the artwork the player was opened with. After switching channel it belongs to
+ * another channel, so one without a logo gets none and shows its name.
+ */
+internal fun liveChannelArtwork(
+    currentKey: String?,
+    openedKey: String?,
+    opened: String?,
+    logoOf: (String) -> String?,
+): String? = if (currentKey == null || currentKey == openedKey) opened else logoOf(currentKey)
 
 /**
  * Where a retry after an error starts. A replay carries on where it got to; if the link that
