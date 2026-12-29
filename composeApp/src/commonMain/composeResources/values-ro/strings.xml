@@ -2256,4 +2256,7 @@
     <string name="window_menu_window">Fereastră</string>
     <string name="window_menu_close">Închide fereastra</string>
     <string name="window_menu_minimize">Minimizează</string>
+    <string name="layout_addon_name">Afișează numele addon-ului</string>
+    <string name="layout_addon_name_sub">Afișează numele sursei sub titlurile cataloagelor.</string>
+    <string name="catalog_from_addon">de la %1$s</string>
 </resources>

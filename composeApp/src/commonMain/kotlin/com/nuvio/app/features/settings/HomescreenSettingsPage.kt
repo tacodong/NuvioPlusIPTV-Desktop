@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,6 +51,8 @@ import nuvio.composeapp.generated.resources.action_retry
 import nuvio.composeapp.generated.resources.action_reset
 import nuvio.composeapp.generated.resources.layout_hide_unreleased
 import nuvio.composeapp.generated.resources.layout_hide_unreleased_sub
+import nuvio.composeapp.generated.resources.layout_addon_name
+import nuvio.composeapp.generated.resources.layout_addon_name_sub
 import nuvio.composeapp.generated.resources.layout_catalog_type
 import nuvio.composeapp.generated.resources.layout_catalog_type_sub
 import nuvio.composeapp.generated.resources.settings_homescreen_empty_message
@@ -116,6 +119,8 @@ internal fun LazyListScope.homescreenSettingsContent(
                     onCheckedChange = HomeCatalogSettingsRepository::setShowCatalogType,
                 )
                 SettingsGroupDivider(isTablet = isTablet)
+                ShowAddonNameRow(isTablet = isTablet)
+                SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
                     title = stringResource(Res.string.layout_hide_unreleased),
                     description = stringResource(Res.string.layout_hide_unreleased_sub),
@@ -144,6 +149,18 @@ internal fun LazyListScope.homescreenSettingsContent(
             }
         }
     }
+}
+
+@Composable
+private fun ShowAddonNameRow(isTablet: Boolean) {
+    val settings by HomeCatalogSettingsRepository.uiState.collectAsState()
+    SettingsSwitchRow(
+        title = stringResource(Res.string.layout_addon_name),
+        description = stringResource(Res.string.layout_addon_name_sub),
+        checked = settings.showAddonName,
+        isTablet = isTablet,
+        onCheckedChange = HomeCatalogSettingsRepository::setShowAddonName,
+    )
 }
 
 internal fun LazyListScope.catalogsSettingsContent(

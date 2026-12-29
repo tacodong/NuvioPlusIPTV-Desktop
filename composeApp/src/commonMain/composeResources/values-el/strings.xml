@@ -2882,4 +2882,7 @@
     <string name="livetv_rec_watched">Προβλήθηκε</string>
     <string name="livetv_rec_mark_watched">Επισήμανση ως προβληθέν</string>
     <string name="livetv_rec_mark_unwatched">Επισήμανση ως μη προβληθέν</string>
+    <string name="layout_addon_name">Εμφάνιση ονόματος πρόσθετου</string>
+    <string name="layout_addon_name_sub">Εμφάνιση ονόματος πηγής κάτω από τους τίτλους καταλόγων.</string>
+    <string name="catalog_from_addon">από %1$s</string>
 </resources>

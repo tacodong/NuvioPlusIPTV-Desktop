@@ -3690,4 +3690,7 @@
     <string name="player_post_play_details">View details</string>
     <string name="livetv_xtream_backup_hosts">Backup servers (optional, comma-separated)</string>
     <string name="livetv_xtream_backup_hosts_error">Enter up to five HTTP or HTTPS server addresses without logins or query parameters.</string>
+    <string name="layout_addon_name">Show Addon Name</string>
+    <string name="layout_addon_name_sub">Show source name under catalog titles.</string>
+    <string name="catalog_from_addon">from %1$s</string>
 </resources>

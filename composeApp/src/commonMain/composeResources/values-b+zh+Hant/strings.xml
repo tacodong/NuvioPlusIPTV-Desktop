@@ -2861,4 +2861,7 @@
     <string name="livetv_rec_watched">已觀看</string>
     <string name="livetv_rec_mark_watched">標記為已觀看</string>
     <string name="livetv_rec_mark_unwatched">標記為未觀看</string>
+    <string name="layout_addon_name">顯示擴充套件名稱</string>
+    <string name="layout_addon_name_sub">在目錄標題下方顯示來源名稱。</string>
+    <string name="catalog_from_addon">來自 %1$s</string>
 </resources>

@@ -2925,4 +2925,7 @@
     <string name="livetv_rec_watched">Vu</string>
     <string name="livetv_rec_mark_watched">Marquer comme vu</string>
     <string name="livetv_rec_mark_unwatched">Marquer comme non vu</string>
+    <string name="layout_addon_name">Afficher le nom de l’addon</string>
+    <string name="layout_addon_name_sub">Afficher le nom de la source sous les titres de catalogue.</string>
+    <string name="catalog_from_addon">depuis %1$s</string>
 </resources>

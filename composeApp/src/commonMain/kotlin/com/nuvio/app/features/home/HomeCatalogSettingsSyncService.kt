@@ -40,6 +40,7 @@ data class SyncCatalogItem(
 @Serializable
 data class SyncHomeCatalogPayload(
     @SerialName("show_catalog_type") val showCatalogType: Boolean = true,
+    @SerialName("show_addon_name") val showAddonName: Boolean = false,
     @SerialName("hide_unreleased_content") val hideUnreleasedContent: Boolean = false,
     val items: List<SyncCatalogItem> = emptyList(),
 )
@@ -78,6 +79,7 @@ object HomeCatalogSettingsSyncService {
 
     private const val HIDE_UNRELEASED_CONTENT_KEY = "hide_unreleased_content"
     private const val SHOW_CATALOG_TYPE_KEY = "show_catalog_type"
+    private const val SHOW_ADDON_NAME_KEY = "show_addon_name"
 
     @Volatile
     var isSyncingFromRemote: Boolean = false
@@ -218,6 +220,11 @@ object HomeCatalogSettingsSyncService {
                 decoded.showCatalogType
             } else {
                 localPayload.showCatalogType
+            },
+            showAddonName = if (settingsJson.containsKey(SHOW_ADDON_NAME_KEY)) {
+                decoded.showAddonName
+            } else {
+                localPayload.showAddonName
             },
             hideUnreleasedContent = if (settingsJson.containsKey(HIDE_UNRELEASED_CONTENT_KEY)) {
                 decoded.hideUnreleasedContent

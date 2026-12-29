@@ -2903,4 +2903,7 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="livetv_rec_watched">נצפה</string>
     <string name="livetv_rec_mark_watched">סימון כנצפה</string>
     <string name="livetv_rec_mark_unwatched">סימון כלא נצפה</string>
+    <string name="layout_addon_name">הצגת שם תוסף</string>
+    <string name="layout_addon_name_sub">הצגת שם מקור מתחת לכותרות קטלוג.</string>
+    <string name="catalog_from_addon">מ-%1$s</string>
 </resources>

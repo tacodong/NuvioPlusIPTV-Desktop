@@ -2855,4 +2855,7 @@
     <string name="livetv_rec_watched">Obejrzane</string>
     <string name="livetv_rec_mark_watched">Oznacz jako obejrzane</string>
     <string name="livetv_rec_mark_unwatched">Oznacz jako nieobejrzane</string>
+    <string name="layout_addon_name">Pokaż nazwę dodatku</string>
+    <string name="layout_addon_name_sub">Pokaż nazwę źródła pod tytułami katalogów.</string>
+    <string name="catalog_from_addon">z %1$s</string>
 </resources>

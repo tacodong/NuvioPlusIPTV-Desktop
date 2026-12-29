@@ -2514,4 +2514,7 @@
     <string name="livetv_rec_watched">Zhlédnuto</string>
     <string name="livetv_rec_mark_watched">Označit jako zhlédnuté</string>
     <string name="livetv_rec_mark_unwatched">Označit jako nezhlédnuté</string>
+    <string name="layout_addon_name">Zobrazit název doplňku</string>
+    <string name="layout_addon_name_sub">Zobrazit název zdroje pod názvy katalogů.</string>
+    <string name="catalog_from_addon">od %1$s</string>
 </resources>

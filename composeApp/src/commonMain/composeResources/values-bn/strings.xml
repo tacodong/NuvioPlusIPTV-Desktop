@@ -2737,4 +2737,7 @@
     <string name="livetv_rec_watched">দেখেছি</string>
     <string name="livetv_rec_mark_watched">দেখা হয়েছে হিসেবে মার্ক করুন</string>
     <string name="livetv_rec_mark_unwatched">আনওয়াচড হিসেবে মার্ক করুন</string>
+    <string name="layout_addon_name">অ্যাডনের নাম দেখান</string>
+    <string name="layout_addon_name_sub">ক্যাটালগ টাইটেলের নিচে সোর্সের নাম দেখান।</string>
+    <string name="catalog_from_addon">%1$s থেকে</string>
 </resources>

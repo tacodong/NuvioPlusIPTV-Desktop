@@ -1492,4 +1492,7 @@
     <string name="livetv_rec_watched">Gesehen</string>
     <string name="livetv_rec_mark_watched">Als gesehen markieren</string>
     <string name="livetv_rec_mark_unwatched">Als nicht angesehen markieren</string>
+    <string name="layout_addon_name">Addon-Name anzeigen</string>
+    <string name="layout_addon_name_sub">Quellennamen unter Katalogtiteln anzeigen.</string>
+    <string name="catalog_from_addon">aus %1$s</string>
 </resources>

@@ -2742,4 +2742,7 @@
     <string name="livetv_rec_watched">تمت المشاهدة</string>
     <string name="livetv_rec_mark_watched">تعليم كمشاهَد</string>
     <string name="livetv_rec_mark_unwatched">تعليم كغير مشاهَد</string>
+    <string name="layout_addon_name">إظهار اسم الإضافة</string>
+    <string name="layout_addon_name_sub">إظهار اسم المصدر تحت عناوين القوائم.</string>
+    <string name="catalog_from_addon">من %1$s</string>
 </resources>

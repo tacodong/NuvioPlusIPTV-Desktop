@@ -2913,4 +2913,7 @@
     <string name="livetv_rec_watched">Megtekintett</string>
     <string name="livetv_rec_mark_watched">Megjelölés megtekintettként</string>
     <string name="livetv_rec_mark_unwatched">Megjelölés nem megtekintettként</string>
+    <string name="layout_addon_name">Kiegészítő nevének megjelenítése</string>
+    <string name="layout_addon_name_sub">Forrás nevének megjelenítése a katalóguscímek alatt.</string>
+    <string name="catalog_from_addon">forrás: %1$s</string>
 </resources>

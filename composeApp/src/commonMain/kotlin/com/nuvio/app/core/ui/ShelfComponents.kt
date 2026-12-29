@@ -121,6 +121,7 @@ fun <T> NuvioShelfSection(
     key: ((T) -> Any)? = null,
     animatePlacement: Boolean = false,
     state: LazyListState = rememberLazyListState(),
+    subtitle: String? = null,
     itemContent: @Composable (T) -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -147,6 +148,7 @@ fun <T> NuvioShelfSection(
                         onViewAllClick = onViewAllClick,
                         onTitleClick = onTitleClick,
                         viewAllPillSize = viewAllPillSize,
+                        subtitle = subtitle,
                     )
                 }
                 ShelfRow(
@@ -787,6 +789,7 @@ private fun NuvioShelfSectionHeader(
     onViewAllClick: (() -> Unit)? = null,
     onTitleClick: (() -> Unit)? = null,
     viewAllPillSize: NuvioViewAllPillSize = NuvioViewAllPillSize.Default,
+    subtitle: String? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     Column(
@@ -821,6 +824,15 @@ private fun NuvioShelfSectionHeader(
                 onClick = onViewAllClick,
                 size = viewAllPillSize,
                 modifier = viewAllPlaceholderModifier,
+            )
+        }
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelMedium,
+                color = tokens.colors.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
