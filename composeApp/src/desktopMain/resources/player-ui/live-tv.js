@@ -15,6 +15,7 @@ const ModernLiveTv = (() => {
     guide: "m12 3 10 6-10 6L2 9zm-9 9 9 5 9-5 1 2-10 6-10-6z",
     remind: "M12 2c-1 0-2 1-2 2-3 1-4 3-4 7v4l-2 2v2h16v-2l-2-2v-4c0-4-1-6-4-7 0-1-1-2-2-2zm-2 18h4a2 2 0 0 1-4 0z",
     recent: "M12 3a9 9 0 0 0-8 4H2v6h6V7H6a7 7 0 1 1 0 10l-2 1a9 9 0 1 0 8-15zm-1 4h2v5l4 3-1 2-5-4z",
+    previousChannel: "M9 5 2 12l7 7v-5h5a5 5 0 0 0 5-5V7h-2v2a3 3 0 0 1-3 3H9zm11 8v7h2v-7z",
     more: "M5 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
     close: "m5 4 7 7 7-7 1 1-7 7 7 7-1 1-7-7-7 7-1-1 7-7-7-7z",
     details: "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20zm-1 5h2v2h-2zm0 4h2v6h-2z",
@@ -131,6 +132,7 @@ const ModernLiveTv = (() => {
     function runAction(action) {
       if (action === "play") api.play();
       else if (action === "seekBack" || action === "seekForward") api.step(action === "seekForward");
+      else if (action === "previousChannel") api.previousChannel();
       else if (action === "audio" || action === "subtitles") api.existing(action);
       else if (["channels", "backups", "more", "guide", "recent"].includes(action)) open(action);
       else post(action);
@@ -326,7 +328,7 @@ const ModernLiveTv = (() => {
         items.push(list);
       } else if (view === "more") {
         const list = el("div", "modern-live-menu");
-        const entries = ["record", "audio", "subtitles", "favorite", "startOver", "multiview", "recordUntil", "sleep", "sync", "reload", "hide", "options"];
+        const entries = ["previousChannel", "record", "audio", "subtitles", "favorite", "startOver", "multiview", "recordUntil", "sleep", "sync", "reload", "hide", "options"];
         for (const action of new Set([...entries.filter(a => data.actions.includes(a)), ...overflowActions])) {
           list.append(bind(action === "sleep" && data.sleepOn ? `${label(action)} · ${label("on")}` : label(action), () => {
             if (action === "options") { open("options"); return; }

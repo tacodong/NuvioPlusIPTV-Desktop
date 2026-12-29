@@ -144,6 +144,16 @@ object ProfileRepository {
     suspend fun pullProfiles(): List<NuvioProfile>? {
         val authState = AuthRepository.state.value
         if (authState.isAnonymous) {
+            if (_state.value.profiles.isEmpty()) {
+                // No server to provide the first profile, and the profile picker is a dead end without one.
+                val primary = defaultPrimaryProfile()
+                if (AuthRepository.state.value != authState) return null
+                if (_state.value.profiles.isEmpty()) {
+                    activeProfileIndex = primary.profileIndex
+                    _state.value = _state.value.copy(profiles = listOf(primary), activeProfile = primary)
+                    persist()
+                }
+            }
             if (!_state.value.isLoaded) {
                 _state.value = _state.value.copy(isLoaded = true)
             }

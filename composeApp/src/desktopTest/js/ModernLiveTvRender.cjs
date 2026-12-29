@@ -10,7 +10,7 @@ const resources = path.join(__dirname, '../../desktopMain/resources/player-ui');
 const tmp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'modern-player-render-'));
 const labels = {
   play: 'Play', pause: 'Pause', goLive: 'Back to live', startOver: 'Start over', record: 'Record now', subtitles: 'Captions',
-  audio: 'Audio', backups: 'Backups', multiview: 'Multiview', favorite: 'Add to favorites', channels: 'Channels',
+  previousChannel: 'Previous channel', audio: 'Audio', backups: 'Backups', multiview: 'Multiview', favorite: 'Add to favorites', channels: 'Channels',
   more: 'More controls', close: 'Close', nextPage: 'Next', previousPage: 'Previous', next: 'Next', live: 'Live', replay: 'Replay', guide: 'Guide', recent: 'Recent channels', remind: 'Remind me', seekBack: 'Back 30 seconds', seekForward: 'Forward 30 seconds',
   recordUntil: 'Record until', sleep: 'Sleep timer', reload: 'Reload stream', hide: 'Hide channel',
   options: 'Channel options', rename: 'Rename channel', number: 'Change channel number', groups: 'Custom groups', newGroup: 'New group',
@@ -49,12 +49,17 @@ async function main() {
       const rows = ${JSON.stringify(rows)};
       const start = ${JSON.stringify(scenario === 'catchup' || scenario === 'live' ? { ...start, continuousLive: scenario === 'live', liveTimeshiftTimeline: false } : start)};
       ${scenario === 'catchup' ? "fixture.replay = 'The Long Tide'; fixture.timeLeft = null;" : ''}
+      if ('${scenario}' === 'live') { fixture.channelKeysSession = 1; fixture.actions.push('previousChannel'); }
       const catalogue = [...rows, ...Array.from({ length: 72 }, (_, i) => ({ ...rows[i % rows.length], token: 100 + i, name: 'Regional ' + (i + 1), logo: null }))];
       const sendState = () => window.playerControls({ ...start, modernLiveTv: structuredClone(fixture) });
       const messages = [];
       window.webkit = { messageHandlers: { player: { postMessage(m) {
         messages.push(m);
-        if (m.type === 'liveTv:options' || m.type === 'liveTv:more') {
+        if (m.type === 'keyboardLiveChannelNumberPreview') {
+          const match = rows.find(r => r.number === m.value);
+          fixture.channelNumberMatch = match ? { number: match.number, name: match.name } : null;
+          queueMicrotask(sendState);
+        } else if (m.type === 'liveTv:options' || m.type === 'liveTv:more') {
           fixture.openPanel = m.type.split(':')[1];
           fixture.optionGroups = [{ token: 91, name: 'Local channels', selected: false }, { token: 92, name: 'Weather & Coast', selected: true }];
           queueMicrotask(sendState);
@@ -196,6 +201,22 @@ async function main() {
           await page.keyboard.press('ArrowDown');
           await page.clock.runFor(250);
           assert.deepEqual(await page.evaluate(() => messages.filter(m => m.type === 'keyboardLiveChannel').map(m => m.value)), [1]);
+          await page.keyboard.press('4');
+          await page.keyboard.press('2');
+          assert.equal(await page.locator('#liveChannelNumber').textContent(), '42 · Harbour One');
+          await page.keyboard.press('Enter');
+          assert.equal(await page.locator('#liveChannelNumber').isVisible(), false);
+          await page.keyboard.press('Backspace');
+          await page.getByRole('button', { name: labels.more }).click();
+          await page.keyboard.press('7');
+          assert.equal(await page.locator('#liveChannelNumber').isVisible(), false);
+          await page.getByRole('button', { name: labels.previousChannel }).click();
+          await page.keyboard.press('ArrowUp');
+          await page.clock.runFor(250);
+          assert.deepEqual(await page.evaluate(() => messages.filter(m => m.type.startsWith('keyboardLiveChannel')).map(m => [m.type, m.value])), [
+            ['keyboardLiveChannel', 1], ['keyboardLiveChannelNumberPreview', 4], ['keyboardLiveChannelNumberPreview', 42],
+            ['keyboardLiveChannelNumber', 42], ['keyboardLiveChannelPrevious', 0], ['keyboardLiveChannelPrevious', 0], ['keyboardLiveChannel', -1],
+          ]);
         }
         if (scenario === 'catchup') {
           const track = page.locator('.modern-live-timeline #seek');

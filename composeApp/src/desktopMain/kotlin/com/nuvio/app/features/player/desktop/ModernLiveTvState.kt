@@ -40,7 +40,12 @@ internal data class ModernLiveTvState(
     val optionGroupPage: Int,
     /** The replayed show, null when live. A replay has a fixed length, so it is sought without the live buffer. */
     val replay: String?,
+    val channelKeysSession: Int? = null,
+    val channelNumberMatch: ModernLiveTvNumberMatch? = null,
 )
+
+@Serializable
+internal data class ModernLiveTvNumberMatch(val number: Int, val name: String)
 
 @Serializable
 internal data class ModernLiveTvGroup(val token: Int, val name: String, val selected: Boolean)
@@ -79,7 +84,8 @@ internal fun <T> List<T>.modernLiveTvWindow(offset: Int): List<T> =
 internal fun safeModernLiveTvChannel(channel: LiveChannel, user: LiveUserState, settings: LiveTvSettings, unlocked: Set<String>) =
     channel.takeUnless { lockedAway(it, user, settings, unlocked) }
 
-internal enum class ModernLiveTvVerb(val wire: String, val payload: Boolean = false) {
+internal enum class ModernLiveTvVerb(val wire: String?, val payload: Boolean = false) {
+    PreviousChannel(null), PreviewChannelNumber(null), TuneChannelNumber(null),
     OpenChannels("channels"), OpenBackups("backups"), Close("close"), More("more"),
     Category("category", true), Page("page", true), CategoryPage("categoryPage", true), Tune("tune", true),
     Favorite("favorite"), Record("record"), StartOver("startOver"), GoLive("goLive"), Multiview("multiview"), Style("style"),

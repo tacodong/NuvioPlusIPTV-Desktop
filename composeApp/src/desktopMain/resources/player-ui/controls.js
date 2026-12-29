@@ -218,6 +218,7 @@ const p2pConsentCloseButton = document.getElementById("p2pConsentCloseButton");
 const p2pConsentBody = document.getElementById("p2pConsentBody");
 const p2pConsentCancelButton = document.getElementById("p2pConsentCancelButton");
 const p2pConsentEnableButton = document.getElementById("p2pConsentEnableButton");
+const liveChannelNumber = document.getElementById("liveChannelNumber");
 const playerToast = document.getElementById("playerToast");
 const playerToastIcon = document.getElementById("playerToastIcon");
 const playerToastIconUse = document.getElementById("playerToastIconUse");
@@ -2851,7 +2852,7 @@ const renderChrome = () => {
   const showOpening = renderOpeningOverlay(showError);
   if (state.modernLiveTv && !modernLiveTv) {
     modernLiveTv = ModernLiveTv.create(root, {
-      send, focusRoot: focusShortcutRoot, refresh: renderChrome,
+      send, focusRoot: focusShortcutRoot, refresh: renderChrome, previousChannel: requestPreviousChannel,
       seek, volumeControl, step: forward => fineSeek(forward, 30000),
       play: () => requestPlaybackState("setPlaybackState", true), existing: openPlayerModal,
       menu: () => ["videoSettingsButton", "fullscreenButton", "pipButton", "externalPlayerButton", "streamInfoButton", "backButton"]
@@ -2860,6 +2861,12 @@ const renderChrome = () => {
     });
   }
   modernLiveTv?.render(state.modernLiveTv, state, Boolean(showError || activeModal), showOpening);
+  const keysSession = state.modernLiveTv?.channelKeysSession;
+  if (keysSession !== lastChannelKeysSession || !state.modernLiveTv?.enabled || channelShortcutsBlocked(document.activeElement)) {
+    channelNumberEntry.clear();
+  }
+  lastChannelKeysSession = keysSession;
+  renderChannelNumber();
   if (state.pauseOverlayEnabled || showError) renderPauseMetadataOverlay(showOpening || showError);
   syncParentalGuide(showOpening || showError);
 
@@ -3005,7 +3012,7 @@ const isInteractiveControlTarget = target => Boolean(
   target && target.closest && target.closest("button, input, textarea, select, a, [contenteditable='true']"),
 );
 const channelShortcutsBlocked = target =>
-  Boolean(activeModal) || state.isInPip || Boolean(playbackErrorText()) || isTextEntryTarget(target);
+  Boolean(activeModal || modernLiveTv?.panelOpen()) || state.isInPip || Boolean(playbackErrorText()) || isTextEntryTarget(target);
 
 const channelShortcutForEvent = event => liveChannelKeyAction({
   code: event.code,
@@ -3020,6 +3027,46 @@ const scheduleChannelShortcut = createLiveChannelKeyDebounce(steps => {
   }
 });
 window.addEventListener("blur", scheduleChannelShortcut.cancel);
+
+let channelNumberDigits = "";
+let lastChannelKeysSession;
+const hasPreviousLiveChannel = () => Boolean(state.modernLiveTv?.enabled && state.modernLiveTv.actions.includes("previousChannel"));
+const canEnterLiveChannelNumber = () => Boolean(state.modernLiveTv?.enabled && state.modernLiveTv.channelKeysSession != null);
+const renderChannelNumber = () => {
+  const match = state.modernLiveTv?.channelNumberMatch;
+  const name = channelNumberDigits && match?.number === Number(channelNumberDigits) ? match.name : "";
+  setTextContent(liveChannelNumber, name ? `${channelNumberDigits} · ${name}` : channelNumberDigits);
+  liveChannelNumber.hidden = !channelNumberDigits;
+};
+const requestPreviousChannel = () => {
+  if (!state.continuousLive || !hasPreviousLiveChannel()) return;
+  channelNumberEntry.clear();
+  scheduleChannelShortcut.cancel();
+  focusShortcutRoot();
+  send("keyboardLiveChannelPrevious", 0);
+};
+const channelNumberEntry = createLiveChannelNumberEntry({
+  show: digits => {
+    channelNumberDigits = digits;
+    renderChannelNumber();
+    if (digits) {
+      scheduleChannelShortcut.cancel();
+      send("keyboardLiveTvFeedback", 0);
+      send("keyboardLiveChannelNumberPreview", Number(digits));
+    }
+  },
+  tune: number => {
+    if (state.continuousLive && canEnterLiveChannelNumber() && document.hasFocus() && !channelShortcutsBlocked(document.activeElement)) {
+      focusShortcutRoot();
+      send("keyboardLiveChannelNumber", number);
+    }
+  },
+  previous: requestPreviousChannel,
+});
+window.addEventListener("blur", channelNumberEntry.clear);
+document.addEventListener("focusin", event => {
+  if (channelShortcutsBlocked(event.target)) channelNumberEntry.clear();
+});
 
 const shortcutCommandForEvent = event => {
   if (event.metaKey || event.ctrlKey || event.altKey) return "";
@@ -4318,6 +4365,14 @@ document.addEventListener("keyup", event => {
 
 document.addEventListener("keydown", event => {
   if (modernLiveTv?.key(event)) { event.preventDefault(); return; }
+  if (channelNumberEntry.key({
+    key: event.key, repeat: event.repeat,
+    blocked: event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey ||
+      channelShortcutsBlocked(event.target),
+  }, { continuousLive: state.continuousLive, canTuneNumbers: canEnterLiveChannelNumber(), hasPrevious: hasPreviousLiveChannel() })) {
+    event.preventDefault();
+    return;
+  }
   if (event.key === "Escape" && isPartyConfirmOpen()) {
     event.preventDefault();
     closePartyConfirm();
@@ -4667,6 +4722,7 @@ document.addEventListener("keydown", event => {
   if (channelAction !== null) {
     event.preventDefault();
     if (channelAction !== 0) {
+      channelNumberEntry.clear();
       scheduleChannelShortcut(channelAction, event.repeat);
     }
     return;

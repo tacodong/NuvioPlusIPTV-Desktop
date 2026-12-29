@@ -1,6 +1,7 @@
 package com.nuvio.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -119,3 +120,10 @@ internal fun rememberDesktopMenuPages(): List<MenuPage> {
         DesktopMenu.pages(available, settings, DesktopMenuContent(calendar, recordings, downloads))
     }
 }
+
+internal class DesktopAppShortcuts {
+    var canOpen: () -> Boolean = { false }
+    var open: (AppScreenTab) -> Unit = {}
+}
+
+internal val LocalDesktopAppShortcuts = staticCompositionLocalOf<DesktopAppShortcuts?> { null }

@@ -49,6 +49,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,6 +58,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -65,6 +68,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Dashboard
@@ -97,6 +101,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -1328,6 +1333,7 @@ private fun GuideRoundButton(icon: ImageVector, description: String, onClick: ()
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProgramDetailsDialog(
     channel: LiveChannel,
@@ -1369,95 +1375,110 @@ internal fun ProgramDetailsDialog(
     // Record: a show still to come or on now; a past show too when the channel keeps it in catch-up.
     val recordable = !fromSchedule && !LiveTvRepository.isPlaceholderTitle(program.title) &&
         (program.stopMs > now || LiveTvCatchup.isReplayable(channel, program, now))
-    DialogSurface(onDismissRequest = onDismiss, title = com.nuvio.app.features.livetv.model.guideTitleWithSub(localizedGuideTitle(full.title), full.subTitle)) {
-        Text(
-            text = channel.name + "  ·  " + programTimeSpan(full.startMs, full.stopMs) + (full.episode?.let { "  ·  $it" } ?: ""),
-            style = MaterialTheme.typography.bodyMedium,
-            color = tokens.colors.textSecondary,
-        )
-        if (fromSchedule) {
+    val windowHeight = LocalWindowInfo.current.containerDpSize.height
+    DialogSurface(
+        onDismissRequest = onDismiss,
+        modifier = if (com.nuvio.app.isDesktop && windowHeight > 0.dp) {
+            Modifier.heightIn(max = (windowHeight - NuvioTokens.Space.s48).coerceAtLeast(0.dp))
+        } else Modifier,
+        title = com.nuvio.app.features.livetv.model.guideTitleWithSub(localizedGuideTitle(full.title), full.subTitle),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.listGap),
+        ) {
             Text(
-                text = stringResource(
-                    if (program.eventScheduleEstimatedEnd == true) Res.string.livetv_guide_event_estimated_end
-                    else Res.string.livetv_guide_event_schedule,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.colors.textMuted,
+                text = channel.name + "  ·  " + programTimeSpan(full.startMs, full.stopMs) + (full.episode?.let { "  ·  $it" } ?: ""),
+                style = MaterialTheme.typography.bodyMedium,
+                color = tokens.colors.textSecondary,
             )
-        }
-        if (com.nuvio.app.isDesktop && (recordable || upcoming)) {
-            Text(desktopLiveTvStayOpenNote, style = MaterialTheme.typography.bodySmall, color = tokens.colors.textMuted)
-        }
-        if (recordable || upcoming || calendarBell != null || findable) {
-            Row(horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                // One clear match: its page. Otherwise a short list of likely titles to pick from.
-                if (findable) Chip(
-                    label = stringResource(if (finding) Res.string.livetv_find_in_nuvio_finding else Res.string.livetv_find_in_nuvio),
-                    selected = false,
-                    onClick = {
-                        if (finding) return@Chip
-                        finding = true
-                        findScope.launch {
-                            val match = NuvioTitleFind.clearMatch(full)
-                            finding = false
-                            if (match != null) openPick(match) else pickFor = full
-                        }
-                    },
+            if (fromSchedule) {
+                Text(
+                    text = stringResource(
+                        if (program.eventScheduleEstimatedEnd == true) Res.string.livetv_guide_event_estimated_end
+                        else Res.string.livetv_guide_event_schedule,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.textMuted,
                 )
-                // Find in Nuvio opens a different title with the same name: pick the right one.
-                if (findable) Chip(
-                    label = stringResource(Res.string.livetv_fix_match),
-                    selected = com.nuvio.app.features.livetv.data.TitleMatchFixes.recordingKey(full.title) in fixes,
-                    onClick = { fixFor = full },
-                )
-                calendarBell?.let { CalendarLiveBellChip(it) }
-                if (upcoming) {
-                    Chip(
-                        label = stringResource(if (reminded) Res.string.livetv_reminder_set else Res.string.livetv_remind_me),
-                        selected = reminded,
+            }
+            if (com.nuvio.app.isDesktop && (recordable || upcoming)) {
+                Text(desktopLiveTvStayOpenNote, style = MaterialTheme.typography.bodySmall, color = tokens.colors.textMuted)
+            }
+            if (recordable || upcoming || calendarBell != null || findable) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
+                    verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
+                ) {
+                    // One clear match: its page. Otherwise a short list of likely titles to pick from.
+                    if (findable) Chip(
+                        label = stringResource(if (finding) Res.string.livetv_find_in_nuvio_finding else Res.string.livetv_find_in_nuvio),
+                        selected = false,
                         onClick = {
-                            LiveTvReminders.start()
-                            if (LiveTvReminders.toggle(Reminder(channel.key, channel.name, full.title, program.startMs))) askForNotices(onRefused = onDismiss)
+                            if (finding) return@Chip
+                            finding = true
+                            findScope.launch {
+                                val match = NuvioTitleFind.clearMatch(full)
+                                finding = false
+                                if (match != null) openPick(match) else pickFor = full
+                            }
+                        },
+                    )
+                    // Find in Nuvio opens a different title with the same name: pick the right one.
+                    if (findable) Chip(
+                        label = stringResource(Res.string.livetv_fix_match),
+                        selected = com.nuvio.app.features.livetv.data.TitleMatchFixes.recordingKey(full.title) in fixes,
+                        onClick = { fixFor = full },
+                    )
+                    calendarBell?.let { CalendarLiveBellChip(it) }
+                    if (upcoming) {
+                        Chip(
+                            label = stringResource(if (reminded) Res.string.livetv_reminder_set else Res.string.livetv_remind_me),
+                            selected = reminded,
+                            onClick = {
+                                LiveTvReminders.start()
+                                if (LiveTvReminders.toggle(Reminder(channel.key, channel.name, full.title, program.startMs))) askForNotices(onRefused = onDismiss)
+                            },
+                        )
+                    }
+                    if (recordable) Chip(
+                        label = stringResource(if (scheduled) Res.string.livetv_rec_cancel else Res.string.livetv_rec_record),
+                        selected = scheduled,
+                        onClick = {
+                            if (scheduled) LiveTvRecordingScheduler.cancel(channel.key, program.startMs)
+                            else { NuvioToastController.show(LiveTvRecordingScheduler.add(channel, full)); askForNotices() }
+                            onDismiss()
+                        },
+                    )
+                    val series = LiveTvRecordingScheduler.seriesFor(channel.key, program.title)
+                    if (recordable) Chip(
+                        label = stringResource(Res.string.livetv_rec_series),
+                        selected = series != null,
+                        onClick = {
+                            if (series != null) LiveTvRecordingScheduler.removeSeries(series.id)
+                            else { NuvioToastController.show(LiveTvRecordingScheduler.addSeries(channel, full)); askForNotices() }
+                            onDismiss()
+                        },
+                    )
+                    // Only the airings the guide marks as NEW (no repeats).
+                    if (recordable && series == null) Chip(
+                        label = stringResource(Res.string.livetv_rec_series_new_only),
+                        selected = false,
+                        onClick = {
+                            NuvioToastController.show(LiveTvRecordingScheduler.addSeries(channel, full, newOnly = true))
+                            askForNotices()
+                            onDismiss()
                         },
                     )
                 }
-                if (recordable) Chip(
-                    label = stringResource(if (scheduled) Res.string.livetv_rec_cancel else Res.string.livetv_rec_record),
-                    selected = scheduled,
-                    onClick = {
-                        if (scheduled) LiveTvRecordingScheduler.cancel(channel.key, program.startMs)
-                        else { NuvioToastController.show(LiveTvRecordingScheduler.add(channel, full)); askForNotices() }
-                        onDismiss()
-                    },
-                )
-                val series = LiveTvRecordingScheduler.seriesFor(channel.key, program.title)
-                if (recordable) Chip(
-                    label = stringResource(Res.string.livetv_rec_series),
-                    selected = series != null,
-                    onClick = {
-                        if (series != null) LiveTvRecordingScheduler.removeSeries(series.id)
-                        else { NuvioToastController.show(LiveTvRecordingScheduler.addSeries(channel, full)); askForNotices() }
-                        onDismiss()
-                    },
-                )
-                // Only the airings the guide marks as NEW (no repeats).
-                if (recordable && series == null) Chip(
-                    label = stringResource(Res.string.livetv_rec_series_new_only),
-                    selected = false,
-                    onClick = {
-                        NuvioToastController.show(LiveTvRecordingScheduler.addSeries(channel, full, newOnly = true))
-                        askForNotices()
-                        onDismiss()
-                    },
-                )
             }
-        }
-        full.category?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = tokens.colors.textMuted) }
-        full.descriptionText?.takeIf { it.isNotBlank() }?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textPrimary, maxLines = 12, overflow = TextOverflow.Ellipsis)
-        }
-        if (full.people.isNotEmpty()) {
-            Text(full.people.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = tokens.colors.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            full.category?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = tokens.colors.textMuted) }
+            full.descriptionText?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textPrimary, maxLines = 12, overflow = TextOverflow.Ellipsis)
+            }
+            if (full.people.isNotEmpty()) {
+                Text(full.people.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = tokens.colors.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
         }
         pickFor?.let { p ->
             val series = NuvioTitleFind.seriesHint(p)

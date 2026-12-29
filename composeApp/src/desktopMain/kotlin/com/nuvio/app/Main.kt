@@ -215,6 +215,11 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
                 ?: painterResource(appIconState.selected.transparentPreviewResource),
             init = ::configureMacosWindowBeforePeer,
         ) {
+            val appShortcuts = remember(window) { DesktopAppShortcuts() }
+            DisposableEffect(window, appShortcuts) {
+                val uninstall = installDesktopAppNavigationShortcuts(window, appShortcuts)
+                onDispose { uninstall() }
+            }
             MacosAppMenuBar(
                 onCloseRequest = closeWindow,
                 onMinimizeRequest = { windowState.isMinimized = true },
@@ -316,6 +321,7 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
                         isFullscreen = windowState.placement == WindowPlacement.Fullscreen,
                     ) {
                         CompositionLocalProvider(
+                            LocalDesktopAppShortcuts provides appShortcuts,
                             LocalLaunchIcon provides appIconState.selected,
                             LocalAppIconPreview provides ::windowsIconPreview,
                         ) {
