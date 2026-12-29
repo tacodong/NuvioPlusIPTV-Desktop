@@ -25,6 +25,7 @@ import java.nio.file.StandardOpenOption.WRITE
 import java.time.Duration
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
@@ -40,6 +41,7 @@ private val desktopUpdaterHttpClient: HttpClient = HttpClient.newBuilder()
 actual object AppUpdaterPlatform {
     private val currentOs: DesktopUpdaterOs = DesktopUpdaterOs.current()
     private val store = DesktopStorage.store(desktopUpdaterPreferencesName)
+    private val macInstallRunning = AtomicBoolean(false)
     internal actual val installedCode: Int = 0
     actual val isDebugBuild: Boolean = false
     actual val hasSingleUpdateChannel: Boolean = true
@@ -159,18 +161,41 @@ actual object AppUpdaterPlatform {
         val updateFile = File(path)
         check(updateFile.exists()) { runBlocking { getString(Res.string.updates_downloaded_file_missing) } }
 
-        launchInstaller(updateFile)
-        scheduleAppExit()
+        if (currentOs == DesktopUpdaterOs.MACOS) {
+            installMacUpdate(updateFile)
+        } else {
+            launchInstaller(updateFile)
+            scheduleAppExit()
+        }
+    }
+
+    private fun installMacUpdate(updateFile: File) {
+        if (!macInstallRunning.compareAndSet(false, true)) return
+        val log = installLog()
+        thread(name = "nuvio-updater-install", isDaemon = true) {
+            val commands = macUpdateCommands(
+                updateFile = updateFile,
+                appBundlePath = macAppBundlePath(System.getProperty(jpackageAppPathProperty)),
+                currentPid = ProcessHandle.current().pid(),
+            )
+            val swapping = commands != null && runCatching {
+                startInstaller(commands.stage, ProcessBuilder.Redirect.to(log)).waitFor() == 0 &&
+                    startInstaller(commands.swap, ProcessBuilder.Redirect.appendTo(log)).isAlive
+            }.getOrDefault(false)
+            if (swapping) {
+                exitProcess(0)
+            } else {
+                // The app stays open: nothing was replaced, and the user finishes from the .dmg.
+                runCatching { startInstaller(listOf("open", updateFile.absolutePath), ProcessBuilder.Redirect.appendTo(log)) }
+                macInstallRunning.set(false)
+            }
+        }
     }
 
     private fun launchInstaller(updateFile: File) {
         val command = when (currentOs) {
             DesktopUpdaterOs.WINDOWS -> windowsInstallerCommand(updateFile)
-            DesktopUpdaterOs.MACOS -> macInstallerCommand(
-                updateFile = updateFile,
-                appBundlePath = macAppBundlePath(System.getProperty(jpackageAppPathProperty)),
-                currentPid = ProcessHandle.current().pid(),
-            )
+            DesktopUpdaterOs.MACOS -> error("macOS updates are installed by installMacUpdate.")
             DesktopUpdaterOs.LINUX -> linuxInstallerCommand(
                 method = linuxInstallMethod,
                 updateFile = updateFile,
@@ -179,14 +204,18 @@ actual object AppUpdaterPlatform {
             )
             DesktopUpdaterOs.UNKNOWN -> error("Desktop updates are not supported on this operating system.")
         }
-        // The installer outlives this process, so its output goes to a file rather than a pipe
-        // that would close (and kill a script writing to it) when the app exits.
-        val log = updateDirectory(DesktopStorage.rootDir).resolve("install.log").toFile()
+        startInstaller(command, ProcessBuilder.Redirect.to(installLog()))
+    }
+
+    private fun installLog(): File = updateDirectory(DesktopStorage.rootDir).resolve("install.log").toFile()
+
+    // The installer outlives this process, so its output goes to a file rather than a pipe
+    // that would close (and kill a script writing to it) when the app exits.
+    private fun startInstaller(command: List<String>, output: ProcessBuilder.Redirect): Process =
         ProcessBuilder(command)
-            .redirectOutput(ProcessBuilder.Redirect.to(log))
+            .redirectOutput(output)
             .redirectErrorStream(true)
             .start()
-    }
 
     private fun scheduleAppExit() {
         thread(name = "nuvio-updater-exit", isDaemon = true) {
@@ -392,37 +421,48 @@ internal fun macAppBundlePath(jpackageAppPath: String?): String? {
     return null
 }
 
-// Opening the .dmg leaves the user to drag the app over the old one. Instead, once this process
-// has exited, copy the new app out of the image into the running app's place and start it.
+// Opening the .dmg leaves the user to drag the app over the old one. Instead the new app is copied
+// out of the image next to the running one, and swapped into its place once this process has exited.
 // The download came from this app, not a browser, so it carries no quarantine flag and macOS
 // opens it without the Privacy & Security step. Any failure falls back to opening the .dmg.
-internal fun macInstallerCommand(
+//
+// macOS ends whatever a quit app leaves running about a second later, unless the app may run in the
+// background. So everything slow happens in the staging step while the app is still open, and only
+// two renames and the relaunch are left for afterwards.
+internal class MacUpdateCommands(val stage: List<String>, val swap: List<String>)
+
+internal fun macUpdateCommands(
     updateFile: File,
     appBundlePath: String?,
     currentPid: Long,
-): List<String> {
-    if (appBundlePath.isNullOrBlank() || !updateFile.extension.equals("dmg", ignoreCase = true)) {
-        return listOf("open", updateFile.absolutePath)
-    }
+): MacUpdateCommands? {
+    if (appBundlePath.isNullOrBlank() || !updateFile.extension.equals("dmg", ignoreCase = true)) return null
+    val bundle = File(appBundlePath)
     val dmg = singleQuote(updateFile.absolutePath)
-    val target = singleQuote(appBundlePath)
-    val staged = singleQuote("$appBundlePath.updating")
-    val old = singleQuote("$appBundlePath.previous")
-    val script = buildString {
-        append("i=0; ")
-        append("while [ \$i -lt $macExitWaitTicks ] && kill -0 $currentPid 2>/dev/null; do sleep 0.1; i=\$((i+1)); done; ")
-        append("mnt=\$(mktemp -d) || { open $dmg; exit 1; }; ")
-        append("if ! hdiutil attach -nobrowse -noautoopen -readonly -mountpoint \"\$mnt\" $dmg; then open $dmg; exit 1; fi; ")
+    val target = singleQuote(bundle.path)
+    // Hidden, so an interrupted update never shows a second app in the Applications folder.
+    val staged = singleQuote(File(bundle.parentFile, ".${bundle.name}.updating").path)
+    val old = singleQuote(File(bundle.parentFile, ".${bundle.name}.previous").path)
+    val stage = buildString {
+        append("mnt=\$(mktemp -d) || exit 1; ")
+        append("if ! hdiutil attach -nobrowse -noautoopen -readonly -mountpoint \"\$mnt\" $dmg; then rmdir \"\$mnt\"; exit 1; fi; ")
         append("src=\$(find \"\$mnt\" -maxdepth 1 -name '*.app' -type d | head -n 1); ")
         append("rm -rf -- $staged $old; ")
-        append("if [ -n \"\$src\" ] && ditto \"\$src\" $staged && mv -- $target $old && mv -- $staged $target; then ")
-        append("rm -rf -- $old; xattr -dr com.apple.quarantine $target 2>/dev/null; ")
-        append("hdiutil detach -quiet \"\$mnt\"; rmdir \"\$mnt\" 2>/dev/null; rm -f -- $dmg; open $target; ")
-        append("else ")
-        append("[ -d $old ] && [ ! -d $target ] && mv -- $old $target; rm -rf -- $staged; ")
-        append("hdiutil detach -quiet \"\$mnt\"; rmdir \"\$mnt\" 2>/dev/null; open $dmg; fi")
+        append("[ -n \"\$src\" ] && ditto \"\$src\" $staged; result=\$?; ")
+        append("hdiutil detach -quiet \"\$mnt\"; rmdir \"\$mnt\" 2>/dev/null; ")
+        append("if [ \$result -ne 0 ]; then rm -rf -- $staged; exit 1; fi; ")
+        append("xattr -dr com.apple.quarantine $staged 2>/dev/null; exit 0")
     }
-    return listOf("sh", "-c", script)
+    val swap = buildString {
+        append("i=0; ")
+        append("while [ \$i -lt $macExitWaitTicks ] && kill -0 $currentPid 2>/dev/null; do sleep 0.1; i=\$((i+1)); done; ")
+        append("if mv -- $target $old && mv -- $staged $target; then ")
+        // -n: macOS can still list the app that just quit as running, and a plain open then fails.
+        append("open -n $target; rm -f -- $dmg; rm -rf -- $old; ")
+        append("else ")
+        append("[ -d $old ] && [ ! -d $target ] && mv -- $old $target; open $dmg; rm -rf -- $staged; fi")
+    }
+    return MacUpdateCommands(stage = listOf("sh", "-c", stage), swap = listOf("sh", "-c", swap))
 }
 
 private const val macExitWaitTicks = 100
