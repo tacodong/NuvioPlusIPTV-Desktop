@@ -19,7 +19,7 @@ class SportsNavigationTest {
         assertEquals(AppScreenTab.Sports, AppScreenTab.fromName("Sports"))
         assertEquals(AppScreenTab.Sports, AppScreenTab.fromName("sports"))
         assertEquals(NativeNavigationTab.Sports, NativeNavigationTab.fromName("Sports"))
-        for (tab in tabs) assertEquals(tab, tab.toNativeNavigationTab().toAppScreenTab())
+        for (tab in desktopNavigationTabs + AppScreenTab.More) assertEquals(tab, tab.toNativeNavigationTab().toAppScreenTab())
     }
 
     @Test
