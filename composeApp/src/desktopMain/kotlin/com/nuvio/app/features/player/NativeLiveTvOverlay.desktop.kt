@@ -240,6 +240,8 @@ private fun ModernLiveTvOverlay(runtime: PlayerScreenRuntime, data: LiveTvOverla
                     ModernLiveTvVerb.StartOver, ModernLiveTvVerb.Hide) && current?.let(::mayEdit) != true) return@onCommand
             fun tune(c: LiveChannel) {
                 if (!admits(c)) return
+                if (panel == "channels" || panel == "guide") selected?.group?.id?.takeIf { it != ChannelGroup.RECENT }
+                    ?.let { LiveTvPlayback.browsedGroupId = it }
                 if (!settings.overlayKeepOpen) panel = ""
                 runtime.switchLiveChannel(c, listings[c.key]?.now?.title ?: data.backupGameTitle.takeIf { c.sourceId == SportsAddonSource.SOURCE_ID }, fromReplay = caughtUp)
             }

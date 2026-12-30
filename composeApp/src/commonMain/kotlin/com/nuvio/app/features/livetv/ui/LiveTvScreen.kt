@@ -126,6 +126,7 @@ import com.nuvio.app.features.livetv.model.LiveChannel
 import com.nuvio.app.features.livetv.multiview.isMultiviewSupported
 import com.nuvio.app.features.livetv.model.EpgProgram
 import com.nuvio.app.features.livetv.model.LiveTvClock
+import com.nuvio.app.features.livetv.player.LiveTvPlayback
 import com.nuvio.app.features.livetv.ondemand.OnDemandRepository
 import com.nuvio.app.features.livetv.player.LiveTvCatchup
 import com.nuvio.app.features.livetv.record.LiveTvRecorder
@@ -509,6 +510,11 @@ fun LiveTvScreen(
                     ?: channelSections.firstOrNull { !it.group.locked && it.channels.isNotEmpty() }
                     ?: channelSections.firstOrNull { !it.group.locked }
                 val isSearching = searching && query.isNotBlank()
+                // The player's channel up and down go on in the group you were in here.
+                val playChannel: (LiveChannel, String?) -> Unit = { channel, title ->
+                    LiveTvPlayback.browsedGroupId = selected?.group?.id
+                    onPlayChannel(channel, title)
+                }
                 val renderer = platformLiveTvModernChannels
                 if (renderer != null) Box(Modifier.weight(1f)) { renderer.Render(
                     channelSections, selected, searchResults.takeIf { isSearching }, state.favoriteKeys, now, generation,
@@ -520,7 +526,7 @@ fun LiveTvScreen(
                             if (settings.rememberLastGroup) LiveTvPreferences.setLastGroup(section.group.id)
                         }
                     }, onGroupActions = { sheetGroup = it.group }, onPickFavorites = { pickFavoritesFor = it },
-                    onPlay = onPlayChannel, onChannelActions = { sheetChannel = it; sheetChannelGroupId = selected?.group?.id },
+                    onPlay = playChannel, onChannelActions = { sheetChannel = it; sheetChannelGroupId = selected?.group?.id },
                     onOpenGuide = onOpenGuide, onWatchFromStart = onPlayCatchup,
                     onRefresh = if (sections.isEmpty() && !status.loading && !isSearching) {
                         { LiveTvRepository.refreshAll(force = true) }
@@ -552,7 +558,7 @@ fun LiveTvScreen(
                         },
                         onGroupActions = { sheetGroup = it.group },
                         onPickFavorites = { pickFavoritesFor = it },
-                        onPlay = { onPlayChannel(it, nowNext[it.key]?.now?.title) },
+                        onPlay = { playChannel(it, nowNext[it.key]?.now?.title) },
                         onChannelActions = { sheetChannel = it },
                         onOpenGuide = onOpenGuide,
                         onRefresh = if (sections.isEmpty() && !status.loading && !isSearching) {
