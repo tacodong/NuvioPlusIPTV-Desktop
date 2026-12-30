@@ -43,6 +43,7 @@ class SteppingChannelsTest {
     @Test
     fun `a group picked in the player wins`() {
         assertEquals(favorites.channels, stepping("cnn", picked = "favorites", browsed = ChannelGroup.ALL))
+        assertEquals(sports.channels, stepping("cnn", picked = "sports", browsed = "news"))
     }
 
     @Test
