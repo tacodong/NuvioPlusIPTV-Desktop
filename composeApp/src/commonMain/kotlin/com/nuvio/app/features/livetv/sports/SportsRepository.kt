@@ -504,7 +504,7 @@ internal object SportsRepository {
         val picked = f.alertGames.mapTo(HashSet()) { it.eventId }.apply { f.reminders.mapTo(this) { it.eventId } }
         SportsAddonAhead.pick(
             events.value, LiveTvClock.nowMs(),
-            mine = { it.id in picked || SportsLiveWatch.isMine(it, f) },
+            mine = { it.id in picked || SportsLiveWatch.isMine(it, f, leagues = true) },
             lookedAt = { lookedAt[lookKey(it)] },
         ).forEach(::lookAhead)
     }
@@ -829,14 +829,15 @@ internal object SportsRepository {
     /** A team you follow (with Scoring Alerts) or a game you asked alerts for is about to start or playing. */
     private fun followedGameOn(): Boolean {
         val f = follows.value
-        val alerts = settings.value.scoringAlerts && (f.teams.isNotEmpty() || f.pins.isNotEmpty() || f.leagues.isNotEmpty())
+        val alerts = settings.value.scoringAlerts && !f.isEmpty
+        val leagues = settings.value.leagueAlerts
         val picked = f.alertGames.mapTo(HashSet()) { it.eventId }
         if (!alerts && picked.isEmpty()) return false
         val now = LiveTvClock.nowMs()
         return (leagueData.value.values + weekData.value.values).any { d ->
             d.events.any { ev ->
                 ev.hasTime && ev.state != GameState.POST && now >= ev.startMs - 5 * MINUTE && now < ev.startMs + 4 * HOUR &&
-                    (ev.id in picked || (alerts && ev.sides.any { f.alertsFor(ev.leagueId, it.team.id) }))
+                    (ev.id in picked || (alerts && ev.sides.any { f.alertsFor(ev.leagueId, it.team.id, leagues) }))
             }
         }
     }
@@ -2346,13 +2347,14 @@ internal object SportsRepository {
     private fun noticeScoring(league: League, before: List<SportsEvent>, after: List<SportsEvent>) {
         val f = follows.value
         val alerts = settings.value.scoringAlerts
+        val leagues = settings.value.leagueAlerts
         val picked = f.alertGames.mapTo(HashSet()) { it.eventId }
         if (!alerts && picked.isEmpty()) return
         val old = before.associateBy { it.id }
         for (ev in after) {
             val prev = old[ev.id] ?: continue
             val chosen = ev.id in picked
-            fun mine(teamId: String) = alerts && f.alertsFor(league.id, teamId)
+            fun mine(teamId: String) = alerts && f.alertsFor(league.id, teamId, leagues)
             // Full time: once, as the game goes from live to finished.
             if (ev.state == GameState.POST && prev.state == GameState.LIVE) {
                 if (ev.hasScore && (chosen || ev.sides.any { mine(it.team.id) })) {
@@ -2364,7 +2366,7 @@ internal object SportsRepository {
             if (ev.state != GameState.LIVE || !ev.hasScore) continue
             if (!prev.hasScore) continue
             for (side in ev.sides) {
-                if (!chosen && !(alerts && f.everyScoreAlertsFor(league, side.team.id))) continue
+                if (!chosen && !(alerts && f.everyScoreAlertsFor(league, side.team.id, leagues))) continue
                 val was = prev.sides.firstOrNull { it.team.id == side.team.id }?.score?.toDoubleOrNull() ?: continue
                 val nowScore = side.score?.toDoubleOrNull() ?: continue
                 if (nowScore > was) SportsLive.alert(SportsAlert(RugbyLive.fix(ev, rugbyLive.value, LiveTvClock.nowMs()), side.team, league))
@@ -2720,7 +2722,7 @@ internal object SportsRepository {
             if (on) f.copy(pins = f.pins + ids.filter { it !in f.pins }, unpinned = f.unpinned - set, setUp = true)
             else f.copy(pins = f.pins.filter { it !in set }, unpinned = f.unpinned + set)
         }
-        added.forEach { id -> SportsCatalog.league(id)?.let { GameAlerts.onFollowed(it.name) } }
+        added.forEach { id -> SportsCatalog.league(id)?.let { GameAlerts.onFollowed(it.name, league = true) } }
     }
 
     /** Following a whole league turns it back on in All Events, if you had turned it off there. */
@@ -2735,7 +2737,7 @@ internal object SportsRepository {
             if (leagueId in f.pins) f.copy(pins = f.pins - leagueId, unpinned = f.unpinned + leagueId)
             else f.copy(pins = f.pins + leagueId, unpinned = f.unpinned - leagueId, setUp = true)
         }
-        if (adding) SportsCatalog.league(leagueId)?.let { GameAlerts.onFollowed(it.name) }
+        if (adding) SportsCatalog.league(leagueId)?.let { GameAlerts.onFollowed(it.name, league = true) }
     }
 
     fun toggleLeague(leagueId: String) {
@@ -2743,7 +2745,7 @@ internal object SportsRepository {
         updateFollows { f ->
             f.copy(leagues = if (leagueId in f.leagues) f.leagues - leagueId else f.leagues + leagueId, setUp = true)
         }
-        if (adding) SportsCatalog.league(leagueId)?.let { GameAlerts.onFollowed(it.name) }
+        if (adding) SportsCatalog.league(leagueId)?.let { GameAlerts.onFollowed(it.name, league = true) }
     }
 
     fun addWord(word: String) {
@@ -2807,11 +2809,11 @@ internal object SportsRepository {
     }
 
     /**
-     * Whether this game's scores come as alerts already: a team or league you follow, with Scoring Alerts on.
+     * Whether this game's scores come as alerts already: a team you follow, with Scoring Alerts on, or a league you follow with its alerts on too.
      * Not for a high-scoring sport's league followed whole (final scores only), so a game there can still be picked.
      */
     fun alertsFromFollows(ev: SportsEvent, f: SportsFollows = follows.value): Boolean =
-        settings.value.scoringAlerts && ((f.followsWholeLeague(ev.leagueId) && SportsCatalog.league(ev.leagueId)?.sport?.leagueAlertsFinalOnly != true) ||
+        settings.value.scoringAlerts && ((settings.value.leagueAlerts && f.followsWholeLeague(ev.leagueId) && SportsCatalog.league(ev.leagueId)?.sport?.leagueAlertsFinalOnly != true) ||
             ev.sides.any { f.followsTeam(ev.leagueId, it.team.id) })
 
     /** "This is the right channel" for [ev]. With [forNetworks], also for every game the same network has from now on. */
@@ -2954,6 +2956,8 @@ object SportsLive {
     val byChannel = MutableStateFlow<Map<String, SportsEvent>>(emptyMap())
     /** Channel key -> the live game on it (with or without a score). */
     val cardByChannel = MutableStateFlow<Map<String, SportsEvent>>(emptyMap())
+    /** The channel and the game of the replay being opened, for its card while it loads. */
+    val replaying = MutableStateFlow<Pair<String, SportsEvent>?>(null)
     /** Channel key to the game picked to watch on it from its game page. */
     val picked = MutableStateFlow<Pair<String, String>?>(null)
     /** Every alert, in turn (several games can score or finish in one update; none is lost). */

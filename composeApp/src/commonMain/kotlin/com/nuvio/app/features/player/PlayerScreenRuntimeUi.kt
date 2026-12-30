@@ -2159,6 +2159,10 @@ private fun BoxScope.RenderPlaybackOverlays(
                 errorMessage == null &&
                 !suppressOpeningOverlay,
             backdropArtwork = background ?: poster,
+            backdropGame = com.nuvio.app.features.livetv.sports.SportsLive.replaying.value
+                ?.takeIf { (channel, _) ->
+                    channel == parentMetaId && com.nuvio.app.features.livetv.player.LiveTvPlayback.isCatchup(activeSourceUrl)
+                }?.second,
             logo = logo,
             title = title,
             onBackWithProgress = { requestBack() },

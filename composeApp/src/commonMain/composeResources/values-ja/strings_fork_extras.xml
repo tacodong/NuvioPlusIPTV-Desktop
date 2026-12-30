@@ -110,7 +110,7 @@
     <string name="livetv_phone_names_description">ロゴの横または下に表示されるチャンネル名です。</string>
     <string name="livetv_phone_numbers">チャンネル番号を表示</string>
     <string name="livetv_phone_numbers_description">ロゴ、名前、番号のうち少なくとも1つはオンのままです。</string>
-    <string name="livetv_player_channels">Channels</string>
+    <string name="livetv_player_channels">チャンネル</string>
     <string name="livetv_player_guide">番組表</string>
     <string name="livetv_now_line">「現在」のラインを表示</string>
     <string name="livetv_now_line_description">番組表で現在時刻を示すライン</string>
@@ -197,7 +197,7 @@
     <string name="livetv_drive_sign_out_description">この端末での同期を停止します。バックアップはGoogle Driveに残ります。</string>
     <string name="livetv_drive_code_instructions">ブラウザで%1$sにアクセスし、下のコードを入力してアクセスを許可してください。</string>
     <string name="livetv_drive_code_waiting">アクセス許可を待っています… この画面は自動で次に進みます。</string>
-    <string name="livetv_field_name">Name</string>
+    <string name="livetv_field_name">名前</string>
     <string name="livetv_field_url">プレイリストURL</string>
     <string name="livetv_field_user_agent">ユーザーエージェント（任意）</string>
     <string name="livetv_field_guide_link">番組表リンク（任意）</string>
@@ -459,15 +459,17 @@
     <string name="livetv_sports_switch_auto">リマインダーから試合を開く</string>
     <string name="livetv_sports_switch_auto_description">リマインダーをタップすると、試合ページを開く代わりに、試合を放送中のチャンネルをすぐに再生します（確実な場合）</string>
     <string name="livetv_sports_scoring_alerts">得点アラート</string>
-    <string name="livetv_sports_scoring_alerts_description">フォロー中のチームが得点したら通知。フォロー中のリーグの得点アラートも届きます。バスケットボールなど得点の多いスポーツのリーグは最終スコアのみです。</string>
+    <string name="livetv_sports_scoring_alerts_description">フォロー中のチームが得点したら通知。</string>
     <string name="livetv_game_alerts">試合アラート</string>
-    <string name="livetv_game_alerts_description">応援チームの試合開始時と得点時に通知。フォロー中のリーグの得点アラートも届きます。</string>
+    <string name="livetv_game_alerts_description">応援チームの試合開始時と得点時に通知。</string>
     <string name="livetv_game_alerts_off">オフ</string>
     <string name="livetv_game_alerts_starting">自分のチームについてリマインドする</string>
     <string name="livetv_game_alerts_starting_description">フォロー中のチームやリーグの各試合前に通知（「リマインド」をタップした試合は常に通知）</string>
     <string name="livetv_game_alerts_how_early">通知タイミング</string>
     <string name="livetv_game_alerts_scores">得点アラート</string>
-    <string name="livetv_game_alerts_scores_description">フォロー中のチームが得点した時と試合終了時に通知し、試合中は画面上部にライブスコアを表示。フォロー中のリーグの得点アラートも届きます。バスケットボールなど得点の多いスポーツのリーグは最終スコアのみです。</string>
+    <string name="livetv_game_alerts_scores_description">フォロー中のチームが得点した時と試合終了時に通知し、試合中は画面上部にライブスコアを表示。</string>
+    <string name="livetv_game_alerts_leagues">フォロー中のリーグのアラート</string>
+    <string name="livetv_game_alerts_leagues_description">自分のチームだけでなく、フォロー中のリーグの全試合の得点アラートが届きます。バスケットボールなど得点の多いスポーツのリーグは最終スコアのみです。</string>
     <string name="livetv_game_alerts_scores_hidden">スコアは非表示です（スポーツ設定）。そのためスコアアラートはありません</string>
     <string name="livetv_game_alerts_blocked">Nuvio + IPTVの通知がオフのため、試合アラートは表示できません。</string>
     <string name="livetv_game_alerts_turn_on">オンにする</string>
@@ -555,7 +557,7 @@
     <string name="livetv_manage">管理</string>
     <string name="livetv_manage_menu">グループとチャンネルを管理</string>
     <string name="livetv_manage_groups">グループ</string>
-    <string name="livetv_manage_channels">Channels</string>
+    <string name="livetv_manage_channels">チャンネル</string>
     <string name="livetv_manage_hint">ハンドルをドラッグして並べ替えます。目アイコンで表示/非表示。グループをタップすると名前を変更できます。</string>
     <string name="livetv_manage_reset_order">順序をリセット</string>
     <string name="livetv_manage_show_all">すべて再表示</string>
