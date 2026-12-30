@@ -349,6 +349,10 @@ internal object LiveTvPlayback {
         return LiveFallback(channel, request)
     }
 
+    /** The group a channel was last opened from (in the guide, the channel list or the player), for channel up and down. */
+    @kotlin.concurrent.Volatile
+    var browsedGroupId: String? = null
+
     /** Set while Live TV is on screen; negative steps go back, positive steps go forward. */
     @kotlin.concurrent.Volatile
     var stepChannel: ((steps: Int) -> Unit)? = null
