@@ -626,6 +626,8 @@ fun NuvioPosterCard(
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     hoverInteractionSource: MutableInteractionSource? = null,
+    /** Drawn in the picture's place (a recorded game's card). */
+    picture: (@Composable () -> Unit)? = null,
 ) {
     val posterCardStyle = rememberPosterCardStyleUiState()
     val tokens = MaterialTheme.nuvio
@@ -678,7 +680,9 @@ fun NuvioPosterCard(
             val posterUrl = imageUrl?.takeIf { it.isNotBlank() }
                 ?: fallbackImageUrl?.takeIf { it.isNotBlank() }
             var posterLoadFailed by remember(posterUrl, fallbackImageUrl) { mutableStateOf(false) }
-            if (posterUrl != null && !posterLoadFailed) {
+            if (picture != null) {
+                picture()
+            } else if (posterUrl != null && !posterLoadFailed) {
                 val platformContext = coil3.compose.LocalPlatformContext.current
                 val hasFallback = !fallbackImageUrl.isNullOrBlank() && fallbackImageUrl != posterUrl
                 val imageModel = remember(posterUrl, fallbackImageUrl, platformContext) {
