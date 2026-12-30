@@ -139,6 +139,7 @@ import com.nuvio.app.features.livetv.reminders.LiveTvReminders
 import com.nuvio.app.features.livetv.calendar.CalendarRepository
 import com.nuvio.app.features.livetv.calendar.CalendarSources
 import com.nuvio.app.features.livetv.model.Reminder
+import com.nuvio.app.features.livetv.player.LiveTvPlayback
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioToastController
@@ -292,6 +293,11 @@ fun LiveTvGuideScreen(
         desktopGuide -> resolveGuideGroup(rememberedGroupId, openSections.map { it.group }, settings.showAllChannelsGroup)
         openSections.isEmpty() -> ChannelGroup.ALL
         else -> compactGroupId.takeUnless { it == ChannelGroup.ALL && !allowAll }
+    }
+    // The player's channel up and down go on in the group you were in here.
+    val playChannel: (LiveChannel, String?) -> Unit = { channel, title ->
+        LiveTvPlayback.browsedGroupId = selectedGroupId
+        onPlayChannel(channel, title)
     }
     fun selectGuideGroup(id: String) {
         val locked = guideGroups.firstOrNull { it.id == id && it.locked }
@@ -717,14 +723,14 @@ fun LiveTvGuideScreen(
                 channels, displayPrograms, state.favoriteKeys, gridStart, gridEnd, now, hScroll, listState,
                 railGroups.takeUnless { searching }.orEmpty(), selectedGroupId, remember(playlists) { playlists.associate { it.id to it.name } },
                 onGroup = ::selectGuideGroup,
-                onPlay = { channel -> onPlayChannel(channel, programs[channel.key]?.firstOrNull { it.isLive(now) }?.title) },
+                onPlay = { channel -> playChannel(channel, programs[channel.key]?.firstOrNull { it.isLive(now) }?.title) },
                 onProgram = { channel, program -> detail = channel to program }, onChannelActions = { channelActions = it },
                 onReplay = onPlayCatchup, modifier = Modifier.weight(1f), emptyMessage = emptyMessage,
                 onViewport = { modernViewport = it }, loadedKeys = cachedPrograms.keys, settings = settings, corner = corner,
             ) } else LiveTvGuideGrid(
                 channels = channels, programs = displayPrograms, favoriteKeys = state.favoriteKeys,
                 gridStart = gridStart, gridEnd = gridEnd, now = now, hScroll = hScroll, listState = listState,
-                wide = wide, onPlay = { channel -> onPlayChannel(channel, programs[channel.key]?.firstOrNull { it.isLive(now) }?.title) },
+                wide = wide, onPlay = { channel -> playChannel(channel, programs[channel.key]?.firstOrNull { it.isLive(now) }?.title) },
                 onProgram = { channel, program -> detail = channel to program },
                 onChannelActions = if (wide) ({ channelActions = it }) else null,
                 modifier = Modifier.weight(1f),
@@ -779,7 +785,7 @@ fun LiveTvGuideScreen(
         val live = programs[channel.key]?.firstOrNull { it.isLive(now) }
         ChannelActionsSheet(
             channel = channel, isFavorite = channel.key in state.favoriteKeys, customGroups = state.customGroups,
-            onDismiss = { channelActions = null }, onPlay = { onPlayChannel(channel, live?.title) },
+            onDismiss = { channelActions = null }, onPlay = { playChannel(channel, live?.title) },
             onWatchFromStart = live?.takeIf { LiveTvCatchup.canWatchFromStart(channel, it, now) }
                 ?.let { program -> { onPlayCatchup(channel, program) } },
         )
@@ -791,7 +797,7 @@ fun LiveTvGuideScreen(
             onDismiss = { detail = null },
             onPlay = {
                 detail = null
-                onPlayChannel(channel, program.title.takeIf { program.eventScheduleEstimatedEnd == null && program.isLive(now) })
+                playChannel(channel, program.title.takeIf { program.eventScheduleEstimatedEnd == null && program.isLive(now) })
             },
             onReplay = if (LiveTvCatchup.isReplayable(channel, program, now)) ({ detail = null; onPlayCatchup(channel, program) }) else null,
             onOpenTitle = onOpenTitle?.let { open -> { type, id, name -> detail = null; open(type, id, name) } },
@@ -802,7 +808,7 @@ fun LiveTvGuideScreen(
     stationToCheck?.let { station ->
         GuideStationChecksDialog(station, onDismiss = { stationToCheck = null }, onPlay = { selected ->
             stationToCheck = null
-            onPlayChannel(selected, programs[selected.key]?.firstOrNull { it.isLive(now) }?.title)
+            playChannel(selected, programs[selected.key]?.firstOrNull { it.isLive(now) }?.title)
         })
     }
 }

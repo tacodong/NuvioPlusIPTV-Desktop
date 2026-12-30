@@ -104,7 +104,9 @@ import com.nuvio.app.features.livetv.sports.SportsAddonSource
 import com.nuvio.app.features.livetv.sports.SportsRepository
 import com.nuvio.app.features.livetv.sports.SportsWatchRules
 import com.nuvio.app.features.livetv.ui.sports.MobileSportsMatchCenter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.livetv_player_channels
@@ -199,8 +201,18 @@ internal fun LiveTvPlayerOverlay(
         ?: sections.firstOrNull { s -> s.channels.any { it.key == currentKey } }
         ?: sections.firstOrNull()
 
-    val adjacent = remember(section, currentKey, banner) {
-        val channels = section?.channels.orEmpty()
+    // What up and down go through. Worked out off the main thread: All channels can be very long.
+    val browsedGroupId = LiveTvPlayback.browsedGroupId
+    val stepping by produceState(emptyList<LiveChannel>(), state, sections, playlistId, currentKey, groupId, browsedGroupId) {
+        value = withContext(Dispatchers.Default) {
+            steppingChannels(currentKey, groupId, browsedGroupId, sections) {
+                state.guideRows(if (playlistId == null) state.visible else state.visible.filter { it.sourceId == playlistId })
+            }
+        }
+    }
+
+    val adjacent = remember(stepping, currentKey, banner) {
+        val channels = stepping
         val index = channels.indexOfFirst { it.key == currentKey }
         buildSet {
             currentKey?.let { add(it) }
@@ -310,12 +322,12 @@ internal fun LiveTvPlayerOverlay(
     LaunchedEffect(panelOpen) { if (panelOpen) goalNote = null }
 
     // Swipes step once; desktop keyboard bursts can skip multiple channels in one tune.
-    val swipeSection by rememberUpdatedState(section)
+    val swipeChannels by rememberUpdatedState(stepping)
     val swipeKey by rememberUpdatedState(currentKey)
     val swipeSwitch by rememberUpdatedState(onSwitch)
     DisposableEffect(enabled, matchCenterOpen) {
         val handler: (Int) -> Unit = handler@{ steps ->
-            val list = swipeSection?.channels ?: return@handler
+            val list = swipeChannels
             if (steps == 0 || list.size < 2) return@handler
             val i = list.indexOfFirst { it.key == swipeKey }
             val index = if (i < 0) {
