@@ -145,6 +145,18 @@ internal actual object OnDemandStore {
             .sortedWith(compareByDescending<VodItem> { it.addedSec }.thenBy { it.uid }).distinctBy { VodTitles.languageKey(it) }
             .drop(offset.coerceAtLeast(0)).take(limit.coerceIn(1, 180)).toList()
 
+    @Synchronized
+    actual fun tidyByUid(kind: VodKind, uids: Collection<String>, providers: Set<String>, excluded: Set<String>): List<VodItem> {
+        val out = ArrayList<VodItem>(uids.size)
+        for (playlist in providers) {
+            val prefix = "${kind.key}:$playlist:"
+            uids.filter { it.startsWith(prefix) }.forEach { uid ->
+                item(playlist, kind, uid.removePrefix(prefix))?.takeIf { tidyAllowed(it, providers, excluded) }?.let { out += it }
+            }
+        }
+        return out.distinctBy { it.uid }
+    }
+
     private fun tidyAdult(item: VodItem, kind: VodKind, providers: Set<String>, excluded: Set<String>) =
         item.kind == kind && item.playlistId in providers && "${item.kind.key}:${item.playlistId}:${item.categoryId}" !in excluded && isAdult(item)
 

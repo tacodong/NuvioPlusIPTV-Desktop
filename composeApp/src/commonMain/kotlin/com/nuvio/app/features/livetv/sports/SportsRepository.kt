@@ -504,7 +504,7 @@ internal object SportsRepository {
         val picked = f.alertGames.mapTo(HashSet()) { it.eventId }.apply { f.reminders.mapTo(this) { it.eventId } }
         SportsAddonAhead.pick(
             events.value, LiveTvClock.nowMs(),
-            mine = { it.id in picked || SportsLiveWatch.isMine(it, f) },
+            mine = { it.id in picked || SportsLiveWatch.isMine(it, f, leagues = true) },
             lookedAt = { lookedAt[lookKey(it)] },
         ).forEach(::lookAhead)
     }
