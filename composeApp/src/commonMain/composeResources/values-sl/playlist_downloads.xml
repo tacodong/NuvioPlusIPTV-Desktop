@@ -20,4 +20,5 @@
     <string name="playlist_download_size_exact">Velikost · %1$s</string>
     <string name="playlist_download_size_estimate">Ocenjena velikost · %1$s</string>
     <string name="playlist_download_size_unavailable">Velikost ni na voljo</string>
+    <string name="playlist_download_remove_not_connected">Ta pogon ni priključen. Naslov bo odstranjen z vašega seznama. Če je datoteka še vedno na pogonu, bo tam tudi ostala.</string>
 </resources>

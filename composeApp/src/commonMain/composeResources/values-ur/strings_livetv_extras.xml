@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livetv_add_favorite_group">پسندیدہ گروپس میں شامل کریں</string>
+    <string name="livetv_action_hide_group">گروپ چھپائیں</string>
     <string name="livetv_remove_favorite_group">پسندیدہ گروپس سے ہٹائیں</string>
     <string name="livetv_show_on_profiles">پروفائلز پر دکھائیں</string>
     <string name="livetv_show_on_profiles_value">پروفائلز پر دکھائیں: %1$s</string>

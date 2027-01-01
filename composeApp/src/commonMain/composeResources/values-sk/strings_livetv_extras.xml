@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livetv_add_favorite_group">Pridať do obľúbených skupín</string>
+    <string name="livetv_action_hide_group">Skryť skupinu</string>
     <string name="livetv_remove_favorite_group">Odstrániť z obľúbených skupín</string>
     <string name="livetv_show_on_profiles">Zobraziť na profiloch</string>
     <string name="livetv_show_on_profiles_value">Zobraziť na profiloch: %1$s</string>

@@ -53,6 +53,11 @@ internal object SyncParts {
     private val SPORTS_KEYS = setOf(LiveTvKeys.sports, LiveTvKeys.sportsMine)
     /** The Home rows and the "add the playlist's name" choice for them (shared with TVs). */
     private val HOME_ROWS_KEYS = setOf(LiveTvKeys.homeRows, LiveTvKeys.homeRowPlaylistNames)
+    /** Counted as looks until Dec 31, but they are about how you use the app, so phones and TVs have one choice. */
+    private val FORMER_LOOKS = setOf(
+        LiveTvKeys.clock24, LiveTvKeys.showFavGroup, LiveTvKeys.showRecentGroup, LiveTvKeys.showAllGroup,
+        LiveTvKeys.groupPlaylistHeadings, LiveTvKeys.showEpisodeNumbers, LiveTvKeys.showInSearch,
+    )
     /**
      * What Live TV opens on, how it buffers, how channels are named and numbered, and whether NuTube and Music
      * are on. TVs saved these before phones shared them, so the first time the saved choice is used instead of
@@ -63,10 +68,18 @@ internal object SyncParts {
         LiveTvKeys.videosEnabled, LiveTvKeys.musicEnabled, LiveTvKeys.musicWhileBrowsing, LiveTvKeys.musicBackgroundPlay,
         LiveTvKeys.cleanChannelNames, LiveTvKeys.sequentialNumbers,
         LiveTvKeys.playlistRefresh, LiveTvKeys.epgRefresh,
-    )
+    ) + FORMER_LOOKS
 
     /** Saved on the phone and in the setup, without ever having been compared: the setup's choice is used. */
     fun setupWinsFirst(key: String): Boolean = key.replace(PROFILE_SUFFIX, "") in NEWLY_SHARED || SharingTransfer.isTvWire(key)
+
+    /**
+     * The last agreed setup, without what older versions could keep in it for [FORMER_LOOKS]: that was the TV's
+     * value, never this phone's, so this phone's would look like a fresh edit. Until one sync has finished.
+     */
+    fun withoutFormerLooks(base: JsonObject): JsonObject = if (store.getBoolean(LOOKS_MET, false)) base else
+        JsonObject(base.filterKeys { it.removeSuffix("_all").replace(PROFILE_SUFFIX, "") !in FORMER_LOOKS })
+    fun formerLooksMet() = store.putBoolean(LOOKS_MET, true)
 
     /** Look settings that phones and TVs have always had one choice for. */
     private val SHARED_LOOK = setOf(LiveTvKeys.showQualityBadges, LiveTvKeys.sportsInSidebar)
@@ -249,4 +262,5 @@ internal object SyncParts {
     private const val FRESH = "sync_part_fresh_"
     private const val BEHAVIOR_SEEN = "sync_part_behavior_seen"
     private const val HOME_ROWS_SEEN = "sync_part_home_rows_seen"
+    private const val LOOKS_MET = "sync_former_looks_met"
 }

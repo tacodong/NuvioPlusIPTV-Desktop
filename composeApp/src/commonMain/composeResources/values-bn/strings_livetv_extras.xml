@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livetv_add_favorite_group">প্রিয় গ্রুপে যোগ করুন</string>
+    <string name="livetv_action_hide_group">গ্রুপ লুকান</string>
     <string name="livetv_remove_favorite_group">প্রিয় গ্রুপ থেকে সরান</string>
     <string name="livetv_show_on_profiles">প্রোফাইলে দেখান</string>
     <string name="livetv_show_on_profiles_value">প্রোফাইলে দেখান: %1$s</string>

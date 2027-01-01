@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livetv_add_favorite_group">お気に入りグループに追加</string>
+    <string name="livetv_action_hide_group">グループを非表示</string>
     <string name="livetv_remove_favorite_group">お気に入りグループから削除</string>
     <string name="livetv_show_on_profiles">プロフィールに表示</string>
     <string name="livetv_show_on_profiles_value">プロフィールに表示: %1$s</string>

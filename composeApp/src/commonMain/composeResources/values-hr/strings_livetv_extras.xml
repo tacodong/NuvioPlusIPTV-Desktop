@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livetv_add_favorite_group">Dodajte u omiljene grupe</string>
+    <string name="livetv_action_hide_group">Sakrijte grupu</string>
     <string name="livetv_remove_favorite_group">Ukloni iz omiljenih grupa</string>
     <string name="livetv_show_on_profiles">Prikaži na profilima</string>
     <string name="livetv_show_on_profiles_value">Prikaži na profilima: %1$s</string>

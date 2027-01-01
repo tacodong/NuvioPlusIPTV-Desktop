@@ -96,7 +96,7 @@ class PlaylistFolderDownloadTest {
         }
     }
 
-    @Test fun deleteWhileDriveIsDisconnectedKeepsLibraryEntryForReconnect(): Unit = runBlocking {
+    @Test fun deleteWhileDriveIsDisconnectedOnlyLeavesTheList(): Unit = runBlocking {
         val scheduler = DownloadsPlatformDownloader.scheduler(context)
         DownloadsStorage.initialize(context)
         MockWebServer().use { server ->
@@ -111,21 +111,19 @@ class PlaylistFolderDownloadTest {
             // As after an app restart: the saved list is read again.
             DownloadsRepository.clearLocalState()
             DownloadsRepository.ensureLoaded()
+            assertEquals(saved.id, DownloadsRepository.uiState.value.items.single().id)
 
             provider.mounted = false
             assertNull(DownloadsRepository.playableLocalFileUri(saved))
-            assertFalse(DownloadsRepository.cancelDownload(saved.id))
-            // As after an app restart: the saved list is read again.
+            assertTrue(DownloadsPlatformDownloader.folderMissing(folder.treeUri))
+            assertTrue(DownloadsRepository.cancelDownload(saved.id))
             DownloadsRepository.clearLocalState()
             DownloadsRepository.ensureLoaded()
-            assertEquals(saved, DownloadsRepository.uiState.value.items.single())
+            assertTrue(DownloadsRepository.uiState.value.items.isEmpty())
 
             provider.mounted = true
-            val uri = Uri.parse(assertNotNull(DownloadsRepository.playableLocalFileUri(saved)))
-            assertContentEquals(video, context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
-            assertTrue(DownloadsRepository.cancelDownload(saved.id))
-            assertTrue(DownloadsRepository.uiState.value.items.isEmpty())
-            assertFalse(File(provider.directory, item.fileName).exists())
+            assertFalse(DownloadsPlatformDownloader.folderMissing(folder.treeUri))
+            assertTrue(File(provider.directory, item.fileName).exists())
         }
     }
 

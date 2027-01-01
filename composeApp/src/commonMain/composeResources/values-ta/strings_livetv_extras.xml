@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livetv_add_favorite_group">விருப்பக் குழுக்களில் சேர்</string>
+    <string name="livetv_action_hide_group">குழுவை மறை</string>
     <string name="livetv_remove_favorite_group">விருப்பக் குழுக்களிலிருந்து அகற்று</string>
     <string name="livetv_show_on_profiles">சுயவிவரங்களில் காட்டவும்</string>
     <string name="livetv_show_on_profiles_value">சுயவிவரங்களில் காட்டவும்: %1$s</string>

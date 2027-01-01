@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livetv_add_favorite_group">Dodaj do ulubionych grup</string>
+    <string name="livetv_action_hide_group">Ukryj grupę</string>
     <string name="livetv_remove_favorite_group">Usuń z ulubionych grup</string>
     <string name="livetv_show_on_profiles">Pokaż w profilach</string>
     <string name="livetv_show_on_profiles_value">Pokaż w profilach: %1$s</string>
