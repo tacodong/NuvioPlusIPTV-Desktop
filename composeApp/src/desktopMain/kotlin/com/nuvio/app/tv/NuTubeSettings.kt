@@ -96,12 +96,12 @@ internal class NuTubeSettings(private val store: DesktopStorage.Store) {
         volumeOffsetDb = next
     }
     var playbackSpeed by mutableFloatStateOf(
-        store.rawGet("playback_speed")?.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.25f..2.0f } ?: 1.0f,
+        store.rawGet("playback_speed")?.toFloatOrNull()?.takeIf { it.isFinite() && it in speedChoices.first()..speedChoices.last() } ?: 1.0f,
     )
         private set
     fun updatePlaybackSpeed(value: Float) {
         if (!value.isFinite()) return
-        val next = value.coerceIn(0.25f, 2.0f)
+        val next = value.coerceIn(speedChoices.first(), speedChoices.last())
         put("playback_speed", next.toString())
         playbackSpeed = next
     }
@@ -319,7 +319,7 @@ internal class NuTubeSettings(private val store: DesktopStorage.Store) {
     companion object {
         val codecChoices = listOf("auto", "avc", "vp9", "av1")
         val qualityChoices = listOf(0, 360, 480, 720, 1080, 1440, 2160)
-        val speedChoices = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+        val speedChoices = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f)
         val compatibilityChoices = listOf("auto", "on", "off")
         private val profiles = mutableMapOf<String, NuTubeSettings>()
 

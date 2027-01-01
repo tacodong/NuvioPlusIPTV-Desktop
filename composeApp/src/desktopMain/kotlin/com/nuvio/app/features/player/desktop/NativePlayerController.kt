@@ -1939,6 +1939,8 @@ private fun PlayerControlsState.toControlsJson(
         append(',')
         appendJsonField("speedPanelTitle", speedPanelTitle)
         append(',')
+        appendJsonField("fastSpeeds", fastSpeeds)
+        append(',')
         appendJsonField("audioTracksPanelTitle", audioTracksPanelTitle)
         append(',')
         appendJsonField("noAudioTracksLabel", noAudioTracksLabel)

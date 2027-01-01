@@ -212,6 +212,8 @@ data class PlayerControlsState(
     val p2pConsentEnableLabel: String = "Enable P2P",
     val p2pConsentCancelLabel: String = "Cancel",
     val speedPanelTitle: String = "Playback Speed",
+    /** Adds 2.5x and 3x to the speed panel, for NuTube. */
+    val fastSpeeds: Boolean = false,
     val audioTracksPanelTitle: String = "Audio Tracks",
     val noAudioTracksLabel: String = "No audio tracks available",
     val subtitlesPanelTitle: String = "Subtitles",

@@ -50,6 +50,15 @@ class ControlsJsonTextTest {
     }
 
     @Test
+    fun fastSpeedsReachTheSpeedPanelOnlyWhenAsked() {
+        fun fastSpeeds(state: PlayerControlsState) =
+            decodeAsBridge(state.toControlsJson(isFullscreen = false, onImageReady = {}))
+                .getValue("fastSpeeds").jsonPrimitive.content
+        assertEquals("false", fastSpeeds(PlayerControlsState()))
+        assertEquals("true", fastSpeeds(PlayerControlsState(fastSpeeds = true)))
+    }
+
+    @Test
     fun validTextIsNotChanged() {
         val text = "Ação 🎬 🇵🇹"
         assertSame(text, text.replaceLoneSurrogates())

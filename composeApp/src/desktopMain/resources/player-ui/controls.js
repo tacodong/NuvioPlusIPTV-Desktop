@@ -1216,7 +1216,7 @@ const appendEmptyTrackState = (container, label) => {
   container.appendChild(empty);
 };
 
-const speedOptions = [
+const baseSpeedOptions = [
   { value: 0.25, label: "0.25x" },
   { value: 0.5, label: "0.5x" },
   { value: 0.75, label: "0.75x" },
@@ -1226,6 +1226,17 @@ const speedOptions = [
   { value: 1.75, label: "1.75x" },
   { value: 2.0, label: "2x" },
 ];
+const fastSpeedOptions = [
+  { value: 2.5, label: "2.5x" },
+  { value: 3.0, label: "3x" },
+];
+const currentSpeedOptions = () => state.fastSpeeds ? baseSpeedOptions.concat(fastSpeedOptions) : baseSpeedOptions;
+// By number: NuTube labels its speeds "2.0x" and other players "2x".
+const currentSpeedIndex = (options) => {
+  if (pendingSpeedIndex !== null) return pendingSpeedIndex;
+  const speed = parseFloat(state.playbackSpeedLabel || "1x") || 1.0;
+  return options.findIndex(o => Math.abs(o.value - speed) < 0.05);
+};
 
 const renderSpeedOptionList = () => {
   if (!speedOptionList) return;
@@ -1237,7 +1248,7 @@ const renderSpeedOptionList = () => {
   const currentSpeedStr = String(state.playbackSpeedLabel || "1x");
   const currentSpeedNum = parseFloat(currentSpeedStr.replace("x", "")) || 1.0;
 
-  speedOptions.forEach(opt => {
+  currentSpeedOptions().forEach(opt => {
     const isSelected = Math.abs(currentSpeedNum - opt.value) < 0.05;
     const row = document.createElement("button");
     row.type = "button";
@@ -4483,8 +4494,8 @@ document.addEventListener("keydown", event => {
 
   if (activeModal === "speed" && (event.code === "ArrowUp" || event.code === "ArrowDown")) {
     event.preventDefault();
-    const currentSpeedStr = String(state.playbackSpeedLabel || "1x");
-    let currentIndex = pendingSpeedIndex !== null ? pendingSpeedIndex : speedOptions.findIndex(o => currentSpeedStr.startsWith(o.label.split(" ")[0]));
+    const speedOptions = currentSpeedOptions();
+    let currentIndex = currentSpeedIndex(speedOptions);
     if (currentIndex >= 0) {
       if (event.code === "ArrowUp") {
         currentIndex = currentIndex > 0 ? currentIndex - 1 : speedOptions.length - 1;
@@ -4689,8 +4700,8 @@ document.addEventListener("keydown", event => {
   }
   if (event.shiftKey && event.code === "Comma") {
     event.preventDefault();
-    const currentSpeedStr = String(state.playbackSpeedLabel || "1x");
-    let currentIndex = pendingSpeedIndex !== null ? pendingSpeedIndex : speedOptions.findIndex(o => currentSpeedStr.startsWith(o.label.split(" ")[0]));
+    const speedOptions = currentSpeedOptions();
+    let currentIndex = currentSpeedIndex(speedOptions);
     if (currentIndex > 0) {
       pendingSpeedIndex = currentIndex - 1;
       window.clearTimeout(pendingSpeedTimer);
@@ -4702,8 +4713,8 @@ document.addEventListener("keydown", event => {
   }
   if (event.shiftKey && event.code === "Period") {
     event.preventDefault();
-    const currentSpeedStr = String(state.playbackSpeedLabel || "1x");
-    let currentIndex = pendingSpeedIndex !== null ? pendingSpeedIndex : speedOptions.findIndex(o => currentSpeedStr.startsWith(o.label.split(" ")[0]));
+    const speedOptions = currentSpeedOptions();
+    let currentIndex = currentSpeedIndex(speedOptions);
     if (currentIndex >= 0 && currentIndex < speedOptions.length - 1) {
       pendingSpeedIndex = currentIndex + 1;
       window.clearTimeout(pendingSpeedTimer);
@@ -4715,7 +4726,7 @@ document.addEventListener("keydown", event => {
   }
   if (event.code === "Slash") {
     event.preventDefault();
-    pendingSpeedIndex = speedOptions.findIndex(o => o.value === 1.0);
+    pendingSpeedIndex = baseSpeedOptions.findIndex(o => o.value === 1.0);
     window.clearTimeout(pendingSpeedTimer);
     pendingSpeedTimer = window.setTimeout(() => pendingSpeedIndex = null, 1000);
     queueSettingToast("speed");
