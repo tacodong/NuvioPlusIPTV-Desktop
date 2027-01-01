@@ -31,7 +31,8 @@ class LinuxFileChooserTest {
     fun startBus() {
         assumeTrue(System.getProperty("os.name").contains("linux", ignoreCase = true))
         assumeTrue(File("/usr/bin/dbus-daemon").canExecute())
-        directory = File("build/tmp/portal-test-${System.nanoTime()}").absoluteFile.apply { mkdirs() }
+        // Linux allows 107 characters for a socket path, which a long checkout path can exceed.
+        directory = Files.createTempDirectory("portal-test").toFile()
         address = "unix:path=${directory.absolutePath}/bus"
         val config = File(directory, "bus.conf").apply {
             writeText(
