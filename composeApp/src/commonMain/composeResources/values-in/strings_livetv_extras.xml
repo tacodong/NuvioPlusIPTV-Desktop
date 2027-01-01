@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livetv_add_favorite_group">Tambahkan ke grup favorit</string>
+    <string name="livetv_action_hide_group">Sembunyikan grup</string>
     <string name="livetv_remove_favorite_group">Hapus dari grup favorit</string>
     <string name="livetv_show_on_profiles">Tampilkan di Profil</string>
     <string name="livetv_show_on_profiles_value">Tampilkan di Profil: %1$s</string>

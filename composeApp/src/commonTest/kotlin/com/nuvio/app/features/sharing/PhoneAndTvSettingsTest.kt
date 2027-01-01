@@ -108,5 +108,20 @@ class PhoneAndTvSettingsTest {
         }
     }
 
+    @Test fun clockGroupsHeadingsEpisodeNumbersAndSearchCross() {
+        install()
+        for (key in listOf("clock_24h", "show_favorites_group", "show_recent_group", "show_all_group",
+            "group_playlist_headings", "show_episode_numbers", "show_in_search")) {
+            val phone = setup(key to on); val tv = setup(key to off)
+            assertEquals(phone, SyncParts.strip(phone), key)
+            assertTrue("_tv_" in SharingTransfer.wire(field("live/$key"), 1), key)
+            // The first time the saved choice stays, later the side that changed it wins.
+            assertEquals(tv, LiveTvDriveSync.merge(null, phone, tv, false, emptySet()), key)
+            assertEquals(tv + ("x" to on), LiveTvDriveSync.merge(setup("x" to on), JsonObject(phone + ("x" to on)), JsonObject(tv + ("x" to on)), false, emptySet()), key)
+            assertEquals(phone, LiveTvDriveSync.merge(tv, phone, tv, false, emptySet()), key)
+        }
+        assertTrue(SyncParts.strip(setup("show_channel_numbers" to on)).isEmpty())
+    }
+
     private companion object { const val FAVORITES = "settings_share_v1_tv_p1/live/favorites" }
 }

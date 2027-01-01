@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livetv_add_favorite_group">Legg til i favorittgrupper</string>
+    <string name="livetv_action_hide_group">Skjul gruppe</string>
     <string name="livetv_remove_favorite_group">Fjern fra favorittgrupper</string>
     <string name="livetv_show_on_profiles">Vis på profiler</string>
     <string name="livetv_show_on_profiles_value">Vis på profiler: %1$s</string>

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livetv_add_favorite_group">Dodaj v priljubljene skupine</string>
+    <string name="livetv_action_hide_group">Skrij skupino</string>
     <string name="livetv_remove_favorite_group">Odstrani iz priljubljenih skupin</string>
     <string name="livetv_show_on_this_profile">Prikaži v tem profilu</string>
     <string name="livetv_vod_hide_non_english">Skrij naslove, ki niso v angleščini</string>

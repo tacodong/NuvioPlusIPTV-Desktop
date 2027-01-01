@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livetv_add_favorite_group">Toevoegen aan favoriete groepen</string>
+    <string name="livetv_action_hide_group">Groep verbergen</string>
     <string name="livetv_remove_favorite_group">Verwijderen uit favoriete groepen</string>
     <string name="livetv_show_on_profiles">Tonen op profielen</string>
     <string name="livetv_show_on_profiles_value">Tonen op profielen: %1$s</string>

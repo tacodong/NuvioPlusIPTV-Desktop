@@ -26,14 +26,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.nuvio.app.features.livetv.calendar.CalendarBellHost
 import com.nuvio.app.features.livetv.calendar.CalendarRepository
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +53,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -92,11 +94,33 @@ val LocalDetailDownloadAction = staticCompositionLocalOf<DetailDownloadAction?> 
 
 data class DetailSecondaryAction(
     val label: String,
-    val icon: ImageVector,
+    val icon: Painter,
+    val iconSize: Dp = 24.dp,
     val isActive: Boolean = false,
     val onClick: () -> Unit = {},
     val onLongClick: (() -> Unit)? = null,
 )
+
+// The desktop hero still supplies vector icons at its original size.
+@Composable
+internal fun DetailSecondaryAction(
+    label: String,
+    icon: ImageVector,
+    isActive: Boolean = false,
+    onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
+): DetailSecondaryAction = DetailSecondaryAction(
+    label = label,
+    icon = rememberVectorPainter(icon),
+    iconSize = 21.dp,
+    isActive = isActive,
+    onClick = onClick,
+    onLongClick = onLongClick,
+)
+
+@Composable
+internal fun libraryActionPainter(isSaved: Boolean): Painter =
+    if (isSaved) rememberVectorPainter(Icons.Default.Bookmark) else appIconPainter(AppIconResource.LibraryAddPlus)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -184,9 +208,7 @@ fun DetailActionButtons(
             if (pinnedAction != null) {
                 Spacer(modifier = Modifier.width(12.dp))
                 DetailIconAction(
-                    label = pinnedAction.label,
-                    icon = pinnedAction.icon,
-                    active = pinnedAction.isActive,
+                    action = pinnedAction,
                     progress = 1f,
                     size = iconButtonSize,
                     onClick = {
@@ -210,9 +232,7 @@ fun DetailActionButtons(
                     ) {
                         if (actionsExpanded || menuProgress > 0.01f) {
                             DetailIconAction(
-                                label = action.label,
-                                icon = action.icon,
-                                active = action.isActive,
+                                action = action,
                                 progress = menuProgress,
                                 size = iconButtonSize,
                                 onClick = {
@@ -299,7 +319,7 @@ fun DetailActions(
     val shuffleAction = onShuffleClick?.let { onClick ->
         DetailSecondaryAction(
             label = stringResource(if (shuffleEnabled) Res.string.shuffle_stop else Res.string.random_episode_title),
-            icon = Icons.Default.Shuffle,
+            icon = rememberVectorPainter(if (shuffleEnabled) Icons.Default.Stop else Icons.Default.Shuffle),
             isActive = shuffleEnabled,
             onClick = onClick,
         )
@@ -319,7 +339,7 @@ fun DetailActions(
             add(
                 DetailSecondaryAction(
                     label = stringResource(if (isWatched) Res.string.hero_mark_unwatched else Res.string.hero_mark_watched),
-                    icon = if (isWatched) Icons.Default.CheckCircle else Icons.Default.CheckCircleOutline,
+                    icon = rememberVectorPainter(if (isWatched) Icons.Default.Visibility else Icons.Default.VisibilityOff),
                     isActive = isWatched,
                     onClick = onWatchedClick,
                 ),
@@ -328,7 +348,8 @@ fun DetailActions(
             add(
                 DetailSecondaryAction(
                     label = stringResource(if (isSaved) Res.string.hero_remove_from_library else Res.string.hero_add_to_library),
-                    icon = if (isSaved) Icons.Default.Bookmark else Icons.Default.Add,
+                    icon = libraryActionPainter(isSaved),
+                    iconSize = if (isSaved) 24.dp else 22.dp,
                     isActive = isSaved,
                     onClick = onSaveClick,
                     onLongClick = onSaveLongClick,
@@ -340,7 +361,7 @@ fun DetailActions(
                         label = stringResource(
                             if (download.isSeries) Res.string.home_download_episodes else Res.string.home_download_movie,
                         ),
-                        icon = Icons.Default.Download,
+                        icon = rememberVectorPainter(Icons.Default.Download),
                         onClick = download.onClick,
                     ),
                 )
@@ -349,7 +370,7 @@ fun DetailActions(
                 add(
                     DetailSecondaryAction(
                         label = if (bellOn) "Stop following on Calendar" else "Follow on Calendar",
-                        icon = Icons.Default.Notifications,
+                        icon = rememberVectorPainter(Icons.Default.Notifications),
                         isActive = bellOn,
                         onClick = { CalendarRepository.toggleBell(t.id, t.type, t.name, t.poster, t.background, t.imdb) },
                     ),
@@ -362,7 +383,6 @@ fun DetailActions(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DetailIconAction(
     label: String,
@@ -374,7 +394,27 @@ internal fun DetailIconAction(
     size: Dp,
     onLongClick: (() -> Unit)? = null,
 ) {
-    ActionTooltip(label) {
+    DetailIconAction(
+        action = DetailSecondaryAction(label, icon, active, onClick, onLongClick),
+        progress = progress,
+        onClick = onClick,
+        modifier = modifier,
+        size = size,
+        onLongClick = onLongClick,
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DetailIconAction(
+    action: DetailSecondaryAction,
+    progress: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp,
+    onLongClick: (() -> Unit)? = null,
+) {
+    ActionTooltip(action.label) {
         Surface(
             modifier = modifier.graphicsLayer {
                 alpha = progress
@@ -382,12 +422,12 @@ internal fun DetailIconAction(
                 scaleY = 0.86f + (0.14f * progress)
             },
             shape = CircleShape,
-            color = if (active) {
+            color = if (action.isActive) {
                 MaterialTheme.colorScheme.onBackground
             } else {
                 backdropControlColor(MaterialTheme.colorScheme.surfaceVariant)
             },
-            contentColor = if (active) {
+            contentColor = if (action.isActive) {
                 MaterialTheme.colorScheme.background
             } else {
                 MaterialTheme.colorScheme.onSurface
@@ -407,9 +447,9 @@ internal fun DetailIconAction(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    modifier = Modifier.size(21.dp),
+                    painter = action.icon,
+                    contentDescription = action.label,
+                    modifier = Modifier.size(action.iconSize),
                 )
             }
         }

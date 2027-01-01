@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livetv_add_favorite_group">Hozzáadás a kedvenc csoportokhoz</string>
+    <string name="livetv_action_hide_group">Csoport elrejtése</string>
     <string name="livetv_remove_favorite_group">Eltávolítás a kedvenc csoportokból</string>
     <string name="livetv_show_on_profiles">Mutatás a profilokon</string>
     <string name="livetv_show_on_profiles_value">Mutatás a profilokon: %1$s</string>

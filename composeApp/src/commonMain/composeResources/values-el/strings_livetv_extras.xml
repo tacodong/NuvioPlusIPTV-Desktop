@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livetv_add_favorite_group">Προσθήκη στις αγαπημένες ομάδες</string>
+    <string name="livetv_action_hide_group">Απόκρυψη ομάδας</string>
     <string name="livetv_remove_favorite_group">Αφαίρεση από τις αγαπημένες ομάδες</string>
     <string name="livetv_show_on_profiles">Εμφάνιση στα προφίλ</string>
     <string name="livetv_show_on_profiles_value">Εμφάνιση σε προφίλ: %1$s</string>
