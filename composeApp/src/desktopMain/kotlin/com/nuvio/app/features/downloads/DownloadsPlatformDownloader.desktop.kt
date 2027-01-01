@@ -127,6 +127,12 @@ internal actual object DownloadsPlatformDownloader {
         return runCatching { file.delete() }.getOrDefault(false)
     }
 
+    actual fun folderMissing(treeUri: String): Boolean =
+        treeUri.toLocalFileOrNull()?.let { it.isDirectory && it.canRead() } != true
+
+    actual fun folderFileMissing(localFileUri: String?): Boolean =
+        localFileUri?.toLocalFileOrNull()?.let { it.isFile && it.canRead() } != true
+
     actual fun removePartialFile(destinationFileName: String): Boolean {
         val tempFile = File(downloadsDir, "$destinationFileName.part")
         if (!tempFile.exists()) return true
