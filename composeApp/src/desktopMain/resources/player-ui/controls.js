@@ -1226,6 +1226,10 @@ const speedOptions = [
   { value: 1.75, label: "1.75x" },
   { value: 2.0, label: "2x" },
 ];
+const fastSpeedOptions = [
+  { value: 2.5, label: "2.5x" },
+  { value: 3.0, label: "3x" },
+];
 
 const renderSpeedOptionList = () => {
   if (!speedOptionList) return;
@@ -1237,7 +1241,8 @@ const renderSpeedOptionList = () => {
   const currentSpeedStr = String(state.playbackSpeedLabel || "1x");
   const currentSpeedNum = parseFloat(currentSpeedStr.replace("x", "")) || 1.0;
 
-  speedOptions.forEach(opt => {
+  const options = state.fastSpeeds ? speedOptions.concat(fastSpeedOptions) : speedOptions;
+  options.forEach(opt => {
     const isSelected = Math.abs(currentSpeedNum - opt.value) < 0.05;
     const row = document.createElement("button");
     row.type = "button";

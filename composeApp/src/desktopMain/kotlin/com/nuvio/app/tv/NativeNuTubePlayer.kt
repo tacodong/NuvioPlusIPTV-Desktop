@@ -269,6 +269,7 @@ internal fun NativeNuTubePlayer(
             durationMs = snapshot.durationMs, positionMs = snapshot.positionMs,
             bufferedPositionMs = snapshot.bufferedPositionMs,
             resizeModeLabel = resize.name, playbackSpeedLabel = "${snapshot.playbackSpeed}x",
+            fastSpeeds = musicAddonProfile == null,
             subtitleLanguageItems = languages, subtitleOptionItems = subtitleOptions,
             selectedSubtitleLanguageKey = selectedSubtitle?.languageKey ?: "__off__",
             selectedSubtitleOptionId = selectedSubtitle?.id.orEmpty(),
@@ -331,7 +332,7 @@ internal fun NativeNuTubePlayer(
                     when (type) {
                         "toggleFullscreen" -> { toggleDesktopAppFullscreen(); true }
                         "setPlaybackSpeed" -> {
-                            val speed = value.toFloat().coerceIn(0.25f, 2.0f)
+                            val speed = value.toFloat().coerceIn(NuTubeSettings.speedChoices.first(), NuTubeSettings.speedChoices.last())
                             controller?.setPlaybackSpeed(speed)
                             sponsorSettings?.updatePlaybackSpeed(speed)
                             true

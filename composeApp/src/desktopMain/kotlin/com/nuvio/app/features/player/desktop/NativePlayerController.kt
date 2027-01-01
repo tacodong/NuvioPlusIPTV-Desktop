@@ -1938,6 +1938,7 @@ private fun PlayerControlsState.toControlsJson(
         appendJsonField("p2pConsentCancelLabel", p2pConsentCancelLabel)
         append(',')
         appendJsonField("speedPanelTitle", speedPanelTitle)
+        appendJsonField("fastSpeeds", fastSpeeds)
         append(',')
         appendJsonField("audioTracksPanelTitle", audioTracksPanelTitle)
         append(',')

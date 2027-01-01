@@ -250,6 +250,15 @@ class NuTubeParityTest {
         assertEquals("", settings.region)
     }
 
+    @Test fun fastSpeedsAreKeptForTheNextVideo() = withStores { store ->
+        for (speed in listOf(2.5f, 3f)) {
+            NuTubeSettings(store("speeds")).updatePlaybackSpeed(speed)
+            assertEquals(speed, NuTubeSettings(store("speeds")).playbackSpeed)
+        }
+        NuTubeSettings(store("speeds")).updatePlaybackSpeed(5f)
+        assertEquals(3f, NuTubeSettings(store("speeds")).playbackSpeed)
+    }
+
     @Test fun tvParityDefaultsSpeedCompatibilityPinnedPlaylistsAndChatPersist() = withStores { store ->
         val settings = NuTubeSettings(store("parity"))
         assertTrue(settings.deArrowTitles)
