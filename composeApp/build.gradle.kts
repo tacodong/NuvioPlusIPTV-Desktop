@@ -1,5 +1,7 @@
+import org.gradle.api.Action
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.Task
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
@@ -16,7 +18,9 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.jvm.tasks.Jar
 import org.gradle.language.jvm.tasks.ProcessResources
 import org.gradle.process.ExecOperations
+import org.jetbrains.compose.desktop.application.dsl.AotMode
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -32,6 +36,10 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.Properties
+import java.util.jar.Manifest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 
 // Fails the build when one language defines the same text name in two files (e.g. Nuvio's strings.xml
@@ -1212,7 +1220,7 @@ val prepareMacosPlayerAppResources = tasks.register<Sync>("prepareMacosPlayerApp
         include("*.dylib")
     }
     from(layout.projectDirectory.file("src/desktopMain/native/macos/engine/libnuvio_engine.dylib"))
-    // Packaging signs executable resources with the app, as notarization requires.
+    // PrepareMacosBundledPrograms makes it executable again in the packaged app.
     from(downloadUsenetEngine) {
         filePermissions { unix("rwxr-xr-x") }
     }
@@ -1243,20 +1251,45 @@ val prepareMacosVpnTools = tasks.register<Sync>("prepareMacosVpnTools") {
 }
 prepareMacosPlayerAppResources.configure { dependsOn(prepareMacosVpnTools) }
 
-// Packaging copies resources without their execute permission, and macOS then refuses to start them.
-// The permission is not part of the signature, so it can be restored on the signed app.
-if (isMacHost) {
-    tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }.configureEach {
-        val apps = layout.buildDirectory.dir("compose/binaries/${if ("Release" in name) "main-release" else "main"}/app")
-        doLast {
-            val programs = apps.get().asFile.listFiles { file -> file.extension == "app" }.orEmpty().flatMap { app ->
-                listOf("vpn-tools/nuvio-wireguard", "vpn-tools/nuvio-openvpn2", "native/macos/nuvio-usenet")
-                    .map { app.resolve("Contents/app/resources/$it") }.filter(File::isFile)
-            }
-            check(programs.isNotEmpty()) { "No bundled programs found in ${apps.get().asFile}" }
-            programs.forEach { check(it.setExecutable(true, false)) { "Could not make $it executable" } }
+/**
+ * Compose drops execute permissions when copying resources and skips those programs when signing.
+ * Restore permissions for the Usenet engine and bundled VPN tools, then sign them before resealing the app.
+ */
+abstract class PrepareMacosBundledPrograms @Inject constructor(
+    private val execOperations: ExecOperations,
+) : Action<Task> {
+    abstract val signingIdentity: Property<String>
+
+    override fun execute(task: Task) {
+        task as AbstractJPackageTask
+        val app = task.destinationDir.get().asFile.resolve("${task.packageName.get()}.app")
+        val resources = app.resolve("Contents/app/resources")
+        val engine = resources.resolve("native/macos/nuvio-usenet")
+        check(engine.isFile) { "The packaged app has no Usenet engine: ${engine.absolutePath}" }
+        val vpnTools = listOf("nuvio-wireguard", "nuvio-openvpn2")
+            .map { resources.resolve("vpn-tools/$it") }.filter(File::isFile)
+        val programs = listOf(engine) + vpnTools
+        programs.forEach { check(it.setExecutable(true, false)) { "Could not make $it executable" } }
+
+        val identity = signingIdentity.orNull ?: return
+        programs.forEach { codesign(identity, "--options", "runtime", it.absolutePath) }
+        codesign(identity, "--preserve-metadata=identifier,entitlements,flags,runtime", app.absolutePath)
+    }
+
+    private fun codesign(identity: String, vararg arguments: String) {
+        execOperations.exec {
+            commandLine(listOf("codesign", "--force", "--timestamp", "--sign", identity) + arguments)
         }
     }
+}
+
+if (isMacHost) {
+    // The task that builds the app itself. The DMG is made from its output.
+    tasks.withType<AbstractJPackageTask>()
+        .matching { it.targetFormat == TargetFormat.AppImage }
+        .configureEach {
+            doLast(objects.newInstance<PrepareMacosBundledPrograms>().apply { signingIdentity.set(macosSigningIdentity) })
+        }
 }
 
 tasks.withType<Jar>().configureEach {
@@ -1769,19 +1802,24 @@ tasks.matching {
     dependsOn(":desktopSentry:generateSentryDebugMetaPropertiesjava")
 }
 
+// A test app that runs beside the installed one and shares nothing with it. See DesktopAppCopy.
+val testCopy = providers.gradleProperty("nuvio.desktop.testCopy").orNull == "true"
+val desktopPackageName = if (testCopy) "Nuvio+IPTV Test" else "Nuvio+IPTV"
+
 compose.desktop {
     application {
         javaHome = desktopLauncher.get().metadata.installationPath.asFile.absolutePath
         mainClass = "com.nuvio.app.MainKt"
         val smokePlayerUrl = providers.gradleProperty("nuvio.desktop.smokePlayerUrl").orNull
-        // A test app that runs beside the installed one and shares nothing with it. See DesktopAppCopy.
-        val testCopy = providers.gradleProperty("nuvio.desktop.testCopy").orNull == "true"
             ?: System.getenv("NUVIO_DESKTOP_SMOKE_PLAYER_URL")
         jvmArgs += listOfNotNull(
             "-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua",
             // Keep AWT from loading its own GTK (Swing L&F/file dialogs): the
             // bridge owns the process's GTK via initGtkEarly (skoruppa's fix).
             "-Djdk.gtk.version=0",
+            // The option above does not turn off AWT's GTK file dialogs. Their callbacks run on
+            // the bridge's GTK thread, which is not attached to the JVM, and crash there.
+            "-Dsun.awt.disableGtkFileDialogs=true",
             "--add-opens=java.desktop/java.awt=ALL-UNNAMED",
             "--add-opens=java.desktop/java.awt.event=ALL-UNNAMED",
             "--add-opens=java.desktop/sun.lwawt=ALL-UNNAMED",
@@ -1794,13 +1832,14 @@ compose.desktop {
             // Without these the JVM sizes the heap from the machine's RAM (about
             // 1 GB initial and a quarter of RAM as maximum) and G1 keeps hundreds
             // of MB committed for a live set of roughly 100 MB.
-            "-Xms256m",
+            if (isWindowsHost) "-Xms128m" else "-Xms256m",
             // 1 GB leaves 2-3x headroom over the largest guide seen (about 400 MB live
             // without string sharing). With 2 GB and a 50% free ratio, G1 kept about
             // 800 MB committed on a MacBook; these settings brought it to about 530 MB.
             "-Xmx1g",
             "-XX:MinHeapFreeRatio=10",
             "-XX:MaxHeapFreeRatio=30",
+            "-Djdk.nio.maxCachedBufferSize=65536".takeIf { isWindowsHost },
             // Lets an idle app hand unused heap back to the system.
             "-XX:G1PeriodicGCInterval=15000",
             // Skiko's FrameWatcher calls System.gc() every 30 s while frames are
@@ -1816,7 +1855,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             if (isLinuxHost) targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
-            packageName = if (testCopy) "Nuvio+IPTV Test" else "Nuvio+IPTV"
+            packageName = desktopPackageName
             packageVersion = desktopReleasePackageVersion
             vendor = "Nuvio Media"
             if (isMacHost) {
@@ -1898,6 +1937,15 @@ compose.desktop {
         buildTypes.release.proguard {
             isEnabled.set(false)
         }
+
+        // Windows and Linux releases start from a class archive (AppCDS) that the JVM records when
+        // the app closes for the first time. This also puts the JDK's own archive, which it builds
+        // on, in the runtime. See ReleaseImage for where the app's archive goes.
+        if (isWindowsHost || isLinuxHost) {
+            buildTypes.release.aot {
+                mode = AotMode.AppCdsAuto
+            }
+        }
     }
 }
 
@@ -1906,6 +1954,119 @@ tasks.withType<AbstractJPackageTask>()
     .configureEach {
         freeArgs.add("--win-shortcut-prompt")
     }
+
+// The Compose plugin points the archive at the app folder, which a normal user cannot write to
+// once installed. The launcher expands environment variables, so keep it with the user's other
+// Nuvio cache files, one per version. See DesktopClassArchive for its upkeep.
+if (isWindowsHost || isLinuxHost) {
+    val userClassArchive = if (isWindowsHost) {
+        "\$LOCALAPPDATA\\$desktopPackageName\\Cache\\ClassArchive\\$desktopReleaseVersionName.jsa"
+    } else {
+        val cacheName = if (testCopy) "nuvio-iptv Test" else "nuvio-iptv"
+        "\$HOME/.cache/$cacheName/ClassArchive/$desktopReleaseVersionName.jsa"
+    }
+    val appFolder = if (isWindowsHost) "app" else "lib/app"
+    val appImageTask = "packageReleaseAppImage"
+    tasks.withType<AbstractJPackageTask>()
+        .matching { it.name == "createReleaseDistributable" || it.name == appImageTask }
+        .configureEach {
+            doLast {
+                val image = this as AbstractJPackageTask
+                val appName = image.packageName.get()
+                val launcherConfig = image.destinationDir.get().asFile.resolve("$appName/$appFolder/$appName.cfg")
+                ReleaseImage.prepare(launcherConfig, userClassArchive)
+            }
+        }
+    // The AppImage task makes the app folder again, by default with a runtime of its own that has
+    // no JDK class archive to build on.
+    tasks.withType<AbstractJPackageTask>().matching { it.name == appImageTask }.configureEach {
+        runtimeImage.set(tasks.named<AbstractJLinkTask>("createReleaseRuntimeImage").flatMap { it.destinationDir })
+    }
+}
+
+object ReleaseImage {
+    private val CLASS_PATH = "app.classpath=\$APPDIR${File.separator}"
+    private const val ARCHIVE = "java-options=-XX:SharedArchiveFile="
+    private const val MERGED_JAR = "Nuvio-app.jar"
+
+    fun prepare(config: File, classArchive: String) {
+        val lines = config.readLines()
+        val jars = lines.filter { it.startsWith(CLASS_PATH) }.map { config.resolveSibling(it.removePrefix(CLASS_PATH)) }
+        check(jars.size > 1 && jars.all(File::isFile)) { "Unexpected class path in ${config.absolutePath}" }
+        check(lines.any { it.startsWith(ARCHIVE) }) { "No class archive option in ${config.absolutePath}" }
+
+        // While it records an archive the JVM looks each class up in every class path entry, which
+        // made the first start several times slower with one jar per library.
+        mergeJars(jars, config.resolveSibling(MERGED_JAR))
+        jars.forEach(File::delete)
+
+        var classPathWritten = false
+        config.writeText(
+            lines.flatMap { line ->
+                when {
+                    line.startsWith(CLASS_PATH) -> if (classPathWritten) {
+                        emptyList()
+                    } else {
+                        classPathWritten = true
+                        listOf(CLASS_PATH + MERGED_JAR)
+                    }
+                    line.startsWith(ARCHIVE) -> listOf(
+                        "java-options=-Dnuvio.desktop.classArchive=$classArchive",
+                        ARCHIVE + classArchive,
+                        // A damaged archive, for example after a power cut, would crash the JVM on
+                        // every start; with the check it is refused and the app starts without it.
+                        "java-options=-XX:+VerifySharedSpaces",
+                    )
+                    else -> listOf(line)
+                }
+            }.joinToString("\n", postfix = "\n"),
+        )
+    }
+
+    /** The first jar that has an entry wins, as on the class path; service files are joined. */
+    private fun mergeJars(jars: List<File>, output: File) {
+        val manifestName = "META-INF/MANIFEST.MF"
+        val signature = Regex("META-INF/[^/]+\\.(SF|RSA|DSA|EC)")
+        val sources = jars.map { ZipFile(it) }
+        try {
+            ZipOutputStream(output.outputStream().buffered()).use { merged ->
+                val written = HashSet<String>()
+                val services = LinkedHashMap<String, MutableList<String>>()
+
+                fun write(name: String, bytes: ByteArray) {
+                    // A fixed time keeps the jar reproducible.
+                    merged.putNextEntry(ZipEntry(name).apply { time = 1_767_225_600_000L })
+                    merged.write(bytes)
+                    merged.closeEntry()
+                }
+
+                val multiRelease = sources.any { jar ->
+                    jar.getEntry(manifestName)?.let { entry ->
+                        jar.getInputStream(entry).use { Manifest(it) }
+                            .mainAttributes.getValue("Multi-Release").toBoolean()
+                    } == true
+                }
+                write(manifestName, "Manifest-Version: 1.0\r\nMulti-Release: $multiRelease\r\n\r\n".toByteArray())
+
+                sources.forEach { jar ->
+                    jar.entries().asSequence().filterNot { it.isDirectory }.forEach { entry ->
+                        val name = entry.name
+                        when {
+                            name == manifestName || name.endsWith("module-info.class") || signature.matches(name) -> Unit
+                            name.startsWith("META-INF/services/") ->
+                                services.getOrPut(name) { mutableListOf() } +=
+                                    jar.getInputStream(entry).use { it.readBytes() }.decodeToString().trim()
+                            written.add(name) -> write(name, jar.getInputStream(entry).use { it.readBytes() })
+                        }
+                    }
+                }
+                services.forEach { (name, providers) -> write(name, providers.joinToString("\n", postfix = "\n").toByteArray()) }
+            }
+        } finally {
+            sources.forEach { it.close() }
+        }
+    }
+}
 
 val prepareLinuxJpackageResources = tasks.register<Sync>("prepareLinuxJpackageResources") {
     from("src/desktopMain/resources/icons/nuvio-app-icon-transparent.png")

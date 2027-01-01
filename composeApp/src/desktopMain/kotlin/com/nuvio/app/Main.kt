@@ -30,6 +30,7 @@ import com.nuvio.app.core.deeplink.handleAppUrl
 import com.nuvio.app.core.deeplink.isDesktopAppUrl
 import com.nuvio.app.core.diagnostics.NativeCrashReporter
 import com.nuvio.app.core.diagnostics.SentryInitializer
+import com.nuvio.app.core.storage.DesktopClassArchive
 import com.nuvio.app.core.storage.DesktopJnaBootstrap
 import com.nuvio.app.core.storage.DesktopStorage
 import com.nuvio.app.core.ui.NuvioTheme
@@ -106,6 +107,7 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
     if (System.getProperty("os.name", "").lowercase().contains("linux")) {
         runCatching { NativePlayerBridge.initGtkEarly() }
     }
+    DesktopClassArchive.prepare()
     applyDesktopRendererPreference()
     SentryInitializer.start()
     DesktopJnaBootstrap.configure()

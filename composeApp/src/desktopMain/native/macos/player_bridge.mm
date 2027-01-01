@@ -2304,6 +2304,7 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
         jsonString];
     [_webView evaluateJavaScript:script completionHandler:^(id _Nullable jsResult, NSError * _Nullable error) {
         if (error) {
+            NSLog(@"[nuvio-bridge] controls eval failed: %@", error.localizedDescription);
             return;
         }
         NSString *resultText = [jsResult isKindOfClass:[NSString class]] ? (NSString *)jsResult : @"unknown";
