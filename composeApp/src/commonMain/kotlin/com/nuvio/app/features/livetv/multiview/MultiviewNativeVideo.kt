@@ -14,9 +14,15 @@ internal object MultiviewVideoCover {
     val covered = MutableStateFlow(false)
 }
 
+/** The desktop app's window is minimized. Its lifecycle can't tell that apart from merely losing focus. */
+internal object MultiviewHostWindow {
+    val minimized = MutableStateFlow(false)
+}
+
 /**
  * Phones play only in front. A desktop window drops to STARTED when another window or its own channel
- * picker is active, and keeps playing; minimizing it drops it to CREATED, which stops playback.
+ * picker is active, and keeps playing until it is minimized.
  */
-internal fun multiviewMayPlay(host: Lifecycle.State, desktopWindow: Boolean): Boolean =
-    host.isAtLeast(if (desktopWindow) Lifecycle.State.STARTED else Lifecycle.State.RESUMED)
+internal fun multiviewMayPlay(host: Lifecycle.State, desktopWindow: Boolean, minimized: Boolean): Boolean =
+    if (desktopWindow) host.isAtLeast(Lifecycle.State.STARTED) && !minimized
+    else host.isAtLeast(Lifecycle.State.RESUMED)

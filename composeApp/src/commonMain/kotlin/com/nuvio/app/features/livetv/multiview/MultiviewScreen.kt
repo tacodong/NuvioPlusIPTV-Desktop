@@ -64,6 +64,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -224,10 +225,11 @@ fun MultiviewScreen(
     val sportsSettings by (sports?.settings ?: defaultSportsSettings).collectAsStateWithLifecycle()
     val listFlow = remember { LiveTvRepository.ensureLoaded(); LiveTvViewState.list }
     val collectedList by listFlow.collectAsStateWithLifecycle()
+    val windowMinimized by MultiviewHostWindow.minimized.collectAsState()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     // Lifecycle-aware collection can lag the first resumed frame. Resolve against the current
     // filtered value before recreating native connections or displaying stale picker rows.
-    val hostMayPlay = multiviewMayPlay(lifecycleState, multiviewVideoCoversUi)
+    val hostMayPlay = multiviewMayPlay(lifecycleState, multiviewVideoCoversUi, windowMinimized)
     val list = if (hostMayPlay) listFlow.value else collectedList
     // This is the same filtered list used by Live TV search: hidden and locked content is absent.
     // Sports adds the channels its games use (its own sources), checked by its own rules.
