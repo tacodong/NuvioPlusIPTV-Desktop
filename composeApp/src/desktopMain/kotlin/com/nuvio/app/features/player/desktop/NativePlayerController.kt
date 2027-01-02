@@ -684,10 +684,10 @@ internal class NativePlayerController(
     }
 
     fun setNowPlayingMetadata(title: String?, subtitle: String?, artworkUrl: String?) {
-        if (DesktopHostOs.current != DesktopHostOs.MACOS) return
+        if (DesktopHostOs.current == DesktopHostOs.LINUX) return
         currentNowPlayingTitle = title.orEmpty()
         currentNowPlayingSubtitle = subtitle.orEmpty()
-        // macOS fetches this picture itself, outside the tunnel.
+        // The system fetches this picture itself, outside the tunnel.
         currentArtworkUrl = artworkUrl.orEmpty().takeUnless { WindowsPlaybackVpn.current().includeAppWeb }.orEmpty()
         handle.takeIf { it != 0L }?.let { current ->
             NativePlayerBridge.setNowPlayingMetadata(

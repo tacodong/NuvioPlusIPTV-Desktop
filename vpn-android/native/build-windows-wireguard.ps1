@@ -5,7 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$go = (Get-Command $GoPath -CommandType Application -ErrorAction Stop).Source
+$go = @(Get-Command $GoPath -CommandType Application -ErrorAction Stop)[0].Source
 $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
 $env:CGO_ENABLED = '0'

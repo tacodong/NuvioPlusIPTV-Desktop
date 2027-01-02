@@ -915,6 +915,7 @@ val windowsPlayerBridgeArch = when (System.getProperty("os.arch").lowercase()) {
     "x86" -> "x86"
     else -> "x64"
 }
+val windowsMediaControlsHeader = layout.projectDirectory.file("src/desktopMain/native/windows/media_controls.h")
 val windowsSpeechBridgeSource = layout.projectDirectory.file("src/desktopMain/native/windows/speech_bridge.cpp")
 val windowsPlayerBridgeSource = layout.projectDirectory.file("src/desktopMain/native/windows/player_bridge.cpp")
 val windowsPlayerBridgeOutput = layout.buildDirectory.file("native/windows/player_bridge.dll")
@@ -1076,7 +1077,7 @@ fun windowsCompilerCommand(compileCommand: String, script: File): List<String> {
 val buildWindowsPlayerBridge = tasks.register<Exec>("buildWindowsPlayerBridge") {
     notCompatibleWithConfigurationCache("Builds a host-local player bridge against WebView2 and libmpv for Windows.")
     enabled = isWindowsHost
-    inputs.files(windowsPlayerBridgeSource, windowsSpeechBridgeSource)
+    inputs.files(windowsPlayerBridgeSource, windowsSpeechBridgeSource, windowsMediaControlsHeader)
     if (windowsWebView2IncludeDir.exists()) {
         inputs.dir(windowsWebView2IncludeDir)
     }
@@ -1089,7 +1090,7 @@ val buildWindowsPlayerBridge = tasks.register<Exec>("buildWindowsPlayerBridge") 
     // Reuse an existing DLL unless a bridge source is newer (the speech bridge joined the same DLL).
     onlyIf {
         val output = windowsPlayerBridgeOutput.get().asFile
-        !output.exists() || listOf(windowsPlayerBridgeSource, windowsSpeechBridgeSource)
+        !output.exists() || listOf(windowsPlayerBridgeSource, windowsSpeechBridgeSource, windowsMediaControlsHeader)
             .any { it.asFile.lastModified() > output.lastModified() }
     }
     commandLine(windowsPlayerBridgeCommand)
@@ -1251,6 +1252,31 @@ val prepareMacosVpnTools = tasks.register<Sync>("prepareMacosVpnTools") {
 }
 prepareMacosPlayerAppResources.configure { dependsOn(prepareMacosVpnTools) }
 
+// ---- Playback VPN helper (Windows) ----
+// As on macOS: the app runs without it, but an installer may not be built that way.
+val windowsAppResourcesRoot = layout.buildDirectory.dir("generated/windows-app-resources")
+val windowsVpnToolsOutput = layout.buildDirectory.dir("native/windows-vpn-tools")
+val buildWindowsVpnTools = tasks.register<Exec>("buildWindowsVpnTools") {
+    notCompatibleWithConfigurationCache("Builds host-local VPN tools with Go and CMake.")
+    enabled = isWindowsHost && requestedGradleTasks.any { "msi" in it || "exe" in it || "distributable" in it }
+    inputs.files(rootProject.fileTree("vpn-android") {
+        include("native/**", "openvpn/windows/**", "ci/build-windows-vpn.ps1", "src/main/assets/vpn-licenses/**")
+        exclude("**/*_test.go")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(windowsVpnToolsOutput)
+    // Started from PowerShell 7, as in CI, Windows PowerShell would inherit that one's modules and miss its own.
+    environment.keys.removeAll { it.equals("PSModulePath", ignoreCase = true) }
+    commandLine("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+        rootProject.file("vpn-android/ci/build-windows-vpn.ps1").absolutePath,
+        "-OutputDirectory", windowsVpnToolsOutput.get().asFile.absolutePath)
+}
+val prepareWindowsVpnTools = tasks.register<Sync>("prepareWindowsVpnTools") {
+    enabled = isWindowsHost
+    dependsOn(buildWindowsVpnTools)
+    from(windowsVpnToolsOutput)
+    into(windowsAppResourcesRoot.map { it.dir("windows/vpn-tools") })
+}
+
 /**
  * Compose drops execute permissions when copying resources and skips those programs when signing.
  * Restore permissions for the Usenet engine and bundled VPN tools, then sign them before resealing the app.
@@ -1334,6 +1360,9 @@ tasks.withType<Jar>().configureEach {
 tasks.matching { it.name == "prepareAppResources" }.configureEach {
     if (isMacHost) {
         dependsOn(prepareMacosPlayerAppResources)
+    }
+    if (isWindowsHost) {
+        dependsOn(prepareWindowsVpnTools)
     }
 }
 
@@ -1860,6 +1889,9 @@ compose.desktop {
             vendor = "Nuvio Media"
             if (isMacHost) {
                 appResourcesRootDir.set(macosPlayerAppResourcesRoot)
+            }
+            if (isWindowsHost) {
+                appResourcesRootDir.set(windowsAppResourcesRoot)
             }
             modules(
                 "java.sql",

@@ -279,11 +279,35 @@ jobs:
           nuget install Microsoft.Web.WebView2 -Version $env:WEBVIEW2_VERSION -OutputDirectory "$env:RUNNER_TEMP\nuget" -DirectDownload -NonInteractive -NoCache
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "WEBVIEW2_ROOT=$env:RUNNER_TEMP\nuget\Microsoft.Web.WebView2.$env:WEBVIEW2_VERSION" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      # For the playback VPN. The Mac runner has its own Go.
+      - uses: actions/setup-go@v5
+        if: runner.os == 'Windows'
+        with:
+          go-version: "1.27.3"
+          cache-dependency-path: vpn-android/native/go.sum
       - name: Build MSI
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           & .\gradlew.bat :composeApp:packageReleaseMsi "-Pnuvio.webview2.dir=$env:WEBVIEW2_ROOT" "-Pnuvio.desktop.versionName=$env:VERSION" "-Pnuvio.desktop.packageVersion=$env:PACKAGE_VERSION" "-Pcompose.desktop.packaging.checkJdkVendor=false" --no-configuration-cache --no-daemon --stacktrace
+      # Fails when the app would say that the VPN is unavailable. A made-up peer on the runner answers.
+      - name: Check the packaged playback VPN
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = @(Get-ChildItem composeApp/build/compose -Recurse -Directory -Filter vpn-tools)
+          if (!$tools) { throw 'The app has no VPN tools.' }
+          foreach ($folder in $tools) {
+            foreach ($file in 'nuvio-wireguard.exe', 'nuvio-openvpn3-win.dll') {
+              if (!(Test-Path -LiteralPath (Join-Path $folder.FullName $file) -PathType Leaf)) { throw "$file is missing in $($folder.FullName)" }
+            }
+          }
+          $env:NUVIO_WINDOWS_WIREGUARD_HELPER = Join-Path $tools[0].FullName 'nuvio-wireguard.exe'
+          $env:NUVIO_OPENVPN_TEST_DLL = Join-Path $tools[0].FullName 'nuvio-openvpn3-win.dll'
+          Set-Location vpn-android/native
+          go test -tags nuvio_windows_vpn -count=1 -run 'TestWindows' -v .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build DEB
         if: runner.os == 'Linux'
         run: |

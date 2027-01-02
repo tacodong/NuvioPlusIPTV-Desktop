@@ -7,7 +7,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$go = (Get-Command $GoPath -CommandType Application -ErrorAction Stop).Source
+$go = @(Get-Command $GoPath -CommandType Application -ErrorAction Stop)[0].Source
 $bundle = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BundleDirectory)
 $nativeOpenVpn = Join-Path $bundle 'nuvio-openvpn3-win.dll'
 if ($OpenVpnDll) {

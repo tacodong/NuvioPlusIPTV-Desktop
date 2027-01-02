@@ -8,14 +8,13 @@
 
 package com.nuvio.app.features.downloads
 
+import com.nuvio.app.core.ui.DesktopFileDialogs
 import kotlinx.coroutines.suspendCancellableCoroutine
-import java.awt.Frame
 import java.io.File
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
-import javax.swing.JFileChooser
 import javax.swing.SwingUtilities
 import kotlin.coroutines.resume
 
@@ -31,18 +30,8 @@ internal suspend fun pickDesktopDownloadFolder(current: DownloadFolder?, failure
         SwingUtilities.invokeLater {
             if (!continuation.isActive) return@invokeLater
             val result = runCatching {
-                JFileChooser(current?.let { writableDesktopDownloadFolder(it)?.toFile() }).apply {
-                    fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                    isAcceptAllFileFilterUsed = false
-                }.let { picker ->
-                    val parent = Frame.getFrames().firstOrNull { it.isActive }
-                    when (picker.showOpenDialog(parent)) {
-                        JFileChooser.APPROVE_OPTION -> picker.selectedFile
-                        JFileChooser.CANCEL_OPTION -> null
-                        else -> error(failureText)
-                    }
-                }
-            }
+                DesktopFileDialogs.openFolder(current?.let { writableDesktopDownloadFolder(it)?.toFile() })
+            }.recoverCatching { error(failureText) }
             if (continuation.isActive) continuation.resume(result)
         }
     }

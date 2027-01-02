@@ -10,6 +10,8 @@
 #include <WebView2.h>
 #include <jni.h>
 
+#include "media_controls.h"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -503,7 +505,8 @@ std::wstring localAppDataDirectory(const wchar_t *name) {
     }
     std::wstring directory(localAppData);
     CoTaskMemFree(localAppData);
-    directory += L"\\Nuvio\\";
+    // Not Nuvio's own folder: both apps can be installed, and WebView2 keeps its data here.
+    directory += L"\\Nuvio+IPTV\\";
     directory += name;
     int createResult = SHCreateDirectoryExW(nullptr, directory.c_str(), nullptr);
     if (createResult != ERROR_SUCCESS && createResult != ERROR_ALREADY_EXISTS && createResult != ERROR_FILE_EXISTS) {
@@ -1046,6 +1049,13 @@ public:
         if (controlsRestartPending) restartWebView();
         layoutNativeSubviews();
         syncControls();
+        mediaControls.showState(isPaused() || isEnded(), doubleProperty("duration", 0.0), doubleProperty("time-pos", 0.0));
+    }
+
+    void setNowPlayingMetadata(const std::string &title, const std::string &subtitle, const std::string &artworkUrl) {
+        postUiTask([self = shared_from_this(), title, subtitle, artworkUrl]() {
+            self->mediaControls.showText(toWide(title), toWide(subtitle), toWide(artworkUrl));
+        });
     }
 
     void updateControlsJson(const std::string &controlsJson) {
@@ -1514,6 +1524,8 @@ private:
     HWND hostHwnd = nullptr;
     HWND containerHwnd = nullptr;
     HWND messageHwnd = nullptr;
+    HWND mediaControlsHwnd = nullptr;
+    WindowsMediaControls mediaControls;
     DWORD uiThreadId = 0;
     bool didOleInitialize = false;
     bool guidePreview = false;
@@ -1686,10 +1698,39 @@ private:
             if (!SetTimer(messageHwnd, NUVIO_TIMER_ID, 500, nullptr)) {
                 throw std::runtime_error("Unable to start native player timer.");
             }
+            startMediaControls();
+        }
+    }
+
+    // Each player has a hidden window for this, so that one closing late cannot end the next one's.
+    void startMediaControls() {
+        mediaControlsHwnd = CreateWindowExW(
+            WS_EX_TOOLWINDOW, kMessageWindowClass, L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, gModule, this
+        );
+        if (!mediaControlsHwnd) return;
+        mediaControls.start(mediaControlsHwnd, [weak = weak_from_this()](MediaKey key) {
+            auto self = weak.lock();
+            if (self) self->postUiTask([weak, key]() {
+                if (auto player = weak.lock()) player->onMediaKey(key);
+            });
+        });
+    }
+
+    // The same actions as the media keys on macOS.
+    void onMediaKey(MediaKey key) {
+        if (key == MediaKey::Next || key == MediaKey::Previous) {
+            sendPlayerEvent(key == MediaKey::Next ? "keyboardSeekForward" : "keyboardSeekBack", 0.0);
+        } else if ((key == MediaKey::Play) == (isPaused() || isEnded())) {
+            sendPlayerEvent("keyboardToggle", 0.0);
         }
     }
 
     void cleanupUiResources() {
+        mediaControls.stop();
+        if (mediaControlsHwnd) {
+            DestroyWindow(mediaControlsHwnd);
+            mediaControlsHwnd = nullptr;
+        }
         if (messageHwnd) {
             KillTimer(messageHwnd, NUVIO_TIMER_ID);
         }
@@ -2831,6 +2872,16 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_updateControls(JNI
     auto player = playerFromHandle(handle);
     std::string controlsJsonText = jstringToUtf8(env, controlsJson);
     if (player) player->updateControlsJson(controlsJsonText);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setNowPlayingMetadata(
+    JNIEnv *env, jobject, jlong handle, jstring title, jstring subtitle, jstring artworkUrl
+) {
+    auto player = playerFromHandle(handle);
+    if (!player) return;
+    player->setNowPlayingMetadata(
+        jstringToUtf8(env, title), jstringToUtf8(env, subtitle), jstringToUtf8(env, artworkUrl));
 }
 
 extern "C" JNIEXPORT void JNICALL
