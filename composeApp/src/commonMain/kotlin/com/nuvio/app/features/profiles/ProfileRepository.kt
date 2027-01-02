@@ -45,6 +45,8 @@ import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepositor
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,16 +91,25 @@ object ProfileRepository {
     private val _state = MutableStateFlow(ProfileState())
     val state: StateFlow<ProfileState> = _state.asStateFlow()
 
+    private val activeProfileLock = SynchronizedObject()
     private var activeProfileIndex: Int = 1
         set(value) {
             ProfileStorage.onActiveProfileChanged(value)
-            field = value
+            synchronized(activeProfileLock) { field = value }
             // Live TV keeps favorites, hidden groups and so on per profile, like the TV app.
             runCatching { com.nuvio.app.features.livetv.data.LiveTvPreferences.onProfileChanged(value) }
         }
     private var loadedCacheForUserId: String? = null
 
     val activeProfileId: Int get() = activeProfileIndex
+
+    /**
+     * Runs [block] only while [profileId] is the active profile, and holds a switch back until it is
+     * done, so profile-scoped storage cannot start naming another profile halfway. Keep [block] to
+     * short local writes. Returns false, without running it, when another profile is active.
+     */
+    internal fun runIfActive(profileId: Int, block: () -> Boolean): Boolean =
+        synchronized(activeProfileLock) { activeProfileIndex == profileId && block() }
 
     fun setRememberLastProfileEnabled(enabled: Boolean) {
         if (_state.value.rememberLastProfileEnabled == enabled) return

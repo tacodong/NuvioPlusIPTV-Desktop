@@ -2,12 +2,15 @@ package com.nuvio.app.features.simkl
 
 import co.touchlab.kermit.Logger
 import com.nuvio.app.isDesktop
+import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.tracking.TrackingAuthProvider
 import com.nuvio.app.features.tracking.TrackingCapability
 import com.nuvio.app.features.tracking.TrackingProviderDescriptor
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +67,16 @@ object SimklAuthRepository : TrackingAuthProvider {
         ),
     )
 
-    private var hasLoaded = false
+    /**
+     * Guards replacing the loaded state together with [profileGeneration]. Taken after the active
+     * profile's lock (see [commitIfCurrent]), never before it.
+     */
+    private val stateLock = SynchronizedObject()
+
+    /** The profile whose state is in memory. During a switch it trails the active profile. */
+    @Volatile
+    private var loadedProfileId: Int? = null
+    @Volatile
     private var profileGeneration = 0L
     private var storedState = SimklStoredAuthState()
 
@@ -78,7 +90,7 @@ object SimklAuthRepository : TrackingAuthProvider {
     }
 
     override fun ensureLoaded() {
-        if (hasLoaded) return
+        if (loadedProfileId == ProfileRepository.activeProfileId) return
         loadFromDisk()
     }
 
@@ -87,12 +99,14 @@ object SimklAuthRepository : TrackingAuthProvider {
     }
 
     override fun clearLocalState() {
-        pinPollingJob?.cancel()
-        hasLoaded = false
-        profileGeneration += 1L
-        storedState = SimklStoredAuthState()
-        tokens = null
-        publish()
+        synchronized(stateLock) {
+            pinPollingJob?.cancel()
+            loadedProfileId = null
+            profileGeneration += 1L
+            storedState = SimklStoredAuthState()
+            tokens = null
+        }
+        publish(isLoading = false)
     }
 
     override fun removeStoredProfile(profileId: Int) {
@@ -176,11 +190,14 @@ object SimklAuthRepository : TrackingAuthProvider {
 
     fun onCancelAuthorization() {
         ensureLoaded()
-        pinPollingJob?.cancel()
-        profileGeneration += 1L
-        clearPendingAuthorization()
-        persistMetadata()
-        publish(error = null)
+        synchronized(stateLock) {
+            pinPollingJob?.cancel()
+            profileGeneration += 1L
+            clearPendingAuthorization()
+            persistMetadata()
+        }
+        // An exchange still in flight is discarded and no longer reports back.
+        publish(isLoading = false, error = null)
     }
 
     override fun handleAuthCallback(url: String): Boolean {
@@ -195,7 +212,8 @@ object SimklAuthRepository : TrackingAuthProvider {
                 true
             }
             is SimklAuthCallback.AuthorizationCode -> {
-                scope.launch { completeAuthorization(callback) }
+                val session = currentSession()
+                scope.launch { completeAuthorization(callback, session) }
                 true
             }
         }
@@ -203,15 +221,10 @@ object SimklAuthRepository : TrackingAuthProvider {
 
     fun onDisconnectRequested() {
         ensureLoaded()
-        pinPollingJob?.cancel()
-        profileGeneration += 1L
-        clearStoredTokens()
-        clearPendingAuthorization()
-        storedState = SimklStoredAuthState()
-        persistMetadata()
+        clearCredentials()
         SimklSyncRepository.clearLocalState()
         SimklRewatchConsentRepository.clear()
-        publish(error = null)
+        publish(isLoading = false, error = null)
     }
 
     /**
@@ -257,6 +270,7 @@ object SimklAuthRepository : TrackingAuthProvider {
         force: Boolean,
         rejectedAccessToken: String? = null,
     ): String? = refreshMutex.withLock {
+        val session = currentSession()
         val current = tokens ?: return@withLock null
         if (rejectedAccessToken != null && current.accessToken != rejectedAccessToken) {
             return@withLock current.accessToken
@@ -274,9 +288,9 @@ object SimklAuthRepository : TrackingAuthProvider {
                 refreshToken = refreshToken,
             ),
         )
-        if (tokens !== current) {
+        if (tokens != current || ProfileRepository.activeProfileId != session.profileId) {
             // Signed out or replaced while the request was in flight; do not resurrect credentials.
-            return@withLock tokens?.accessToken
+            return@withLock tokens?.takeIf { it != current }?.accessToken
         }
         when (result) {
             is SimklTokenResult.Success -> {
@@ -284,13 +298,19 @@ object SimklAuthRepository : TrackingAuthProvider {
                     nowEpochMs = SimklPlatformClock.nowEpochMs(),
                     previousRefreshToken = refreshToken,
                 )
-                storeTokens(refreshed, grantedScope = result.token.scope)
-                publish(error = null)
-                refreshed.accessToken
+                val stored = commitIfCurrent(session) {
+                    storeTokens(refreshed, grantedScope = result.token.scope)
+                }
+                if (stored) publish(error = null)
+                refreshed.accessToken.takeIf { stored }
             }
             is SimklTokenResult.InvalidGrant -> {
                 log.w { "Simkl rejected the refresh token; signing out" }
-                invalidateCredentials(SimklAuthError.RECONNECT_REQUIRED)
+                val cleared = commitIfCurrent(session) { clearCredentials() }
+                if (cleared) {
+                    SimklSyncRepository.clearLocalState()
+                    publish(isLoading = false, error = SimklAuthError.RECONNECT_REQUIRED)
+                }
                 null
             }
             is SimklTokenResult.Failed -> {
@@ -405,19 +425,21 @@ object SimklAuthRepository : TrackingAuthProvider {
             return existingVerificationUrl
         }
 
-        pinPollingJob?.cancel()
-        profileGeneration += 1L
-        clearPendingAuthorization()
-        persistMetadata()
+        val session = synchronized(stateLock) {
+            pinPollingJob?.cancel()
+            profileGeneration += 1L
+            clearPendingAuthorization()
+            persistMetadata()
+            currentSession()
+        }
         publish(isLoading = true, error = null)
-        val generation = profileGeneration
         scope.launch {
-            requestPinAuthorization(generation)
+            requestPinAuthorization(session)
         }
         return null
     }
 
-    private suspend fun requestPinAuthorization(generation: Long) {
+    private suspend fun requestPinAuthorization(session: SimklAuthSession) {
         val response = try {
             tokenEngine.execute(
                 method = "POST",
@@ -431,31 +453,30 @@ object SimklAuthRepository : TrackingAuthProvider {
             log.w { "Failed to start Simkl PIN authorization: ${error.message}" }
             null
         }
-        if (profileGeneration != generation) return
-
         val now = SimklPlatformClock.nowEpochMs()
         val pending = response?.let { parseSimklDeviceCodeResponse(it.status, it.body, now, json) }
         if (response != null && pending == null) {
             log.w { "Simkl did not issue a sign-in code: status=${response.status}" }
         }
         if (pending == null) {
-            clearPendingAuthorization()
-            persistMetadata()
-            publish(isLoading = false, error = SimklAuthError.INVALID_TOKEN_RESPONSE)
+            failAuthorization(session, SimklAuthError.INVALID_TOKEN_RESPONSE)
             return
         }
 
-        SimklAuthStorage.saveCodeVerifier(null)
-        storedState = storedState.copy(
-            pendingAuthorizationState = null,
-            pendingAuthorizationStartedAtEpochMs = now,
-            pendingPinDeviceCode = pending.deviceCode,
-            pendingPinUserCode = pending.userCode,
-            pendingPinVerificationUrl = pending.verificationUrl,
-            pendingPinIntervalSeconds = pending.intervalSeconds,
-            pendingPinExpiresAtEpochMs = pending.expiresAtEpochMs,
-        )
-        persistMetadata()
+        val stored = commitIfCurrent(session) {
+            SimklAuthStorage.saveCodeVerifier(null)
+            storedState = storedState.copy(
+                pendingAuthorizationState = null,
+                pendingAuthorizationStartedAtEpochMs = now,
+                pendingPinDeviceCode = pending.deviceCode,
+                pendingPinUserCode = pending.userCode,
+                pendingPinVerificationUrl = pending.verificationUrl,
+                pendingPinIntervalSeconds = pending.intervalSeconds,
+                pendingPinExpiresAtEpochMs = pending.expiresAtEpochMs,
+            )
+            persistMetadata()
+        }
+        if (!stored) return
         publish(isLoading = false, error = null)
         startPinPollingIfNeeded()
     }
@@ -472,38 +493,38 @@ object SimklAuthRepository : TrackingAuthProvider {
         }
         if (pinPollingJob?.isActive == true) return
         val deviceCode = storedState.pendingPinDeviceCode ?: return
-        val generation = profileGeneration
+        val session = currentSession()
         pinPollingJob = scope.launch {
-            pollPinAuthorization(deviceCode, generation)
+            pollPinAuthorization(deviceCode, session)
         }
     }
 
     private suspend fun pollPinAuthorization(
         deviceCode: String,
-        generation: Long,
+        session: SimklAuthSession,
     ) {
         val result = awaitSimklPinApproval(
             intervalSeconds = storedState.pendingPinIntervalSeconds ?: return,
             expiresAtEpochMs = storedState.pendingPinExpiresAtEpochMs ?: return,
             nowEpochMs = SimklPlatformClock::nowEpochMs,
             sleep = { delayMs -> delay(delayMs) },
-            isCurrent = { isCurrentPinAuthorization(deviceCode, generation) },
+            isCurrent = { isCurrentPinAuthorization(deviceCode, session) },
             onIntervalChanged = { seconds ->
-                storedState = storedState.copy(pendingPinIntervalSeconds = seconds)
-                persistMetadata()
+                commitIfCurrent(session) {
+                    storedState = storedState.copy(pendingPinIntervalSeconds = seconds)
+                    persistMetadata()
+                }
             },
             poll = {
                 postTokenRequest(simklDeviceTokenForm(SimklConfig.CLIENT_ID, deviceCode)).toPinPollResult()
             },
         )
         when (result) {
-            is SimklPinPollResult.Authorized -> completePinAuthorization(result.token, generation)
-            SimklPinPollResult.Expired -> expirePinAuthorization()
+            is SimklPinPollResult.Authorized -> completePinAuthorization(result.token, session)
+            SimklPinPollResult.Expired -> failAuthorization(session, SimklAuthError.AUTHORIZATION_EXPIRED)
             is SimklPinPollResult.Failed -> {
                 log.w { "Simkl PIN authorization failed: error=${result.error}" }
-                clearPendingAuthorization()
-                persistMetadata()
-                publish(isLoading = false, error = SimklAuthError.TOKEN_EXCHANGE_FAILED)
+                failAuthorization(session, SimklAuthError.TOKEN_EXCHANGE_FAILED)
             }
             SimklPinPollResult.Pending, SimklPinPollResult.SlowDown, null -> Unit
         }
@@ -511,20 +532,15 @@ object SimklAuthRepository : TrackingAuthProvider {
 
     private suspend fun completePinAuthorization(
         token: SimklTokenResponse,
-        generation: Long,
+        session: SimklAuthSession,
     ) = authorizationMutex.withLock {
-        if (profileGeneration != generation) return@withLock
-        publish(isLoading = true, error = null)
-        finishAuthorization(token)
+        finishAuthorization(token, session)
     }
 
-    private suspend fun finishAuthorization(token: SimklTokenResponse) {
-        clearPendingAuthorization()
-        refreshMutex.withLock {
-            storeTokens(
-                token.toTokenSet(nowEpochMs = SimklPlatformClock.nowEpochMs()),
-                grantedScope = token.scope,
-            )
+    private suspend fun finishAuthorization(token: SimklTokenResponse, session: SimklAuthSession) {
+        if (!storeAuthorization(token, session)) {
+            log.i { "Discarded a Simkl sign-in: its profile is no longer current" }
+            return
         }
         val grantedScope = token.scope
         if (grantedScope != null && "media:write" !in grantedScope.split(' ')) {
@@ -538,11 +554,52 @@ object SimklAuthRepository : TrackingAuthProvider {
         )
     }
 
+    /** Stores the tokens of a finished sign-in for the profile that started it, or drops them. */
+    internal suspend fun storeAuthorization(token: SimklTokenResponse, session: SimklAuthSession): Boolean =
+        refreshMutex.withLock {
+            commitIfCurrent(session) {
+                clearPendingAuthorization()
+                storeTokens(
+                    token.toTokenSet(nowEpochMs = SimklPlatformClock.nowEpochMs()),
+                    grantedScope = token.scope,
+                )
+            }
+        }
+
+    private fun failAuthorization(session: SimklAuthSession, error: SimklAuthError) {
+        val cleared = commitIfCurrent(session) {
+            clearPendingAuthorization()
+            persistMetadata()
+        }
+        if (cleared) publish(isLoading = false, error = error)
+    }
+
+    /** Identifies the loaded state that a request starts from. Take it before the request. */
+    internal fun currentSession(): SimklAuthSession = synchronized(stateLock) {
+        SimklAuthSession(loadedProfileId, profileGeneration)
+    }
+
+    /**
+     * Runs [write] only while [session] is still current, atomically with a profile switch. The
+     * generation alone is not enough: a switch moves the storage keys to the new profile before it
+     * calls [onProfileChanged].
+     */
+    private fun commitIfCurrent(session: SimklAuthSession, write: () -> Unit): Boolean {
+        val profileId = session.profileId ?: return false
+        return ProfileRepository.runIfActive(profileId) {
+            synchronized(stateLock) {
+                val isCurrent = profileGeneration == session.generation
+                if (isCurrent) write()
+                isCurrent
+            }
+        }
+    }
+
     private fun isCurrentPinAuthorization(
         deviceCode: String,
-        generation: Long,
+        session: SimklAuthSession,
     ): Boolean = isDesktop &&
-        profileGeneration == generation &&
+        profileGeneration == session.generation &&
         storedState.pendingPinDeviceCode == deviceCode &&
         storedState.hasPendingPinAuthorization &&
         tokens?.accessToken.isNullOrBlank()
@@ -553,65 +610,73 @@ object SimklAuthRepository : TrackingAuthProvider {
         publish(isLoading = false, error = SimklAuthError.AUTHORIZATION_EXPIRED)
     }
 
-    private suspend fun completeAuthorization(callback: SimklAuthCallback.AuthorizationCode) =
+    private suspend fun completeAuthorization(
+        callback: SimklAuthCallback.AuthorizationCode,
+        session: SimklAuthSession,
+    ) =
         authorizationMutex.withLock {
-            publish(isLoading = true, error = null)
-            val expectedState = storedState.pendingAuthorizationState
-            val verifier = SimklAuthStorage.loadCodeVerifier()
+            var pending = SimklStoredAuthState()
+            var verifier: String? = null
+            val isCurrent = commitIfCurrent(session) {
+                pending = storedState
+                verifier = SimklAuthStorage.loadCodeVerifier()
+                // Inside the guard, so a switch or cancel always has the last word on isLoading.
+                publish(isLoading = true, error = null)
+            }
+            if (!isCurrent) return@withLock
+            val expectedState = pending.pendingAuthorizationState
+            val codeVerifier = verifier
             val isExpired = isSimklAuthorizationExpired(
-                startedAtEpochMs = storedState.pendingAuthorizationStartedAtEpochMs,
+                startedAtEpochMs = pending.pendingAuthorizationStartedAtEpochMs,
                 nowEpochMs = SimklPlatformClock.nowEpochMs(),
             )
-            if (expectedState.isNullOrBlank() || verifier.isNullOrBlank() || isExpired) {
-                clearPendingAuthorization()
-                persistMetadata()
-                publish(isLoading = false, error = SimklAuthError.AUTHORIZATION_EXPIRED)
+            if (expectedState.isNullOrBlank() || codeVerifier.isNullOrBlank() || isExpired) {
+                failAuthorization(session, SimklAuthError.AUTHORIZATION_EXPIRED)
                 return@withLock
             }
             if (!constantTimeEquals(callback.state, expectedState)) {
-                clearPendingAuthorization()
-                persistMetadata()
-                publish(isLoading = false, error = SimklAuthError.INVALID_CALLBACK_STATE)
+                failAuthorization(session, SimklAuthError.INVALID_CALLBACK_STATE)
                 return@withLock
             }
 
-            val result = postTokenRequest(
-                simklAuthorizationCodeForm(
-                    clientId = SimklConfig.CLIENT_ID,
-                    code = callback.code,
-                    codeVerifier = verifier,
-                    redirectUri = SimklConfig.REDIRECT_URI,
-                ),
-            )
-            val token = when (result) {
-                is SimklTokenResult.Success -> result.token
-                is SimklTokenResult.InvalidGrant -> {
-                    log.w { "Simkl token exchange rejected: ${result.error}" }
-                    clearPendingAuthorization()
-                    persistMetadata()
-                    publish(isLoading = false, error = SimklAuthError.TOKEN_EXCHANGE_FAILED)
-                    return@withLock
-                }
-                is SimklTokenResult.Failed -> {
-                    log.w { "Simkl token exchange failed: status=${result.status} error=${result.error}" }
-                    clearPendingAuthorization()
-                    persistMetadata()
-                    publish(
-                        isLoading = false,
-                        error = if (result.error == "invalid_token_response") {
-                            SimklAuthError.INVALID_TOKEN_RESPONSE
-                        } else {
-                            SimklAuthError.TOKEN_EXCHANGE_FAILED
-                        },
-                    )
-                    return@withLock
-                }
-            }
-
-            finishAuthorization(token)
+            exchangeAuthorizationCode(callback.code, codeVerifier, session)
         }
 
+    internal suspend fun exchangeAuthorizationCode(
+        code: String,
+        codeVerifier: String,
+        session: SimklAuthSession,
+    ) {
+        val result = postTokenRequest(
+            simklAuthorizationCodeForm(
+                clientId = SimklConfig.CLIENT_ID,
+                code = code,
+                codeVerifier = codeVerifier,
+                redirectUri = SimklConfig.REDIRECT_URI,
+            ),
+        )
+        when (result) {
+            is SimklTokenResult.Success -> finishAuthorization(result.token, session)
+            is SimklTokenResult.InvalidGrant -> {
+                log.w { "Simkl token exchange rejected: ${result.error}" }
+                failAuthorization(session, SimklAuthError.TOKEN_EXCHANGE_FAILED)
+            }
+            is SimklTokenResult.Failed -> {
+                log.w { "Simkl token exchange failed: status=${result.status} error=${result.error}" }
+                failAuthorization(
+                    session,
+                    if (result.error == "invalid_token_response") {
+                        SimklAuthError.INVALID_TOKEN_RESPONSE
+                    } else {
+                        SimklAuthError.TOKEN_EXCHANGE_FAILED
+                    },
+                )
+            }
+        }
+    }
+
     private suspend fun fetchAndStoreUserSettings(activityWatermark: String? = null): Boolean {
+        val session = currentSession()
         val response = try {
             SimklApi.client.execute(
                 SimklApiRequest(
@@ -627,22 +692,33 @@ object SimklAuthRepository : TrackingAuthProvider {
         }
         val settings = runCatching { json.decodeFromString<SimklUserSettingsResponse>(response.body) }
             .getOrNull() ?: return false
-        storedState = storedState.copy(
-            username = settings.user?.name,
-            accountId = settings.account?.id,
-            accountType = settings.account?.type?.takeIf(String::isNotBlank) ?: storedState.accountType,
-            hasFetchedUserSettings = true,
-            settingsActivityWatermark = activityWatermark ?: storedState.settingsActivityWatermark,
-        )
-        persistMetadata()
-        publish(error = null)
-        return true
+        val stored = commitIfCurrent(session) {
+            storedState = storedState.copy(
+                username = settings.user?.name,
+                accountId = settings.account?.id,
+                accountType = settings.account?.type?.takeIf(String::isNotBlank) ?: storedState.accountType,
+                hasFetchedUserSettings = true,
+                settingsActivityWatermark = activityWatermark ?: storedState.settingsActivityWatermark,
+            )
+            persistMetadata()
+        }
+        if (stored) publish(error = null)
+        return stored
     }
 
     private fun loadFromDisk() {
+        synchronized(stateLock) { replaceStateFromDisk() }
+        // A request the previous profile still had in flight no longer reports back.
+        publish(isLoading = false, error = null)
+        startPinPollingIfNeeded()
+    }
+
+    private fun replaceStateFromDisk() {
         pinPollingJob?.cancel()
-        profileGeneration += 1L
-        hasLoaded = true
+        val profileId = ProfileRepository.activeProfileId
+        // Selecting the same profile again, as a cold start does, must not drop its own sign-in.
+        if (loadedProfileId != profileId) profileGeneration += 1L
+        loadedProfileId = profileId
         storedState = SimklAuthStorage.loadMetadataPayload()
             ?.trim()
             ?.takeIf(String::isNotEmpty)
@@ -677,18 +753,19 @@ object SimklAuthRepository : TrackingAuthProvider {
             clearPendingAuthorization()
             persistMetadata()
         }
-        // A request the previous profile still had in flight no longer reports back.
-        publish(isLoading = false, error = null)
-        startPinPollingIfNeeded()
     }
 
-    private fun invalidateCredentials(error: SimklAuthError) {
+    private fun clearCredentials() = synchronized(stateLock) {
         pinPollingJob?.cancel()
         profileGeneration += 1L
         clearStoredTokens()
         clearPendingAuthorization()
         storedState = SimklStoredAuthState()
         persistMetadata()
+    }
+
+    private fun invalidateCredentials(error: SimklAuthError) {
+        clearCredentials()
         SimklSyncRepository.clearLocalState()
         publish(isLoading = false, error = error)
     }
@@ -744,6 +821,9 @@ object SimklAuthRepository : TrackingAuthProvider {
             material = material,
         )
 }
+
+/** The profile a Simkl request was started for, and the generation of its loaded state. */
+internal data class SimklAuthSession(val profileId: Int?, val generation: Long)
 
 @Serializable
 private data class SimklUserSettingsResponse(
