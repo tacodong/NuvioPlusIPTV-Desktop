@@ -8,6 +8,8 @@
 # Usage: scripts/build-mac-release.sh [mac-build-number]
 #   The number defaults to one more than the latest .desktop.N (or older .mac.N) release on the fork
 #   for the same base.
+# With NUVIO_MAC_CERTIFICATE_P12 and NUVIO_MAC_CERTIFICATE_PASSWORD set, the app is signed with the fork's
+# own certificate (scripts/sign-mac-app.sh); without them it keeps an ad hoc signature.
 # Prints the version, the .dmg path and its SHA-256. Publishing is separate:
 #   gh release create <version> <dmg> -R tacodong/NuvioPlusIPTV-Desktop --target <sha> --prerelease
 set -euo pipefail
@@ -26,7 +28,9 @@ else
 fi
 version="$base.desktop.$build"
 
-./gradlew :composeApp:createDistributable -q "-Pnuvio.desktop.versionName=$version"
+# The build runs without the signing key.
+env -u NUVIO_MAC_CERTIFICATE_P12 -u NUVIO_MAC_CERTIFICATE_PASSWORD \
+  ./gradlew :composeApp:createDistributable -q "-Pnuvio.desktop.versionName=$version"
 
 app="composeApp/build/compose/binaries/main/app/Nuvio+IPTV.app"
 out="composeApp/build/compose/binaries/main/dmg/Nuvio+IPTV-macOS-arm64-$version.dmg"
@@ -38,6 +42,9 @@ for tool in nuvio-wireguard nuvio-openvpn2; do
   [ -x "$app/Contents/app/resources/vpn-tools/$tool" ] || { echo "$tool is missing or cannot run" >&2; exit 1; }
 done
 codesign --verify --deep --strict "$app"
+if [ -n "${NUVIO_MAC_CERTIFICATE_P12:-}" ]; then
+  scripts/sign-mac-app.sh "$app"
+fi
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 ditto "$app" "$staging/Nuvio+IPTV.app"
