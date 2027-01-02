@@ -17,7 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
 	"nuvio-vpn-http/internal/netstack"
 )
@@ -117,7 +116,7 @@ func (t *httpTunnel) configure(input tunnelInput) error {
 		return errors.New("netstack initialization")
 	}
 	quiet := func(string, ...any) {}
-	dev := device.NewDevice(tun, conn.NewDefaultBind(), &device.Logger{Verbosef: quiet, Errorf: quiet})
+	dev := device.NewDevice(tun, newTunnelBind(), &device.Logger{Verbosef: quiet, Errorf: quiet})
 	if err = dev.IpcSet(input.UAPI); err == nil {
 		err = dev.Up()
 	}

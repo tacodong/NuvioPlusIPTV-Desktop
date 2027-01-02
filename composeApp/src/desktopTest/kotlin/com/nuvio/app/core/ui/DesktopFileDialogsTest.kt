@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 class DesktopFileDialogsTest {
     private val vpn = listOf("conf", "ovpn")
 
-    @Test fun windowsTakesThePatternsAsTheName() = assertEquals("*.conf;*.ovpn", DesktopFileDialogs.windowsPatterns(vpn))
+    @Test fun windowsTakesOnePatternList() = assertEquals("*.conf;*.ovpn", DesktopFileDialogs.windowsPatterns(vpn))
 
     @Test fun aTypedNameIsCheckedToo() {
         assertTrue(DesktopFileDialogs.hasExtension("Home.CONF", vpn))
