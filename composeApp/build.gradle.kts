@@ -1263,6 +1263,8 @@ val buildWindowsVpnTools = tasks.register<Exec>("buildWindowsVpnTools") {
         exclude("**/*_test.go")
     }).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.dir(windowsVpnToolsOutput)
+    // Started from PowerShell 7, as in CI, Windows PowerShell would inherit that one's modules and miss its own.
+    environment.keys.removeAll { it.equals("PSModulePath", ignoreCase = true) }
     commandLine("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
         rootProject.file("vpn-android/ci/build-windows-vpn.ps1").absolutePath,
         "-OutputDirectory", windowsVpnToolsOutput.get().asFile.absolutePath)
