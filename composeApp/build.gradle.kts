@@ -1251,6 +1251,29 @@ val prepareMacosVpnTools = tasks.register<Sync>("prepareMacosVpnTools") {
 }
 prepareMacosPlayerAppResources.configure { dependsOn(prepareMacosVpnTools) }
 
+// ---- Playback VPN helper (Windows) ----
+// As on macOS: the app runs without it, but an installer may not be built that way.
+val windowsAppResourcesRoot = layout.buildDirectory.dir("generated/windows-app-resources")
+val windowsVpnToolsOutput = layout.buildDirectory.dir("native/windows-vpn-tools")
+val buildWindowsVpnTools = tasks.register<Exec>("buildWindowsVpnTools") {
+    notCompatibleWithConfigurationCache("Builds host-local VPN tools with Go and CMake.")
+    enabled = isWindowsHost && requestedGradleTasks.any { "msi" in it || "exe" in it || "distributable" in it }
+    inputs.files(rootProject.fileTree("vpn-android") {
+        include("native/**", "openvpn/windows/**", "ci/build-windows-vpn.ps1", "src/main/assets/vpn-licenses/**")
+        exclude("**/*_test.go")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(windowsVpnToolsOutput)
+    commandLine("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+        rootProject.file("vpn-android/ci/build-windows-vpn.ps1").absolutePath,
+        "-OutputDirectory", windowsVpnToolsOutput.get().asFile.absolutePath)
+}
+val prepareWindowsVpnTools = tasks.register<Sync>("prepareWindowsVpnTools") {
+    enabled = isWindowsHost
+    dependsOn(buildWindowsVpnTools)
+    from(windowsVpnToolsOutput)
+    into(windowsAppResourcesRoot.map { it.dir("windows/vpn-tools") })
+}
+
 /**
  * Compose drops execute permissions when copying resources and skips those programs when signing.
  * Restore permissions for the Usenet engine and bundled VPN tools, then sign them before resealing the app.
@@ -1334,6 +1357,9 @@ tasks.withType<Jar>().configureEach {
 tasks.matching { it.name == "prepareAppResources" }.configureEach {
     if (isMacHost) {
         dependsOn(prepareMacosPlayerAppResources)
+    }
+    if (isWindowsHost) {
+        dependsOn(prepareWindowsVpnTools)
     }
 }
 
@@ -1860,6 +1886,9 @@ compose.desktop {
             vendor = "Nuvio Media"
             if (isMacHost) {
                 appResourcesRootDir.set(macosPlayerAppResourcesRoot)
+            }
+            if (isWindowsHost) {
+                appResourcesRootDir.set(windowsAppResourcesRoot)
             }
             modules(
                 "java.sql",

@@ -121,10 +121,19 @@ internal fun unlinkedEntry(file: File, directory: Boolean): Boolean = runCatchin
 private fun freeAtNearestAncestor(target: File): Long = generateSequence(target) { it.parentFile }
     .firstOrNull(File::isDirectory)?.usableSpace ?: 0L
 
+/**
+ * The videos folder of this computer, which only macOS calls Movies. Earlier versions used that name
+ * everywhere, so a computer that has recordings there goes on using it.
+ */
+internal fun defaultRecordingRoot(home: File, folder: String, os: DesktopHostOs): File {
+    val movies = File(home, "Movies/$folder")
+    return if (os == DesktopHostOs.MACOS || movies.isDirectory) movies else File(home, "Videos/$folder")
+}
+
 internal fun desktopRecordingChoices(): List<RecordingStorageChoice> {
     val home = File(System.getProperty("user.home"))
     val folder = DesktopAppCopy.name("Nuvio Recordings")
-    val defaultRoot = File(home, "Movies/$folder")
+    val defaultRoot = defaultRecordingRoot(home, folder, DesktopHostOs.current)
     val extra = when (DesktopHostOs.current) {
         DesktopHostOs.MACOS -> File("/Volumes").listFiles().orEmpty()
             .filter { unlinkedEntry(it, true) && it.canWrite() && runCatching {

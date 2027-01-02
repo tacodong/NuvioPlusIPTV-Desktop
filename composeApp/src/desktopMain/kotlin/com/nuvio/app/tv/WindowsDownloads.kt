@@ -23,12 +23,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.*
 import kotlinx.coroutines.*
+import com.nuvio.app.core.ui.DesktopFileDialogs
 import java.io.File
 
 import com.nuvio.app.features.downloads.*
 import com.nuvio.app.tv.music.MusicAudioQuality
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
 
 internal class WindowsDownloads(val settings: DeskSettings, val library: MusicLibrary?) : TvDownloads {
     override val hasMusic get() = library != null
@@ -40,12 +39,11 @@ internal class WindowsDownloads(val settings: DeskSettings, val library: MusicLi
     }
 
     fun chooseMusic() {
-        val picker = JFileChooser().apply {
-            isMultiSelectionEnabled = true
-            fileFilter = FileNameExtensionFilter(tx(Res.string.wct_music), "mp3", "wav", "flac", "aac", "ogg", "opus", "m4a", "wma", "aiff")
-        }
-        if (picker.showOpenDialog(java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow) == JFileChooser.APPROVE_OPTION) {
-            val files = picker.selectedFiles.filter(::supportedAudio)
+        val name = tx(Res.string.wct_music)
+        val picked = DesktopFileDialogs.openFiles(name, name,
+            listOf("mp3", "wav", "flac", "aac", "ogg", "opus", "m4a", "wma", "aiff"), multiple = true)
+        if (picked.isNotEmpty()) {
+            val files = picked.filter(::supportedAudio)
             library?.add(files)
             settings.replaceQueue(settings.queue + files)
             MediaDesk.updateSavedQueue(settings.id, settings.queue)

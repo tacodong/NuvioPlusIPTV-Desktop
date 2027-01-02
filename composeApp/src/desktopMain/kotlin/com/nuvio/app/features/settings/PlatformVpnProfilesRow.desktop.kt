@@ -34,12 +34,10 @@ import com.nuvio.app.features.vpn.WindowsVpnProfiles
 import com.nuvio.app.features.vpn.WindowsVpnRuntime
 import com.nuvio.vpn.core.ProtectionMode
 import com.nuvio.vpn.core.ProfileImport
-import java.awt.Frame
+import com.nuvio.app.core.ui.DesktopFileDialogs
 import java.nio.file.Files
 import java.nio.file.Path
-import javax.swing.JFileChooser
 import javax.swing.SwingUtilities
-import javax.swing.filechooser.FileNameExtensionFilter
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -326,16 +324,8 @@ private suspend fun chooseWindowsVpnFile(): Path? = suspendCancellableCoroutine 
     SwingUtilities.invokeLater {
         if (!result.isActive) return@invokeLater
         val choice = runCatching {
-            val picker = JFileChooser().apply {
-                isAcceptAllFileFilterUsed = false
-                fileFilter = FileNameExtensionFilter(tx(Res.string.wct_vpn_profiles_conf_ovpn), "conf", "ovpn")
-            }
-            val owner = Frame.getFrames().firstOrNull { it.isActive }
-            if (picker.showOpenDialog(owner) != JFileChooser.APPROVE_OPTION) return@runCatching null
-            picker.selectedFile.toPath().takeIf {
-                val name = it.fileName.toString()
-                name.endsWith(".conf", true) || name.endsWith(".ovpn", true)
-            }
+            val filter = tx(Res.string.wct_vpn_profiles_conf_ovpn)
+            DesktopFileDialogs.openFiles(filter, filter, listOf("conf", "ovpn")).firstOrNull()?.toPath()
         }
         if (result.isActive) result.resumeWith(choice)
     }
