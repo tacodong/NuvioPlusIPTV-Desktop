@@ -915,6 +915,7 @@ val windowsPlayerBridgeArch = when (System.getProperty("os.arch").lowercase()) {
     "x86" -> "x86"
     else -> "x64"
 }
+val windowsMediaControlsHeader = layout.projectDirectory.file("src/desktopMain/native/windows/media_controls.h")
 val windowsSpeechBridgeSource = layout.projectDirectory.file("src/desktopMain/native/windows/speech_bridge.cpp")
 val windowsPlayerBridgeSource = layout.projectDirectory.file("src/desktopMain/native/windows/player_bridge.cpp")
 val windowsPlayerBridgeOutput = layout.buildDirectory.file("native/windows/player_bridge.dll")
@@ -1076,7 +1077,7 @@ fun windowsCompilerCommand(compileCommand: String, script: File): List<String> {
 val buildWindowsPlayerBridge = tasks.register<Exec>("buildWindowsPlayerBridge") {
     notCompatibleWithConfigurationCache("Builds a host-local player bridge against WebView2 and libmpv for Windows.")
     enabled = isWindowsHost
-    inputs.files(windowsPlayerBridgeSource, windowsSpeechBridgeSource)
+    inputs.files(windowsPlayerBridgeSource, windowsSpeechBridgeSource, windowsMediaControlsHeader)
     if (windowsWebView2IncludeDir.exists()) {
         inputs.dir(windowsWebView2IncludeDir)
     }
@@ -1089,7 +1090,7 @@ val buildWindowsPlayerBridge = tasks.register<Exec>("buildWindowsPlayerBridge") 
     // Reuse an existing DLL unless a bridge source is newer (the speech bridge joined the same DLL).
     onlyIf {
         val output = windowsPlayerBridgeOutput.get().asFile
-        !output.exists() || listOf(windowsPlayerBridgeSource, windowsSpeechBridgeSource)
+        !output.exists() || listOf(windowsPlayerBridgeSource, windowsSpeechBridgeSource, windowsMediaControlsHeader)
             .any { it.asFile.lastModified() > output.lastModified() }
     }
     commandLine(windowsPlayerBridgeCommand)
