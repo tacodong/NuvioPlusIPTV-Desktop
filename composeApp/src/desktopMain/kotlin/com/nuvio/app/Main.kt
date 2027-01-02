@@ -44,6 +44,7 @@ import com.nuvio.app.tv.DesktopMedia
 import com.nuvio.app.features.plugins.configureDesktopQuickJsLibrary
 import com.nuvio.app.features.player.PlatformPlayerSurface
 import com.nuvio.app.features.player.desktop.DesktopAppFullscreenController
+import com.nuvio.app.features.livetv.multiview.MultiviewHostWindow
 import com.nuvio.app.features.livetv.record.RecordingPlatform
 import com.nuvio.app.features.livetv.record.LiveTvRecorder
 import com.nuvio.app.features.livetv.record.LiveTvRecordingScheduler
@@ -252,6 +253,9 @@ private fun launchDesktopApp(args: Array<String>, arrivals: Channel<Array<String
                 // Windows fullscreen is emulated natively and isn't reflected by
                 // WindowPlacement, so it must be re-applied once the window peer exists.
                 fullscreenController.applyRestoredFullscreenState(window, windowState, wasFullscreenOnLastExit)
+            }
+            LaunchedEffect(windowState) {
+                snapshotFlow { windowState.isMinimized }.collect { MultiviewHostWindow.minimized.value = it }
             }
             LaunchedEffect(windowState) {
                 // Covers OS-driven placement changes too (e.g. the native macOS
