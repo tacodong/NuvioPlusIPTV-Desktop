@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.multiview
 
+import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -12,3 +13,10 @@ expect val multiviewVideoCoversUi: Boolean
 internal object MultiviewVideoCover {
     val covered = MutableStateFlow(false)
 }
+
+/**
+ * Phones play only in front. A desktop window drops to STARTED when another window or its own channel
+ * picker is active, and keeps playing; minimizing it drops it to CREATED, which stops playback.
+ */
+internal fun multiviewMayPlay(host: Lifecycle.State, desktopWindow: Boolean): Boolean =
+    host.isAtLeast(if (desktopWindow) Lifecycle.State.STARTED else Lifecycle.State.RESUMED)

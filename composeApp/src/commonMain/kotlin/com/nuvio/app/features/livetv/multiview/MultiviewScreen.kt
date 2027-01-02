@@ -94,7 +94,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
@@ -228,7 +227,8 @@ fun MultiviewScreen(
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     // Lifecycle-aware collection can lag the first resumed frame. Resolve against the current
     // filtered value before recreating native connections or displaying stale picker rows.
-    val list = if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) listFlow.value else collectedList
+    val hostMayPlay = multiviewMayPlay(lifecycleState, multiviewVideoCoversUi)
+    val list = if (hostMayPlay) listFlow.value else collectedList
     // This is the same filtered list used by Live TV search: hidden and locked content is absent.
     // Sports adds the channels its games use (its own sources), checked by its own rules.
     val allowed = remember(list.visible, sportsChannels, sports, selection.channels) {
@@ -249,12 +249,7 @@ fun MultiviewScreen(
         ProfileRepository.state.value.activeProfile?.profileIndex ?: ProfileRepository.activeProfileId,
     )
     val screenIsCurrent = active && LocalScreenActive.current && profileIsCurrent()
-    val playbackActive = screenIsCurrent && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-    // The desktop sheet can take focus from its owner, moving the host to STARTED.
-    // Keep the picker mounted without relaxing the focus requirement for playback.
-    val pickerActive = if (multiviewVideoCoversUi) {
-        screenIsCurrent && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
-    } else playbackActive
+    val playbackActive = screenIsCurrent && hostMayPlay
     val probeRetired = com.nuvio.app.features.livetv.ui.rememberLiveProbePlaybackAdmission(playbackActive)
     val audio = remember(session) { MultiviewAudioCoordinator() }
     var editingPane by remember(session) { mutableStateOf<Int?>(null) }
@@ -550,12 +545,12 @@ fun MultiviewScreen(
         }
     }
     if (multiviewVideoCoversUi) {
-        val pickerOpen = editingPane != null && pickerActive
+        val pickerOpen = editingPane != null && playbackActive
         LaunchedEffect(pickerOpen) { MultiviewVideoCover.covered.value = pickerOpen }
         DisposableEffect(Unit) { onDispose { MultiviewVideoCover.covered.value = false } }
     }
     editingPane?.let { requestedPane ->
-        if (pickerActive) {
+        if (playbackActive) {
             // Your groups, as the Live TV list shows them (Favorites and Recently watched first).
             val groups = remember(list.sections) {
                 list.sections.filter { !it.group.locked && it.channels.isNotEmpty() }
